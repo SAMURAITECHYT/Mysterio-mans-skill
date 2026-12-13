@@ -64,6 +64,8 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Set on a person's own computer: answer only a request that names this computer, never one sent through another name. */
   localOnly?: boolean;
+  /** Requests one caller may make a minute (300). */
+  rateLimitMax?: number;
 }
 
 export async function buildServer(deps: ServerDeps, options: ServerOptions): Promise<FastifyInstance> {
@@ -124,7 +126,7 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type'],
   });
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: options.rateLimitMax ?? 300, timeWindow: '1 minute' });
   await app.register(swagger, {
     openapi: {
       info: { title: 'ContentSkills API', version: API_VERSION },
