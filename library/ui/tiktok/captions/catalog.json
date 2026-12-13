@@ -1,0 +1,10 @@
+{
+  "id": "captions",
+  "title": "Captions",
+  "summary": "Captions in the TikTok font: TikTok Sans in white with a thin solid black outline, a few words at a time, the look of the app's own Classic text.",
+  "usage": "Over any base theme: \"captionTrack\": [{\"start\": 0, \"end\": <duration>, \"style\": \"classic\", \"theme\": \"ui/tiktok\"}]. Styles: library/ui/tiktok/captions/styles.js.",
+  "groups": ["Words"],
+  "items": [
+    {"id": "classic", "group": "Words"}
+  ]
+}

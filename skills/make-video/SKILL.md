@@ -117,6 +117,11 @@ before choosing a theme or writing a storyboard. Reading its script or notes is 
   hosted service: restyling the app by editing the kit's `ui.js` (colours, top bar, keyboard, icons); the kit is built
   in, so change only what each piece's props take (`contentskills_list_library_items` `{"slug": "ui/claude",
   "category": "overlays"}`).
+- **The TikTok font** (`ui/tiktok`, a UI kit, not a theme): when the user asks for the "TikTok font", "TikTok text"
+  or "TikTok-style captions", use this kit over any base theme. TikTok Sans in white with a thin black outline, the
+  app's Classic text. On-screen words: `{"piece": "overlays/text", "theme": "ui/tiktok", "props": {"lines": [...],
+  "y": …}}`, kept off the face. Captions: `"captionTrack": [{"start": 0, "end": <duration>, "style": "classic",
+  "theme": "ui/tiktok"}]`.
 
 ## 3. The storyboard standard
 

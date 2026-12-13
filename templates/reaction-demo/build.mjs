@@ -40,7 +40,8 @@ export default async function build(ctx) {
   const reaction = spec.reaction ?? {}, demo = [].concat(spec.demo ?? []), outcome = spec.outcome ?? {};
   if (!reaction.clip) throw Error('The spec needs "reaction": {"clip": "<the reaction footage>", "text": "<the line above the head>"}.');
   if (!demo.length || demo.some(d => !d.clip)) throw Error('The spec needs "demo": one or more {"clip": "<screen recording>", "start", "end", "seconds"} steps.');
-  if (!outcome.clip) throw Error('The spec needs "outcome": {"clip": "<the finished video>", "moments": [seconds, ...]}.');
+  const cta = spec.cta?.text || spec.cta?.clip ? spec.cta : null;
+  if (spec.look && spec.look !== 'tiktok') throw Error(`"look": "${spec.look}" is not known: leave it out for the app's plain text, or "tiktok" for the TikTok font.`);
   const frame = {...FRAME, ...spec.frame}, backdrop = spec.backdrop ?? BACKDROP;
 
   // 1. Every beat becomes one or more parts: a stretch of a source clip, how fast it plays and where it sits.
@@ -56,9 +57,16 @@ export default async function build(ctx) {
     const from = step.start ?? 0, length = step.end != null ? step.end - from : undefined;
     add('demo', step, from, length, step.seconds ?? Math.min(2.5, length ?? 2.5), {step: i, label: step.label});
   });
-  const each = outcome.each ?? .8, length = probe(ctx.resolve(outcome.clip)).duration;
-  const moments = outcome.moments?.length ? outcome.moments : Array.from({length: 6}, (_, i) => r3(length * (i + .5) / 6));      // without a list: six, evenly spread
-  moments.forEach(m => add('outcome', outcome, m, each, each));
+  let moments = [];
+  if (outcome.clip) {                                                                          // the result beat is optional
+    const each = outcome.each ?? .8, length = probe(ctx.resolve(outcome.clip)).duration;
+    moments = outcome.moments?.length ? outcome.moments : Array.from({length: 6}, (_, i) => r3(length * (i + .5) / 6));   // without a list: six, evenly spread
+    moments.forEach(m => add('outcome', outcome, m, each, each));
+  }
+  if (cta?.clip) {                                                                             // a closing clip of its own, at its own speed
+    const from = cta.start ?? 0;
+    add('cta', cta, from, cta.end != null ? cta.end - from : undefined, undefined);
+  }
 
   // 2. Join them: each part 1080x1920 at 30 fps without sound, then end to end.
   const work = join(dir, 'assets', 'reaction-demo'); rmSync(work, {recursive: true, force: true}); mkdirSync(work, {recursive: true});
@@ -91,14 +99,18 @@ export default async function build(ctx) {
   const faces = JSON.parse(readFileSync(join(dir, 'faces.json'), 'utf8')), duration = faces.duration;
 
   // 5. The words. The reaction's line goes above the head (never over the face); labels sit just above their window.
-  const overlays = [], note = (lines, y, start, end, size) => end - start > .1 && overlays.push({piece: 'overlays/note', theme: KIT, start, end, props: {lines: [].concat(lines), y: Math.round(y), ...(size ? {size} : {})}});
-  const beat = name => parts.filter(p => p.beat === name), reactionEnd = beat('reaction').at(-1).end, outcomeStart = beat('outcome')[0].start;
+  // "look": "tiktok" sets every line in the TikTok font (ui/tiktok); otherwise the app's plain text (ui/reaction-demo).
+  const words = spec.look === 'tiktok' ? {piece: 'overlays/text', theme: 'ui/tiktok', scale: 78 / 50} : {piece: 'overlays/note', theme: KIT, scale: 1};
+  const overlays = [], note = (lines, y, start, end, size) => end - start > .1 && overlays.push({piece: words.piece, theme: words.theme, start, end,
+    props: {lines: [].concat(lines), y: Math.round(y), ...(size || words.scale !== 1 ? {size: Math.round((size ?? 50) * words.scale)} : {})}});
+  const beat = name => parts.filter(p => p.beat === name), reactionEnd = beat('reaction').at(-1).end;
+  const demoEnd = beat('demo').at(-1).end, outcomeStart = beat('outcome')[0]?.start ?? demoEnd, outcomeEnd = beat('outcome').at(-1)?.end ?? demoEnd;
   if (reaction.text) {
     const seen = (faces.track ?? []).filter(f => f[0] < reactionEnd && f[3] > 0), lines = [].concat(reaction.text);
     let y = reaction.textY;
     if (y == null && seen.length) {
       const top = Math.min(...seen.map(f => f[2])) * 1920, bottom = Math.max(...seen.map(f => f[2] + f[4])) * 1920, head = bottom - top;
-      const above = top - head * .3 - 40 - (lines.length - 1) * 64;                         // .3: the hair above the tracked face
+      const above = top - head * .3 - (40 + (lines.length - 1) * 64) * words.scale;          // .3: the hair above the tracked face
       y = above >= 260 ? above : bottom + head * .25 + 60;                                  // no room above the head: under the chin instead
       if (above < 260) console.warn(`The reaction's head starts at y ${Math.round(top)}: no room above it for the line, so it sits under the chin. Leave more space above the head when recording.`);
     }
@@ -107,9 +119,13 @@ export default async function build(ctx) {
   const labelY = box => box ? box.y - 70 : 300;
   beat('demo').forEach(p => p.label && note(p.label, labelY(p.box), p.start, p.end, 44));
   const result = beat('outcome')[0], label = outcome.label === undefined ? 'the result:' : outcome.label;
-  if (label) note(label, labelY(result.box), outcomeStart, duration, 44);
-  const cta = spec.cta?.text ? spec.cta : null;
-  if (cta) note(cta.text, cta.y ?? (result.box ? result.box.y + result.box.height + 90 : 1380), r3(Math.max(outcomeStart, duration - (cta.seconds ?? 2.5))), duration, 48);
+  if (result && label) note(label, labelY(result.box), outcomeStart, outcomeEnd, 44);
+  const closing = beat('cta')[0];
+  if (cta?.text && closing) note(cta.text, cta.y ?? (closing.box ? closing.box.y + closing.box.height + 90 : 1250), closing.start, duration, 48);   // on its own clip, the whole time
+  else if (cta?.text) {                                                                       // over the end of the last beat
+    const last = result ?? beat('demo').at(-1);
+    note(cta.text, cta.y ?? (last.box ? last.box.y + last.box.height + 90 : result ? 1380 : 1250), r3(Math.max(result ? outcomeStart : reactionEnd, duration - (cta.seconds ?? 2.5))), duration, 48);
+  }
 
   const existing = JSON.parse(readFileSync(join(dir, 'storyboard.json'), 'utf8'));
   const storyboard = {
@@ -125,5 +141,7 @@ export default async function build(ctx) {
     template: {id: 'reaction-demo', beats: parts.map(p => ({beat: p.beat, start: p.start, end: p.end}))},
   };
   writeFileSync(join(dir, 'storyboard.json'), JSON.stringify(storyboard, null, 2) + '\n');
-  console.log(`Reaction 0-${reactionEnd}s, app at work ${reactionEnd}-${outcomeStart}s (${demo.length} step${demo.length > 1 ? 's' : ''}), result ${outcomeStart}-${duration}s (${moments.length} moments)${cta ? ', closing ask over the last ' + (cta.seconds ?? 2.5) + 's' : ''}.`);
+  console.log(`Reaction 0-${reactionEnd}s, app at work ${reactionEnd}-${demoEnd}s (${demo.length} step${demo.length > 1 ? 's' : ''})`
+    + (result ? `, result ${outcomeStart}-${outcomeEnd}s (${moments.length} moments)` : '')
+    + (closing ? `, closing clip ${closing.start}-${duration}s` : cta?.text ? `, closing ask over the last ${cta.seconds ?? 2.5}s` : '') + '.');
 }

@@ -1,0 +1,23 @@
+{
+  "id": "fonts",
+  "title": "Fonts",
+  "summary": "TikTok Sans, the face TikTok uses for its own on-screen text, released by TikTok as open source. Bundled with its OFL licence in files/.",
+  "usage": "The text piece and the caption style set TikTok Sans at 600 (the app's \"Classic\" text) in white with a thin black outline.",
+  "groups": [
+    "Words"
+  ],
+  "items": [
+    {
+      "id": "tiktok-sans",
+      "family": "TikTok Sans",
+      "file": "files/TikTokSans-Variable.ttf",
+      "group": "Words",
+      "weights": [
+        300,
+        900
+      ],
+      "note": "The one face of the kit: TikTok's own type, at 600 for the Classic text look.",
+      "license": "OFL-1.1"
+    }
+  ]
+}
