@@ -22,7 +22,8 @@ import {join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {root} from './check.mjs';
 import {effectsPython, transcribePython, transcribeModels} from './tools.mjs';
-import {houseLufs} from './settings.mjs';
+import {houseLufs, settings} from './settings.mjs';
+const languages = JSON.parse(readFileSync(join(root, 'pipeline/languages.json'), 'utf8'));
 
 const FADE = .008, HIGHPASS = 'highpass=f=80', CEILING = -1.5, CEILING_MARGIN = 1;
 // The house level: the user's voice loudness from settings (audio.voiceLufs; default -14, the social-video level), with
@@ -36,7 +37,10 @@ export function measureLoudness(file, filters = [], target = '') {
 }
 /** Transcribe a recording locally into {words: [{text, start, end}]}. */
 export function transcribe(video, output, {flags = [], quiet = false} = {}) {
-  const r = spawnSync(transcribePython(), [join(root, 'pipeline/transcribe.py'), video, output, transcribeModels(), ...flags], {stdio: ['ignore', quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit']});
+  // The speech is transcribed in the video's language (CONTENTSKILLS_LANGUAGE, set by the make and voice steps; else the user's own).
+  const language = process.env.CONTENTSKILLS_LANGUAGE || settings().me?.language || 'en-US';
+  const whisper = languages[language]?.whisper ?? language.split('-')[0];
+  const r = spawnSync(transcribePython(), [join(root, 'pipeline/transcribe.py'), video, output, transcribeModels(), ...flags, ...(flags.includes('--language') ? [] : ['--language', whisper])], {stdio: ['ignore', quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit']});
   if (r.status !== 0) throw Error('Transcribing failed.');
 }
 

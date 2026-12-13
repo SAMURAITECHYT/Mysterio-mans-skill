@@ -488,7 +488,10 @@ in the caption on screen, so a phrase must not span a shot cut, and the last wor
 
 The narration goes in `voice/`, timed word by word in `voice/voice.json`. The
 storyboard's `"voice": {"provider": …}` decides; without it a project keeps its recording, else `voice.provider` in settings.
-- `kokoro`: the free built-in voice.
+- `microsoft` (the default): the free Microsoft neural voice for the video's `"language"` (needs the internet); with no connection the
+  offline `kokoro` voice of the same language narrates instead. Set `"language"` in every storyboard (see `make-video`, "Language
+  first"): never leave an English voice reading another language's text.
+- `kokoro`: the free offline voice (English, Portuguese, Spanish, French, Italian).
 - `elevenlabs`: billed to the user's own ElevenLabs key, which they add under "Connect and settings" (`/settings`) in
   the web app; the job is refused until they have. Never ask for the key in chat. It makes one call per shot with exact word timings; `"speed"`
   is applied afterwards with ffmpeg (ElevenLabs' own speed setting stops at 1.2). Paid voices cost money: ask first.

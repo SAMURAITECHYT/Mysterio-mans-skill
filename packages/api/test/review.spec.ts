@@ -95,7 +95,7 @@ describe('notes and approval', () => {
 describe('settings and style', () => {
   it('lays the user’s settings over the defaults, key by key', async () => {
     const before = await api.settings.get();
-    expect(before).toMatchObject({ ok: true, data: { own: {}, merged: { me: { handle: 'yourhandle' }, audio: { voiceLufs: -14 }, voice: { provider: 'kokoro' } } } });
+    expect(before).toMatchObject({ ok: true, data: { own: {}, merged: { me: { handle: 'yourhandle' }, audio: { voiceLufs: -14 }, voice: { provider: 'microsoft' } } } });
 
     const saved = await api.settings.update({ body: { own: { me: { name: 'Ada', handle: 'ada' }, audio: { voiceLufs: -13 } } } });
     if (!saved.ok) throw new Error(saved.error.message);

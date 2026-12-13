@@ -6,7 +6,8 @@
     "role": "Creator",
     "brand": "",
     "keyword": "GUIDE",
-    "avatar": ""
+    "avatar": "",
+    "language": ""
   },
   "audio": {
     "voiceLufs": -14,
@@ -27,7 +28,7 @@
     "bottom": 1650
   },
   "voice": {
-    "provider": "kokoro"
+    "provider": "microsoft"
   },
   "style": {
     "cookiesBrowser": ""

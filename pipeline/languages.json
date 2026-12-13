@@ -1,0 +1,15 @@
+{
+  "_about": "The languages a video can be written and spoken in. One storyboard has one language: its narration, titles, captions and on-screen text are written in it, and its voice speaks it. 'microsoft' is the free Microsoft voice used first (needs the internet); 'kokoro' is the offline fallback (absent where Kokoro has no voice for the language). 'whisper' is the language code the transcriber uses for footage. Add a language here and every part of the pipeline can use it.",
+  "en-US": {"label": "English (United States)", "microsoft": "en-US-AvaNeural", "kokoro": {"lang": "en-us", "voice": "af_heart"}, "whisper": "en"},
+  "en-GB": {"label": "English (United Kingdom)", "microsoft": "en-GB-SoniaNeural", "kokoro": {"lang": "en-gb", "voice": "bf_emma"}, "whisper": "en"},
+  "pt-BR": {"label": "Português (Brasil)", "microsoft": "pt-BR-FranciscaNeural", "kokoro": {"lang": "pt-br", "voice": "pf_dora"}, "whisper": "pt"},
+  "pt-PT": {"label": "Português (Portugal)", "microsoft": "pt-PT-RaquelNeural", "kokoro": null, "whisper": "pt"},
+  "es-ES": {"label": "Español (España)", "microsoft": "es-ES-ElviraNeural", "kokoro": {"lang": "es", "voice": "ef_dora"}, "whisper": "es"},
+  "es-MX": {"label": "Español (México)", "microsoft": "es-MX-DaliaNeural", "kokoro": {"lang": "es", "voice": "ef_dora"}, "whisper": "es"},
+  "fr-FR": {"label": "Français (France)", "microsoft": "fr-FR-YvetteNeural", "kokoro": {"lang": "fr-fr", "voice": "ff_siwis"}, "whisper": "fr"},
+  "it-IT": {"label": "Italiano (Italia)", "microsoft": "it-IT-ElsaNeural", "kokoro": {"lang": "it", "voice": "if_sara"}, "whisper": "it"},
+  "de-DE": {"label": "Deutsch (Deutschland)", "microsoft": "de-DE-TanjaNeural", "kokoro": null, "whisper": "de"},
+  "ja-JP": {"label": "日本語", "microsoft": "ja-JP-NanamiNeural", "kokoro": null, "whisper": "ja"},
+  "zh-CN": {"label": "中文 (简体)", "microsoft": "zh-CN-XiaoxiaoNeural", "kokoro": null, "whisper": "zh"},
+  "hi-IN": {"label": "हिन्दी", "microsoft": "hi-IN-SwaraNeural", "kokoro": null, "whisper": "hi"}
+}

@@ -33,13 +33,21 @@ const ME = [
 ] as const;
 
 /** Who the user is on screen, and how their videos sound: the open-source `settings/user.json`. */
+// The languages a video can be written and spoken in: the same codes as pipeline/languages.json.
+const LANGUAGES = [
+  ['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'],
+  ['es-ES', 'Español (España)'], ['es-MX', 'Español (México)'], ['fr-FR', 'Français'], ['it-IT', 'Italiano'], ['de-DE', 'Deutsch'],
+  ['ja-JP', '日本語'], ['zh-CN', '中文 (简体)'], ['hi-IN', 'हिन्दी'],
+].map(([value, label]) => ({ value: value!, label: label! }));
+
 export function Profile() {
   const queryClient = useQueryClient();
   const settings = useQuery(settingsQuery);
   const [me, setMe] = useState<Record<string, string>>({});
   const [lufs, setLufs] = useState<number | string>(-14);
   const [bottom, setBottom] = useState<number | string>(1650);
-  const [provider, setProvider] = useState<string>('kokoro');
+  const [provider, setProvider] = useState<string>('microsoft');
+  const [language, setLanguage] = useState<string>('en-US');
   // The mix: how loud music and sound effects sit against the voice. Kept as text boxes of numbers, keyed like the settings.
   const [mix, setMix] = useState<Record<string, number | string>>({});
 
@@ -49,7 +57,8 @@ export function Profile() {
     setMe(Object.fromEntries(ME.map(([key]) => [key, String((settings.data?.own as Obj).me?.[key] ?? '')])));
     setLufs(merged.audio?.voiceLufs ?? -14);
     setBottom(merged.captions?.bottom ?? 1650);
-    setProvider(merged.voice?.provider ?? 'kokoro');
+    setProvider(merged.voice?.provider ?? 'microsoft');
+    setLanguage(merged.me?.language || 'en-US');
     setMix(Object.fromEntries(MIX.map(([key, , fallback]) => [key, Number(key.split('.').reduce((at: Obj | undefined, part) => at?.[part], merged.audio) ?? fallback)])));
   }, [settings.data]);
 
@@ -57,7 +66,8 @@ export function Profile() {
     mutationFn: () => {
       // Keep what this form does not show, and store only what differs from an empty value.
       const own: Obj = structuredClone(settings.data?.own ?? {});
-      const mine = Object.fromEntries(Object.entries(me).filter(([, value]) => value.trim() !== '').map(([key, value]) => [key, value.trim()]));
+      const mine: Record<string, string> = Object.fromEntries(Object.entries(me).filter(([, value]) => value.trim() !== '').map(([key, value]) => [key, value.trim()]));
+      mine.language = language;
       if (Object.keys(mine).length > 0) own.me = { ...(own.me?.avatar ? { avatar: own.me.avatar } : {}), ...mine };
       else delete own.me;
       own.audio = { ...own.audio, voiceLufs: Number(lufs) };
@@ -111,6 +121,15 @@ export function Profile() {
               />
             ))}
           </SimpleGrid>
+          <Select
+            label="Language of your videos"
+            description="What new videos are written and spoken in: narration, titles, captions and the voice. A video can still say otherwise."
+            allowDeselect={false}
+            searchable
+            value={language}
+            onChange={(value) => value && setLanguage(value)}
+            data={LANGUAGES}
+          />
           <Text fw={700} mt="xs">
             Sound and captions
           </Text>
@@ -124,7 +143,8 @@ export function Profile() {
               value={provider}
               onChange={(value) => value && setProvider(value)}
               data={[
-                { value: 'kokoro', label: 'Built-in voice' },
+                { value: 'microsoft', label: 'Built-in voice (Microsoft, free, needs internet)' },
+                { value: 'kokoro', label: 'Offline voice (Portuguese, free)' },
                 { value: 'recorded', label: 'My own recording' },
                 { value: 'elevenlabs', label: 'ElevenLabs (your own key)' },
               ]}

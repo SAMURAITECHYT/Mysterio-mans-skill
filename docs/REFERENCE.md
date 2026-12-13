@@ -25,7 +25,8 @@ Write more candidates than you need; the rough draft is where the usable ones ge
 {
   "title": "Five ways creators earn",
   "captions": "box-highlight",
-  "voice": {"provider": "kokoro", "voice": "af_maple", "speed": 1.0},
+  "language": "pt-BR",
+  "voice": {"provider": "microsoft", "speed": 1.0},
   "shots": [
     {"id": "hook", "title": "One way to get paid?", "narration": "Most creators only know one way to get paid.",
      "candidates": [
@@ -50,9 +51,18 @@ which the rough draft fills in.
   piece, caption style and effect exists and return `problems` (what to fix) or `runningOrder`. There is no separate
   check job. Pass `expectedRevision` from `contentskills_get_project` so a change the user made meanwhile is not overwritten.
 - Job kind `qa` checks the finished video; `qa` with `"preview": true` checks before it is made. See **Quality checks** below.
+- **Language.** `"language"` (a locale code: `"en-US"`, `"pt-BR"`, `"es-MX"`, …) at the top of a storyboard says what the
+  video is written and spoken in: narration, titles, captions and on-screen text are all in it, and the voice speaks it.
+  Without it the video uses the user's own language (`me.language` in settings, set on the Settings page), and without that, `"en-US"`.
+  The languages and their voices are in `pipeline/languages.json`; the check refuses a malformed code, and the voice step
+  stops with the supported list for a language that has no row. One video, one language (captions follow the spoken words).
+  The speech transcriber for footage follows it too.
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
   word timings. Until then, timing is estimated from the word count. Only shots whose line
-  changed are re-narrated. The built-in Kokoro voice (`"provider": "kokoro"`) is free. `"provider": "elevenlabs"` is a
+  changed are re-narrated. `"provider": "microsoft"` (the default) is the free Microsoft neural voice of the video's language
+  (needs the internet); if it cannot run, the offline Kokoro voice of that language narrates instead (English, Portuguese,
+  Spanish, French and Italian; no offline voice for the other languages). `"voice": {"voice": "pt-BR-AntonioNeural"}` picks
+  another voice of the same language. The built-in Kokoro voice (`"provider": "kokoro"`, offline) is free. `"provider": "elevenlabs"` is a
   paid voice billed to the user's own ElevenLabs key: the job is refused until they have added it under "Connect and
   settings" (`/settings`) in the web app. It works on shot storyboards only; a talking-head video brings its own voice.
 - Job kind `voice` with `"recording": "voice/<file>"` narrates the video with the user's recording. Upload it first

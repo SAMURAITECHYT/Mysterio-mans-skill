@@ -3,7 +3,9 @@
 // Which voice: the storyboard's "voice": {"provider": …}; without one, a project that has a recording uses it, and
 // any other gets the user's usual voice (settings voice.provider). See voiceProvider in pipeline/timeline.js.
 //   recorded     the user's own recording (pipeline/voice-recorded.mjs)
-//   kokoro       the free local voice (pipeline/voice.py)
+//   microsoft    the free Microsoft neural voice, Brazilian Portuguese by default (pipeline/voice_microsoft.py, needs the internet);
+//                if it cannot run, the local Portuguese voice narrates instead
+//   kokoro       the free local voice, Brazilian Portuguese (pipeline/voice.py)
 //   elevenlabs   the paid ElevenLabs voice (pipeline/voice_elevenlabs.py; spends credits, only for new or changed lines)
 //   node pipeline/voice.mjs <project>
 //   node pipeline/voice.mjs <project> --from <recording> [--shot <id>,<id>] [--accept <id>,<id>] [--list]
@@ -12,7 +14,7 @@ import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {root, readStoryboard, readVoice} from './check.mjs';
 import {settings} from './settings.mjs';
-import {voiceProvider} from './timeline.js';
+import {voiceProvider, languageOf} from './timeline.js';
 import {voicePython, voiceModels} from './tools.mjs';
 import {checkRecorded, cutTake} from './voice-recorded.mjs';
 
@@ -27,8 +29,20 @@ try {
   if (!option('--from') && ['--shot', '--accept', '--list'].some(flag => argv.includes(flag))) throw Error('--shot, --accept and --list go with --from <recording>.');
   if (option('--from')) { if (!cutTake(project, option('--from'), {only: ids('--shot') ?? null, accept: ids('--accept') ?? [], list: argv.includes('--list')}).ok) process.exitCode = 1; process.exit(); }
   const provider = voiceProvider(storyboard, readVoice(project), settings());
+  // The video's language (storyboard "language", else the user's me.language, else en-US) picks the voice and the phonemes.
+  const language = languageOf(storyboard, settings()), languageArgs = ['--language', language];
+  process.env.CONTENTSKILLS_LANGUAGE = language;
   if (provider === 'recorded') checkRecorded(project);
   else if (provider === 'elevenlabs') process.exitCode = spawnSync(voicePython(), [eleven, join(root, 'projects', project)], {stdio: 'inherit'}).status ?? 1;
-  else if (provider === 'kokoro') process.exitCode = spawnSync(voicePython(), [join(root, 'pipeline/voice.py'), join(root, 'projects', project), voiceModels()], {stdio: 'inherit'}).status ?? 1;
+  else if (provider === 'microsoft') {
+    // Free Microsoft voice first (needs the internet). If it cannot run, the local Kokoro voice for the same language narrates instead.
+    const microsoft = spawnSync(voicePython(), [join(root, 'pipeline/voice_microsoft.py'), join(root, 'projects', project), ...languageArgs], {stdio: 'inherit'});
+    if (microsoft.status === 0) process.exitCode = 0;
+    else {
+      console.error(`Microsoft voice could not run (no internet, or the service refused). Falling back to the offline Kokoro voice for ${language}.`);
+      process.exitCode = spawnSync(voicePython(), [join(root, 'pipeline/voice.py'), join(root, 'projects', project), voiceModels(), ...languageArgs, '--fallback'], {stdio: 'inherit'}).status ?? 1;
+    }
+  }
+  else if (provider === 'kokoro') process.exitCode = spawnSync(voicePython(), [join(root, 'pipeline/voice.py'), join(root, 'projects', project), voiceModels(), ...languageArgs], {stdio: 'inherit'}).status ?? 1;
   else throw Error(`Unknown voice "${provider}" (the storyboard's "voice": {"provider": …}, or voice.provider in settings).`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

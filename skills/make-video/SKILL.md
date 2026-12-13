@@ -39,6 +39,32 @@ no frame sheets for every beat. Edit the storyboard, save it (the save runs the 
 frames at the top of the project page), `"kind": "sketch"` if needed, send the link. One still only for a face-placement question. Python picture effects
 (cut-outs, poster, fly-through, 3D behind the speaker, grades) are rendered by `make`, after approval.
 
+## 0. Language first (every new video)
+
+A video has **one language**: its narration, titles, captions and every word drawn on screen are written in it, and the
+voice speaks it. Decide it before you write a single line, because the voice, the phonemes and the speech
+transcriber all follow it, and a Portuguese sentence read by an English voice sounds like an English speaker trying Portuguese.
+
+1. **Find it.** In this order: what the user said for this video ("in Spanish", "em português"); the language of the script
+   or footage they gave you; `settings.me.language` from `contentskills_get_settings`.
+2. **If `settings.me.language` is empty and the request does not settle it, ask once, in one line**: "Which language are
+   your videos in (for example English, Português do Brasil, Español)?" Never guess from the user's name or country.
+   When they answer, offer to keep it for every video and, on a yes, set `settings.me.language` (pass `me`, `audio`,
+   `captions` and `voice` from `settings` as `own` to `contentskills_update_settings`, so their other preferences stay).
+3. **Write it into the storyboard**: `"language": "pt-BR"` at the top, next to `"title"`, on every new storyboard, even when it
+   equals the user's default, so the project does not change if the default does. Codes: `en-US`, `en-GB`, `pt-BR`, `pt-PT`,
+   `es-ES`, `es-MX`, `fr-FR`, `it-IT`, `de-DE`, `ja-JP`, `zh-CN`, `hi-IN` (`pipeline/languages.json`). Another language
+   needs a row there first: say so instead of picking a nearby one.
+4. **Write everything in that language**: narration, `title`, piece `props` text, captions. Numbers, names and brands stay as the user
+   writes them. Do not set `voice.voice` unless the user asks for a particular voice: the language picks the right one
+   (free Microsoft voice first, then the offline Kokoro voice if there is no internet). A voice named for another
+   language (an `en-US-…` voice on `pt-BR` text) is the cause of that "foreign accent" sound.
+5. **One language per video.** Captions follow the spoken words, so narration in one language with captions in another is
+   not possible: make two projects, one per language. Footage is transcribed in the video's language (the first time a non-English language is used, a
+   larger multilingual speech model downloads); the filler-word clean-up (um, uh) only knows English, so for other
+   languages the cut keeps hesitations unless the user marks them.
+6. **Check the sound before the user does**: after `kind "voice"`, say in the summary which voice spoke which language.
+
 ## 1. Pick the workflow
 
 | You are given | Workflow | Storyboard has |
@@ -163,7 +189,7 @@ unless it names another tool. A finished job lists what it made in `outputs`, ea
 
 ```
 contentskills_create_project / contentskills_save_storyboard   # the check: every piece, effect, transition exists; returns "problems", or "runningOrder" with the sections
-kind "voice"                                    # narration in the user's usual voice (the built-in one is free) with real word timings (only changed lines are redone)
+kind "voice"                                    # narration in the video's "language" (the built-in voice is free) with real word timings (only changed lines are redone)
 kind "voice", "recording": "voice/<file>"       # narration from a recording (upload it to voice/ first): cuts and stitches the recording of the script to create the voice track for the script
 kind "stills"                                   # out/review/<nn>-<shot>.jpg: every candidate side by side — open them and judge
 storyboard: candidate "status": "usable" | "rejected", shot "pick": <index>, then contentskills_save_storyboard   # what `npm run mark` did
@@ -355,7 +381,7 @@ What each local command is here. A `kind` is `contentskills_start_job` `{"name",
 | `npm run dashboard` | Not available: there is no local server. The user works in the web app: My videos, a project page (`/projects/<name>`: Storyboard, Review the video, Details), Library, Brand Studio, Gallery, Connect and settings |
 | `npm run link [<name> [review]]` | The `reviewUrl` in the result of `contentskills_get_project`, `contentskills_create_project` and `contentskills_save_storyboard`: the project page, for both the storyboard and the review |
 | `npm run check <name>` | Every `contentskills_create_project` and `contentskills_save_storyboard` checks the storyboard and returns `problems`, or `runningOrder` with the sections; `contentskills_get_project` returns the same for the saved one |
-| `npm run voice <name>` | kind `voice`: narrate a shot storyboard in the user's usual voice (the built-in voice is free; ElevenLabs is billed to the user's own key, added under "Connect and settings") |
+| `npm run voice <name>` | kind `voice`: narrate a shot storyboard in its "language" (the built-in voices are free; ElevenLabs is billed to the user's own key, added under "Connect and settings") |
 | `npm run voice <name> -- --from <recording> [--list \| --shot … --accept …]` | kind `voice` with `"recording": "voice/<file>"` (uploaded first), and `"list": true`, `"shots": [...]`, `"accept": [...]`: narrate it with the user's own recording: finds each line in it and makes the one voice track the shots follow |
 | `npm run stills <name>` / `npm run mark …` | kind `stills`; then set the candidate's `"status"` and the shot's `"pick"` in the storyboard and save it |
 | `npm run cut <name> <raw video> [-- --list \| --drop … --keep … --sounds …]` | kind `cut` with `"raw": "raw/<file>"`, and `"list": true`, `"drop"`, `"keep"`, `"sounds"` (also `"gap"`, `"padEnd"`, `"padIn"`, `"padOut"`, `"tight"`, `"lufs"`, `"relevel"`): tighten a raw take; writes `edit/` |

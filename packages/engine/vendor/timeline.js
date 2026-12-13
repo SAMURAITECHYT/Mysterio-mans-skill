@@ -141,6 +141,12 @@ export function pickOf(shot) {
  * */
 export const voiceProvider = (storyboard, voice, settings) => storyboard.voice?.provider ?? (voice?.provider === 'recorded' ? 'recorded' : settings?.voice?.provider);
 
+/** The language a video is written and spoken in, as a locale code such as "pt-BR": the storyboard's "language", else the
+ * user's own (settings me.language), else English. Narration, titles, captions and on-screen text are all written in it, and
+ * its voice speaks it. The languages the voices know are in pipeline/languages.json. */
+export const LANGUAGE_PATTERN = /^[a-z]{2,3}-[A-Z]{2}$/;
+export const languageOf = (storyboard, settings) => [storyboard?.language, settings?.me?.language].find(l => typeof l === 'string' && l.trim())?.trim() ?? 'en-US';
+
 /**
  * The narration as the stretches of sound a player plays.
  *
@@ -285,6 +291,7 @@ export function checkStoryboard(storyboard, library, sfx = null, libraryOf = nul
   for (const [kind, label, entry] of EVENT_LISTS) entriesOf(storyboard[kind], problems, `"${kind}"`, i => `${label} ${i + 1}`, entry);
   for (const shot of shots) for (const [k] of entriesOf(shot.camera?.kicks, problems, `Shot "${shot.id}": camera "kicks"`, i => `Shot "${shot.id}": camera kick ${i + 1}`, ENTRY.kick)) if (!(k.at >= 0)) problems.push(`Shot "${shot.id}": camera kick needs "at" in seconds into the shot.`);
   if (!storyboard.title) problems.push('Missing "title".');
+  if (storyboard.language != null && !(typeof storyboard.language === 'string' && LANGUAGE_PATTERN.test(storyboard.language))) problems.push(`"language" is a locale code such as "en-US" or "pt-BR" (language, a dash, country in capitals), not ${JSON.stringify(storyboard.language)}.`);
   if (!Array.isArray(storyboard.shots) || storyboard.shots.length === 0) return [...problems, 'A storyboard needs at least one shot in "shots".'];
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);
   const seen = new Set();
@@ -516,6 +523,7 @@ export function checkFootageStoryboard(storyboard, library, libraryOf = () => li
   if (!storyboard.footage?.file || !(duration > 0)) return ['"footage" needs "file" and "duration". Start footage projects with: npm run footage <project> <video>'];
   const lib = (item, label) => { if (!item.theme) return library; try { return libraryOf(item.theme); } catch (error) { problems.push(`${label}: ${error.message.split('\n')[0]}`); return null; } };
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);
+  if (storyboard.language != null && !(typeof storyboard.language === 'string' && LANGUAGE_PATTERN.test(storyboard.language))) problems.push(`"language" is a locale code such as "en-US" or "pt-BR" (language, a dash, country in capitals), not ${JSON.stringify(storyboard.language)}.`);
   // Each list: a list that is not a list, or an entry that is not an object, is one problem and the rest is still checked.
   const entries = (key, label, entry) => entriesOf(storyboard[key], problems, `"${key}"`, i => `${label} ${i + 1}`, entry);
   entries('overlays', 'Overlay', ENTRY.overlay).forEach(([o, i]) => {
