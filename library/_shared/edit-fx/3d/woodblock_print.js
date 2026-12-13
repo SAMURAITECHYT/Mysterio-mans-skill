@@ -183,7 +183,7 @@ vec4 printAt(vec2 p){
       fov: 40, wallShadow: 0, personCasts: false, light: [-7, 11, 15], lightPower: 2.2, shadowBlur: 4, shadowArea: 12, fill: .3, envIntensity: .8,
       samples: (t) => ((t > FALL[0] + .2 && t < HIT + .1) || (t > OPEN - .02 && t < OPEN + .3) ? 4 : 2), shutter: .5,
       build(S) {
-        U.ftx.value = S.footage.tex; U.mkx.value = S.mask; U.wdx.value = wordTex(); U.slx.value = sealTex();
+        U.ftx.value = S.footage.tex; U.mkx.value = S.mask; U.wdx.value = wordTex(); U.slx.value = sealTex(); for (const u of [U.wdx, U.slx]) { u.value.generateMipmaps = false; u.value.minFilter = THREE.LinearFilter; }
         const k = S.sizeAt(Z), W = 10.8 * k, H = 19.2 * k;
         block = new T.Mesh(new T.PlaneGeometry(W, H), litMat("block")); block.position.z = Z; block.receiveShadow = true; S.scene.add(block);
         /* the paper: a sheet hinged on the top edge */

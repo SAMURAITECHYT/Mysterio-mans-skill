@@ -170,7 +170,8 @@ Stage3D.define("inbox_bury", {
       simulate(P("B"), walls(1500), { kick: kick("B"), right: 70 });
       simulate(P("N"), [], { right: 20 });
       /* the calm bubble and the two stragglers: one skids along the bottom, one bonks off the Done bubble */
-      done = mk("D", V.done, 178, "ink", 540, 0, 0, {}); const BW = 150; done.txtW = done.W; done.W += BW - 10; done.tail = -1; done.yaw = done.pit = 0;
+      done = mk("D", V.done, 178 * Math.min(1, 860 / measure(V.done, 178).W), "ink", 540, 0, 0, {});   // a long line is drawn smaller, inside the frame
+      const BW = 150; done.txtW = done.W; done.W += BW - 10; done.tail = -1; done.yaw = done.pit = 0;
       done.rest = HTOP + 90 - done.H / 2;
       { const b = P("S").find((q) => q.bonk), top = done.rest - done.H / 2 - b.H / 2 - 4, Tf = .30; b.x0 = 540 + done.W * .3; b.y0 = -b.H; b.t0 = BONK - Tf; b.vy0 = (top - b.y0 - G * Tf * Tf / 2) / Tf; b.vx0 = 380; b.e = .45; }
       { const b = P("S").find((q) => !q.bonk), Tf = .2; b.t0 = SKID - Tf; b.y0 = 1840 - b.H / 2 - (b.vy0 * Tf + G * Tf * Tf / 2); }

@@ -63,7 +63,8 @@ Stage3D.define("keys_spell", {
     const capMat = (col, ink, leg, w, d, big) => new T.MeshPhysicalMaterial({ map: capTex(col, ink, leg, w, d, big), vertexColors: true, roughness: .52, specularIntensity: .6, clearcoat: .12, clearcoatRoughness: .4, bumpMap: grain, bumpScale: .5, envMapIntensity: .62 });
 
     /* ---------- keyboard layout: 11 x 4 straight grid ---------- */
-    const W1 = String(V.word1).toUpperCase().replace(/\s/g, "").slice(0, 4), W2 = String(V.word2).toUpperCase().replace(/\s/g, "").slice(0, 4);
+    const W1 = String(V.word1).trim().toUpperCase(), W2 = String(V.word2).trim().toUpperCase();
+    for (const w of [W1, W2]) if ([...w].length > 4 || /\s/.test(w)) throw new Error(`word1 and word2 are one word of up to 4 letters each, and "${w}" is not`);
     const KU = .79, keys = [], K = (ch, x, z, w = 1, d = 1, kind = "c") => keys.push({ ch, x: x + w / 2 - 5.5, z: z + d / 2 - 2, w, d, kind, id: keys.length });
     const accentSet = new Set(W2.split("").filter((c) => !W1.includes(c)));
     [..."QWERTYUIOP"].forEach((c, i) => K(c, i, 0)); K("back", 10, 0, 1, 1, "m"); [..."ASDFGHJKL"].forEach((c, i) => K(c, i, 1)); K("enter", 9, 1, 2, 2, "e");
@@ -133,7 +134,7 @@ Stage3D.define("keys_spell", {
       const pm = new T.Mesh(new T.PlaneGeometry(12 * k, 21.2 * k), new T.MeshBasicMaterial({ map: pt })); pm.renderOrder = -20; paper.add(pm); paper.position.z = pz;
       tube = new T.Mesh(new T.CylinderGeometry(.32, .32, 13 * k, 40), new T.MeshStandardMaterial({ color: new T.Color(V.paper).lerp(new T.Color("#fff"), .25), roughness: .7 })); tube.rotation.z = PI / 2; tube.position.set(0, -10.6 * k, .3); tube.castShadow = true; paper.add(tube);
       const ft = canvasTex(8, 512, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "rgba(26,46,33,0)"); g.addColorStop(1, "rgba(26,46,33,.42)"); c.fillStyle = g; c.fillRect(0, 0, w, h); });
-      foot = new T.Mesh(new T.PlaneGeometry(11, 3.8), new T.MeshBasicMaterial({ map: ft, transparent: true, depthWrite: false })); foot.position.copy(S.at(540, 1370, .05)); foot.renderOrder = -3; S.scene.add(foot);
+      foot = new T.Mesh(new T.PlaneGeometry(11, 5.2), new T.MeshBasicMaterial({ map: ft, transparent: true, depthWrite: false })); foot.position.copy(S.at(540, 1440, .05)); foot.renderOrder = -3; S.scene.add(foot);
     }
     /* the light of a green photo studio, for the reflections */
     function buildEnv(S) {

@@ -101,7 +101,7 @@ Stage3D.define("relay_slab", {
 
         /* cable: rebuilt when the slab moves; endpoints are the slab's ends */
         const key = `${Math.round(cy / 4)}|${Math.round(F.x / 8)}`;
-        if (key !== cableKey) { cableKey = key; const L = S.at(540 - SW * 50 + 70, cy + 40, zS - .1), R = S.at(540 + SW * 50 - 70, cy + 40, zS - .1);
+        if (key !== cableKey) { cableKey = key; const L = S.at(540 - SW * 50 + 70, cy + 40, zS - .34), R = S.at(540 + SW * 50 - 70, cy + 40, zS - .34);
           const pts = [L, v1.copy(L).add(new T.Vector3(-.4, -1.6, -.6)).clone(), S.at(55, 820, -1.4), S.at(70, 1330, -.6), S.at(250, 1690, 1.6), S.at(540, 1790, 2.3), S.at(830, 1690, 1.6), S.at(1015, 1300, -.6), S.at(1030, 820, -1.4), v1.copy(R).add(new T.Vector3(.4, -1.6, -.6)).clone(), R];
           const curve = new T.CatmullRomCurve3(pts, false, "centripetal"); cable.geometry.dispose(); cable.geometry = new T.TubeGeometry(curve, 420, .16, 14, false); cable.curve = curve; }
         /* pulses: each one lands in the slab on a hit */
