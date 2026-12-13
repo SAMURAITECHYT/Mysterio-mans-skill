@@ -15,7 +15,7 @@
     "accent": { "type": "color", "level": 2, "order": 0, "default": "#e6ff3d", "label": "Newest item color (highlighter)" },
     "rim": { "type": "color", "level": 2, "order": 1, "default": "#19e3ff", "label": "Earlier items rim color" },
     "background": { "type": "media", "level": 2, "order": 2, "accept": ["image"], "default": null, "label": "Panel art (bg-space)" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Jellyfish" },
+    "mushroomA": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Mushroom" },
     "sparkle": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -23,7 +23,7 @@
 
 // Bullet list down the left side of talking-head footage, blacklight poster
 // style. Painted space art fills a panel that fades out toward the speaker, a
-// painted jellyfish drifts in it and sparkles twinkle. Each item pops in at its
+// painted mushroom drifts in it and sparkles twinkle. Each item pops in at its
 // own time with a glowing neon number badge; item labels use the dark-blue
 // neon lettering, with the newest item's rim in the accent colour.
 // ===== Blacklight style kit (shared by every Psychedelic composition) =====
@@ -171,9 +171,10 @@ function blGround(ctx, pic, x, baseY, height, time, sway, shift, flip) {
   ctx.restore();
 }
 
-// A jellyfish drifting upward with a slow bob, tilt and bell pulse.
-function blJelly(ctx, pic, x, y, height, time, seed, alpha) {
+// A mushroom drifting upward with a slow bob, tilt and cap pulse.
+function blMushroom(ctx, pic, x, y, height, time, seed, alpha) {
   if (!pic) return;
+  height *= 0.62; // a mushroom is wider for its height than the space it fills
   const w = height * pic.width / pic.height;
   const ph = seed * 2.3;
   const bob = Math.sin(time * 0.9 + ph) * height * 0.035;
@@ -243,7 +244,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
     ctx.fillStyle = borumi.withAlpha(BL.deep, 0.35); ctx.fillRect(0, 0, panelW, H);
     ctx.applyShader(FADE, { a: [0, 0], b: [panelW, 0], soft: 0.55 });
   });
-  blJelly(ctx, blPic(media, params.jellyfishA), W * 0.39, H * 0.3, H * 0.34, time, 3, 0.6 * lift);
+  blMushroom(ctx, blPic(media, params.mushroomA), W * 0.39, H * 0.3, H * 0.34, time, 3, 0.6 * lift);
   blStars(ctx, blPic(media, params.sparkle), 9, { x: W * 0.01, y: H * 0.04, w: W * 0.32, h: H * 0.92 }, time, unit, 9, lift);
   ctx.globalAlpha = 1;
 

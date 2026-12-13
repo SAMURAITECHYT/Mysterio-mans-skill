@@ -18,8 +18,8 @@
     "accent": { "type": "color", "level": 2, "order": 1, "default": "#e6ff3d", "label": "Emphasis color (highlighter)" },
     "rim": { "type": "color", "level": 2, "order": 2, "default": "#19e3ff", "label": "Neon rim color" },
     "background": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Sky art (bg-space)" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Jellyfish left" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Jellyfish right" },
+    "mushroomA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushroom left" },
+    "mushroomB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushroom right" },
     "sparkle": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,7 +28,7 @@
 // Layout top-behind (1 line straight across behind the speaker's head, behind subject on) or
 // side (stacked beside the speaker's head, behind subject off). Never below the chin.
 // Big one-line keyword across the top of talking-head footage, blacklight
-// poster style. Painted sky art fades down from the top, two painted jellyfish
+// poster style. Painted sky art fades down from the top, two painted mushrooms
 // drift at the ends, sparkles twinkle, and the letters are dark blue with a
 // neon rim, an inner contour line and a coloured glow. Sits behind the
 // speaker's head (turn on "behind subject"), never over the mouth.

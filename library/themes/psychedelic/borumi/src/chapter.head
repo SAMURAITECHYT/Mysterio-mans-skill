@@ -19,8 +19,8 @@
     "background": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Background art (bg-forest)" },
     "mushroomsLeft": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushrooms left" },
     "mushroomsRight": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushrooms right" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Jellyfish A" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 7, "accept": ["image"], "default": null, "label": "Jellyfish B" },
+    "mushroomA": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Mushroom A" },
+    "mushroomB": { "type": "media", "level": 2, "order": 7, "accept": ["image"], "default": null, "label": "Mushroom B" },
     "sparkle": { "type": "media", "level": 2, "order": 8, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,6 +28,6 @@
 
 // Full-screen chapter card, blacklight poster style. A painted moonlit
 // mushroom forest drifts in slow parallax, painted mushroom clusters rise in
-// the foreground corners, two painted jellyfish drift across the sky, the moon
+// the foreground corners, two painted mushrooms drift across the sky, the moon
 // glow pulses and sparkles twinkle. Number and title use the dark-blue neon
 // lettering.
