@@ -32,6 +32,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
+import { agentCommand, makeAgentLink } from './agent';
 
 const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
@@ -194,6 +195,38 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
   return { folder: `library/themes/${slug}`, parent: row.extends };
 });
 
+// The person's own agent, over ACP (./agent.ts): "Send to my agent" in the web app hands it the request instead of
+// copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
+const agentLine = agentCommand(process.env.CONTENTSKILLS_AGENT);
+const agent = agentLine ? makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: `${url('mcp')}/mcp`, log, say }) : null;
+api.post(
+  '/local/agent/requests',
+  {
+    schema: {
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text'],
+        properties: { text: { type: 'string', minLength: 1, maxLength: 20_000 }, project: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' } },
+      },
+    },
+  },
+  async (request, reply) => {
+    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+    if (token !== identity.userToken) return reply.status(401).send({ code: 'not_you', message: 'Only you can send your agent a request from here.' });
+    if (!agent) return reply.status(409).send({ code: 'no_agent', message: 'No agent is set. Start ContentSkills with CONTENTSKILLS_AGENT=claude (or another ACP agent) to send requests straight to it.' });
+    const result = await agent.send(request.body as { text: string; project?: string });
+    switch (result.t) {
+      case 'sent':
+        return reply.status(202).send({ sent: true, agent: agent.command });
+      case 'busy':
+        return reply.status(429).send({ code: 'agent_busy', message: result.message });
+      case 'failed':
+        return reply.status(502).send({ code: 'agent_failed', message: result.message });
+    }
+  },
+);
+
 await api.register(async (files) => {
   // An upload is bytes, whatever it calls itself: never parsed, streamed straight to its file.
   files.removeAllContentTypeParsers();
@@ -305,7 +338,7 @@ ContentSkills is running.
   Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
   Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
 
-Leave this window open while you work. Press Ctrl+C to stop.`);
+${agent ? `  Your agent      ${agent.command} (notes go straight to it)\n\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);
 };
 web.stdout.on('data', onWeb);
@@ -321,6 +354,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopping = true;
     say('\nStopping…');
     web.kill();
+    agent?.close();
     void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close()])
       .then(() => database.close())
       .finally(() => process.exit(0));

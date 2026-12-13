@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0",
     "@contentskills/api": "*",
     "@contentskills/db": "*",
     "@contentskills/mcp-server": "*",

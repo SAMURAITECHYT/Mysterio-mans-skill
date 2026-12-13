@@ -35,7 +35,7 @@ function Ask({ request, what, children, primary, unfinished }: { request: string
       variant={primary ? 'filled' : 'default'}
       rightSection={<span aria-hidden>⧉</span>}
       title={`Copies “${request}” to paste into your agent’s chat`}
-      onClick={() => void handToAgent(request, what, unfinished ? 'Paste it into your agent’s chat and finish the sentence.' : undefined)}
+      onClick={() => void handToAgent(request, what, unfinished ? 'Paste it into your agent’s chat and finish the sentence.' : undefined, { copyOnly: unfinished })}
     >
       {children}
     </Button>

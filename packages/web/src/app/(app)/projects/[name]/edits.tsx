@@ -82,7 +82,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, lo
     mutationFn: () => unwrap(api.marks.update({ params: { name: project, id: mark.id }, body: { status: 'in-progress' } })),
     onSuccess: async (next) => {
       await refresh();
-      await handToAgent(noteRequest(project, next, footage), state === 'failed' ? 'Retry' : 'This note');
+      await handToAgent(noteRequest(project, next, footage), state === 'failed' ? 'Retry' : 'This note', undefined, { project });
     },
     onError: fail,
   });
@@ -266,7 +266,7 @@ export function Edits({
       await Promise.all(pending.filter((mark) => mark.status === 'open').map((mark) => unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }))));
       return pending.map((mark) => mark.id);
     },
-    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`),
+    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey }),
   });

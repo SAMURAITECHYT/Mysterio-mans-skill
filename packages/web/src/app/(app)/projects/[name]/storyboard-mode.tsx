@@ -608,7 +608,7 @@ export function StoryboardMode({ project }: { project: Project }) {
             )}
           </div>
           {waiting > 0 && !made ? (
-            <Button size="md" w={{ base: '100%', sm: 'auto' }} rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(storyboardNotesRequest(project.name), 'Send my notes')}>
+            <Button size="md" w={{ base: '100%', sm: 'auto' }} rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(storyboardNotesRequest(project.name), 'Send my notes', undefined, { project: project.name })}>
               Send my notes to my agent
             </Button>
           ) : (

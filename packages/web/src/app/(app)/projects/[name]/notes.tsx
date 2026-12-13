@@ -136,7 +136,7 @@ export function NoteCard({ project, mark, footage, onJump }: { project: string; 
               )}
               {mark.status !== 'done' && mark.stage === 'video' && mark.kind !== 'keep' && (
                 <Tooltip label="Copies a request for your agent to change only this part">
-                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={`Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, footage ?? false), 'This note')}>
+                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={`Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, footage ?? false), 'This note', undefined, { project })}>
                     ⧉
                   </ActionIcon>
                 </Tooltip>
