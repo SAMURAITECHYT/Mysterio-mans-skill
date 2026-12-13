@@ -1,0 +1,28 @@
+{
+  "video": "../../projects/my-news/edit/clean.mp4",
+  "sources": {
+    "decrypt": {"url": "https://decrypt.co/383848/openai-will-pay-8k-preach-ai-gospel-small-businesses", "label": "Decrypt · Nov 23, 2026"},
+    "openworks": {"url": "https://openai.com/openworks/", "label": "openai.com/openworks"},
+    "help": {"url": "https://help.openai.com/en/articles/20001724-how-to-apply-to-openworks-and-follow-up-on-your-application", "label": "OpenAI Help Center"},
+    "x-openai": {"url": "https://x.com/OpenAI/status/2124922133545714160", "label": "X"},
+    "x-gdb": {"url": "https://x.com/gdb/status/2124940416072200521", "label": "X"},
+    "x-jake": {"url": "https://x.com/jakeottiger/status/2124916627485434127", "label": "X · Nov 23, 2026"}
+  },
+  "beats": [
+    {"show": "clip", "source": "decrypt", "marks": [{"text": "Up to $8K", "says": "$8"}]},
+    {"show": "word", "says": "but before", "text": "5 things", "kicker": "Before you apply"},
+    {"show": "stack", "says": "one", "point": "The program", "cards": [{"source": "x-openai"}, {"source": "x-gdb"}, {"source": "x-jake", "marks": [{"text": "Nov 23, 2026", "says": "launched", "style": "box"}]}]},
+    {"show": "split", "says": "so you'd", "source": "openworks", "marks": [{"text": "restaurants, retailers, service firms, and manufacturers", "says": "restaurants", "style": "underline"}]},
+    {"show": "split", "says": "and open ai", "source": "openworks", "marks": [{"text": "A monthly stipend of up to $8,000", "says": "paying"}]},
+    {"show": "talk", "says": "number two", "point": "US only"},
+    {"show": "split", "says": "it's us only", "source": "help", "marks": [{"text": "in person with small businesses in the U.S.", "says": "us only", "style": "box"}]},
+    {"show": "page", "says": "number three", "point": "The time", "source": "help", "marks": [{"text": "four full days a month", "says": "four full days"}, {"text": "plus one monthly workshop", "says": "plus"}]},
+    {"show": "talk", "says": "number four", "point": "The pay"},
+    {"show": "stat", "says": "8k", "value": "$8,000", "label": "a month, at most", "note": "up to"},
+    {"show": "split", "says": "and you're paid", "source": "help", "marks": [{"text": "OpenWorks partners are contractors", "says": "contractor", "style": "box"}]},
+    {"show": "talk", "says": "number five", "point": "Who can apply"},
+    {"show": "split", "says": "you can apply", "source": "openworks", "marks": [{"text": "Software and AI consultancies are encouraged to apply alongside their existing client work", "says": "consulting"}]},
+    {"show": "talk", "says": "now it's only in", "point": false},
+    {"show": "bar", "says": "so check", "text": "Link in comments", "sub": "Apply there"}
+  ]
+}
