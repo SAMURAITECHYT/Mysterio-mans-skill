@@ -215,6 +215,7 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 | **Pipeline** | Cut, find your face, plan, render, check. Local voice and transcription, so the default path costs nothing. |
 | **Your style** | Your colours, fonts and captions, remembered for every next video. |
 | **Writing and posting** | content-coach, brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler, personal-brand-os, seo-agent |
+| **Keeping track** | executive-secretary: notes, decisions, tasks, meetings and project revisions, kept privately on your computer |
 
 Browse it all playing live on the **Library** page of the web app. The **Gallery** page shows finished videos.
 
