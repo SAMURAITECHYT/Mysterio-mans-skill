@@ -27,7 +27,9 @@ const ADD: { folder: string; label: string; accept: string; max: number; name?: 
 ];
 const tabOf = (hash: string): Tab => TABS.find((tab) => hash.replace('#', '').toLowerCase() === tab) ?? 'week';
 
-/** A button that copies a request for the agent: the Studio's way of asking for work, as in the open-source one. */
+/** A button that copies a request for the agent: the Studio's way of asking for work, as in the open-source one. The
+ * Studio's requests are copied even when an agent is set: they are brand-workspace work, which the agent may not do
+ * unattended (packages/local/src/agent-tools.ts). */
 function Ask({ request, what, children, primary, unfinished }: { request: string; what: string; children: ReactNode; primary?: boolean; /** The request is the start of a sentence the user ends. */ unfinished?: boolean }) {
   return (
     <Button
@@ -35,7 +37,7 @@ function Ask({ request, what, children, primary, unfinished }: { request: string
       variant={primary ? 'filled' : 'default'}
       rightSection={<span aria-hidden>⧉</span>}
       title={`Copies “${request}” to paste into your agent’s chat`}
-      onClick={() => void handToAgent(request, what, unfinished ? 'Paste it into your agent’s chat and finish the sentence.' : undefined, { copyOnly: unfinished })}
+      onClick={() => void handToAgent(request, what, unfinished ? 'Paste it into your agent’s chat and finish the sentence.' : undefined, { copyOnly: true })}
     >
       {children}
     </Button>
@@ -549,7 +551,7 @@ export function Studio() {
           <Button variant="default" loading={studio.isRefetching} onClick={() => void studio.refetch()}>
             Refresh
           </Button>
-          <Button rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent('Schedule my week', 'Schedule my week')}>
+          <Button rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent('Schedule my week', 'Schedule my week', undefined, { copyOnly: true })}>
             Schedule my week
           </Button>
         </Group>

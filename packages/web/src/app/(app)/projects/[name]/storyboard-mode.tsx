@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { env } from '@/lib/env';
 import { projectKeys } from '@/lib/queries/projects';
+import { AgentHint } from './agent-hint';
 import { handToAgent, storyboardNotesRequest } from './agent-request';
 import { marksQuery } from './notes';
 import { StoryboardPlayer, type PlayerHandle } from './storyboard-player';
@@ -632,7 +633,7 @@ export function StoryboardMode({ project }: { project: Project }) {
         </Group>
         {waiting > 0 && !made && (
           <Text size="xs" c="dimmed" mt={4}>
-            Buttons marked ⧉ copy a request: paste it into your agent’s chat.
+            <AgentHint />
           </Text>
         )}
       </div>

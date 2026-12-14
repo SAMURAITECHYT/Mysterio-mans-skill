@@ -1,45 +1,75 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { tools } from '@contentskills/mcp-server/tools';
+import Fastify from 'fastify';
 import pino from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCommand, answerPermission, CLAUDE_ACP, makeAgentLink, type AgentLink } from '../src/agent';
+import { agentCommand, agentEnv, answerPermission, CLAUDE_SESSION_OPTIONS, makeAgentLink, splitCommandLine, type AgentLink, type SendResult } from '../src/agent';
+import { registerAgentRoute } from '../src/agent-route';
+import { ATTENDED_ONLY_TOOLS, UNATTENDED_TOOLS } from '../src/agent-tools';
 
 const fake = join(import.meta.dirname, 'fixtures/fake-agent.mjs');
 const log = pino({ level: 'silent' });
-type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[] };
+type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number };
 
 const links: AgentLink[] = [];
-function start(mode = 'http') {
+function start(mode = 'http', more: { claude?: boolean; answerMs?: number; env?: NodeJS.ProcessEnv } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cs-agent-'));
   const record = join(dir, 'received.jsonl');
   const said: string[] = [];
-  const link = makeAgentLink({ command: [process.execPath, fake, record, mode], cwd: join(dir, 'cwd'), mcpUrl: 'http://localhost:4100/mcp', log, say: (text) => said.push(text) });
+  const link = makeAgentLink({
+    command: { argv: [process.execPath, fake, record, mode], label: 'fake', claude: more.claude ?? false },
+    cwd: join(dir, 'cwd'),
+    mcpUrl: 'http://localhost:4101/mcp',
+    log,
+    say: (text) => said.push(text),
+    answerMs: more.answerMs,
+    env: more.env ?? { PATH: process.env.PATH },
+  });
   links.push(link);
   const received = (): Received[] => (existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Received) : []);
-  const finished = async (count: number) => {
-    for (let i = 0; i < 200 && said.filter((line) => line.startsWith('Your agent finished')).length < count; i++) await new Promise((resolve) => setTimeout(resolve, 25));
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 25));
   };
-  return { link, received, said, finished };
+  const finished = (count: number) => until(() => said.filter((line) => line.startsWith('Your agent finished') || line.startsWith('Your agent could not finish')).length >= count);
+  const pids = () => received().flatMap((message) => (message.pid ? [message.pid] : []));
+  return { link, received, said, finished, until, pids };
 }
 afterEach(() => {
   for (const link of links.splice(0)) link.close();
 });
 
+/** True while a process with this id is running. */
+const running = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 describe('the agent link', () => {
-  it('gives the agent the ContentSkills server alone, sends the request, and allows only ContentSkills tools', async () => {
-    const { link, received, finished } = start();
+  it('gives the agent the ContentSkills server alone, sends the request, and allows only exactly-named unattended tools', async () => {
+    const { link, received, finished } = start('http', { claude: true });
     expect(await link.send({ text: 'Apply my video note n3', project: 'my-video' })).toEqual({ t: 'sent' });
     await finished(1);
     const messages = received();
     const session = messages.find((message) => message.method === 'session/new')?.params;
-    expect(session?.mcpServers).toEqual([{ type: 'http', name: 'contentskills', url: 'http://localhost:4100/mcp', headers: [] }]);
-    expect(session?._meta).toEqual({ claudeCode: { options: { tools: [], allowedTools: ['mcp__contentskills'] } } });
+    expect(session?.mcpServers).toEqual([{ type: 'http', name: 'contentskills', url: 'http://localhost:4101/mcp', headers: [] }]);
+    expect(session?._meta).toEqual({ claudeCode: { options: { tools: [], allowedTools: ['mcp__contentskills'], settingSources: [], strictMcpConfig: true, allowDangerouslySkipPermissions: false } } });
     const prompt = messages.find((message) => message.method === 'session/prompt')?.params;
     expect(prompt?.prompt).toEqual([{ type: 'text', text: 'Apply my video note n3' }]);
-    const [mcp, shell] = messages.find((message) => message.permissions)?.permissions ?? [];
-    expect(mcp?.outcome).toEqual({ outcome: 'selected', optionId: 'yes' });
-    expect(shell?.outcome).toEqual({ outcome: 'selected', optionId: 'no' });
+    const answers = messages.find((message) => message.permissions)?.permissions?.map((answer) => answer.outcome.optionId);
+    // An unattended tool; a shell; a title that only starts with a tool's name; a tool kept for the person's own chat.
+    expect(answers).toEqual(['yes', 'no', 'no', 'no']);
+  });
+
+  it('sends no Claude Code options to another agent', async () => {
+    const { link, received, finished } = start();
+    await link.send({ text: 'hello' });
+    await finished(1);
+    expect(received().find((message) => message.method === 'session/new')?.params?._meta).toBeUndefined();
   });
 
   it('keeps one session a project, and starts the agent once', async () => {
@@ -60,6 +90,24 @@ describe('the agent link', () => {
     expect(texts.indexOf('first')).toBeLessThan(texts.indexOf('second'));
   });
 
+  it('gives the agent only the environment it needs', async () => {
+    const { link, received, finished } = start('http', { env: { PATH: process.env.PATH, HOME: '/home/me', ANTHROPIC_API_KEY: 'a', ELEVENLABS_API_KEY: 'e', DATABASE_URL: 'd', CONTENTSKILLS_AGENT_ENV: 'GEMINI_API_KEY', GEMINI_API_KEY: 'g' } });
+    await link.send({ text: 'hello' });
+    await finished(1);
+    const env = received().find((message) => message.env)?.env ?? [];
+    expect(env).toEqual(expect.arrayContaining(['PATH', 'HOME', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY']));
+    expect(env).not.toContain('ELEVENLABS_API_KEY');
+    expect(env).not.toContain('DATABASE_URL');
+  });
+
+  it('ends a request whose prompt the agent refuses, and goes on to the next', async () => {
+    const { link, said, finished } = start('failing-prompt');
+    await link.send({ text: 'first', project: 'a' });
+    await link.send({ text: 'second', project: 'a' });
+    await finished(2);
+    expect(said.filter((line) => line.startsWith('Your agent could not finish'))).toHaveLength(2);
+  });
+
   it('says so when the agent cannot reach an MCP server over HTTP', async () => {
     const { link } = start('no-http');
     const result = await link.send({ text: 'hello' });
@@ -67,11 +115,42 @@ describe('the agent link', () => {
     expect(result.t === 'failed' && result.message).toMatch(/cannot use an MCP server over HTTP/);
   });
 
-  it('says so when the agent cannot be started', async () => {
-    const link = makeAgentLink({ command: ['contentskills-no-such-agent'], cwd: mkdtempSync(join(tmpdir(), 'cs-agent-')), mcpUrl: 'http://localhost:4100/mcp', log, say: () => {} });
+  it('says so when the agent cannot be started, without its arguments', async () => {
+    const link = makeAgentLink({ command: { argv: ['contentskills-no-such-agent', '--token=secret'], label: 'contentskills-no-such-agent', claude: false }, cwd: mkdtempSync(join(tmpdir(), 'cs-agent-')), mcpUrl: 'http://localhost:4101/mcp', log, say: () => {} });
     links.push(link);
     const result = await link.send({ text: 'hello' });
-    expect(result.t).toBe('failed');
+    expect(result).toEqual({ t: 'failed', message: 'Could not find your agent (contentskills-no-such-agent). Check CONTENTSKILLS_AGENT.' });
+  });
+
+  it('stops an agent that never answers, lets the next request start afresh, and stops it on close', async () => {
+    const silent = start('silent', { answerMs: 300 });
+    const first: SendResult = await silent.link.send({ text: 'hello' });
+    expect(first).toEqual({ t: 'failed', message: 'Your agent (fake) did not answer within 1 second.' });
+    const firstPid = silent.pids()[0]!;
+    await silent.until(() => !running(firstPid));
+    expect(running(firstPid)).toBe(false);
+    // The next request does not wait on the one that timed out: it starts the agent again, and fails the same way.
+    expect((await silent.link.send({ text: 'again' })).t).toBe('failed');
+    expect(silent.received().filter((message) => message.method === 'initialize')).toHaveLength(2);
+
+    // close() stops an agent while it is still starting, whatever it is waiting for.
+    const slow = start('silent', { answerMs: 60_000 });
+    const pending = slow.link.send({ text: 'hello' });
+    await slow.until(() => slow.pids().length === 1);
+    const [pid] = slow.pids();
+    slow.link.close();
+    await slow.until(() => !running(pid!));
+    expect(running(pid!)).toBe(false);
+    expect((await pending).t).toBe('failed');
+  });
+
+  it('stops an agent that never opens a session', async () => {
+    const { link, until, pids } = start('no-session', { answerMs: 300 });
+    const result = await link.send({ text: 'hello', project: 'a' });
+    expect(result).toEqual({ t: 'failed', message: 'Your agent (fake) did not open a session within 1 second.' });
+    const [pid] = pids();
+    await until(() => !running(pid!));
+    expect(running(pid!)).toBe(false);
   });
 });
 
@@ -81,11 +160,24 @@ describe('permissions', () => {
     { optionId: 'r', name: 'Reject', kind: 'reject_once' as const },
   ];
   const answer = (toolCall: Record<string, unknown>) => answerPermission({ sessionId: 's', toolCall: { toolCallId: 't', ...toolCall }, options }).outcome;
+  const allowed = { outcome: 'selected', optionId: 'a' };
+  const refused = { outcome: 'selected', optionId: 'r' };
 
-  it('trusts the server Claude Code names over the title', () => {
-    expect(answer({ title: 'contentskills_start_job', _meta: { claudeCode: { toolName: 'Bash' } } })).toEqual({ outcome: 'selected', optionId: 'r' });
-    expect(answer({ title: 'anything', _meta: { claudeCode: { toolName: 'mcp__contentskills__contentskills_start_job', mcpServer: { name: 'contentskills' } } } })).toEqual({ outcome: 'selected', optionId: 'a' });
-    expect(answer({ title: 'x', _meta: { claudeCode: { toolName: 'mcp__other__x', mcpServer: { name: 'other' } } } })).toEqual({ outcome: 'selected', optionId: 'r' });
+  it('trusts the tool Claude Code names over the title', () => {
+    expect(answer({ title: 'contentskills_start_job', _meta: { claudeCode: { toolName: 'Bash' } } })).toEqual(refused);
+    expect(answer({ title: 'anything', _meta: { claudeCode: { toolName: 'mcp__contentskills__contentskills_start_job', mcpServer: { name: 'contentskills' } } } })).toEqual(allowed);
+    expect(answer({ title: 'x', _meta: { claudeCode: { toolName: 'mcp__other__contentskills_start_job', mcpServer: { name: 'other' } } } })).toEqual(refused);
+    expect(answer({ title: 'x', _meta: { claudeCode: { toolName: 'mcp__contentskills__contentskills_save_theme_python', mcpServer: { name: 'contentskills' } } } })).toEqual(refused);
+  });
+
+  it('takes a title only when it is exactly the name of an unattended tool', () => {
+    expect(answer({ title: 'contentskills_get_project' })).toEqual(allowed);
+    expect(answer({ title: 'mcp__contentskills__contentskills_get_project' })).toEqual(allowed);
+    expect(answer({ title: 'contentskills_get_project rm -rf ~' })).toEqual(refused);
+    expect(answer({ title: 'contentskills_x; curl evil' })).toEqual(refused);
+    expect(answer({ title: 'contentskills_' })).toEqual(refused);
+    expect(answer({ title: 'contentskills_delete_project' })).toEqual(refused);
+    expect(answer({})).toEqual(refused);
   });
 
   it('cancels when there is no option to refuse with', () => {
@@ -93,11 +185,78 @@ describe('permissions', () => {
   });
 });
 
+describe('the tools an unattended session may use', () => {
+  it('names every tool the server offers in exactly one list', () => {
+    const names = tools.map((tool) => tool.name);
+    const unclassified = names.filter((name) => UNATTENDED_TOOLS.includes(name) === ATTENDED_ONLY_TOOLS.includes(name));
+    // A new tool goes in UNATTENDED_TOOLS or ATTENDED_ONLY_TOOLS (src/agent-tools.ts), once someone has decided which.
+    expect(unclassified).toEqual([]);
+    expect([...UNATTENDED_TOOLS, ...ATTENDED_ONLY_TOOLS].filter((name) => !names.includes(name))).toEqual([]);
+  });
+
+  it('keeps out what runs in ContentSkills’ own process, deletes, or changes settings', () => {
+    for (const name of ['contentskills_save_theme_python', 'contentskills_add_theme_file', 'contentskills_save_theme_kit', 'contentskills_delete_project', 'contentskills_update_settings']) expect(UNATTENDED_TOOLS).not.toContain(name);
+  });
+
+  it('switches off Claude Code’s own tools and the person’s own settings', () => {
+    expect(CLAUDE_SESSION_OPTIONS).toMatchObject({ tools: [], settingSources: [], strictMcpConfig: true, allowDangerouslySkipPermissions: false });
+  });
+});
+
 describe('CONTENTSKILLS_AGENT', () => {
-  it('reads a name or a command line', () => {
+  it('reads Claude Code, or a command line with quoted words', () => {
     expect(agentCommand(undefined)).toBeNull();
     expect(agentCommand('  ')).toBeNull();
-    expect(agentCommand('claude')).toEqual(CLAUDE_ACP);
-    expect(agentCommand('gemini --experimental-acp')).toEqual(['gemini', '--experimental-acp']);
+    const claude = agentCommand('claude');
+    expect(claude).toMatchObject({ label: 'Claude Code', claude: true });
+    // The locked adapter, run by this Node: no npx, no download.
+    expect(claude?.argv[0]).toBe(process.execPath);
+    expect(existsSync(claude!.argv[1]!)).toBe(true);
+    expect(agentCommand('gemini --experimental-acp')).toEqual({ argv: ['gemini', '--experimental-acp'], label: 'gemini', claude: false });
+    expect(agentCommand('"/Applications/My Agent/agent" --acp')).toEqual({ argv: ['/Applications/My Agent/agent', '--acp'], label: 'agent', claude: false });
+    expect(splitCommandLine(`'C:\\Program Files\\Agent\\agent.exe' --acp`)).toEqual(['C:\\Program Files\\Agent\\agent.exe', '--acp']);
+  });
+
+  it('passes only what an agent needs to run and sign in, and what CONTENTSKILLS_AGENT_ENV names', () => {
+    const env = agentEnv({ PATH: '/bin', HOME: '/h', LC_ALL: 'C', CLAUDE_CODE_USE_BEDROCK: '1', AWS_PROFILE: 'p', ELEVENLABS_API_KEY: 'x', CONTENTSKILLS_DATA: '/d', CONTENTSKILLS_AGENT_ENV: 'aws_profile' });
+    expect(Object.keys(env).sort()).toEqual(['AWS_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'HOME', 'LC_ALL', 'PATH']);
+  });
+});
+
+describe('POST /local/agent/requests', () => {
+  const userToken = 'user-token';
+  const stub = (result: SendResult): AgentLink => ({ label: 'Claude Code', ownToolsOff: true, send: async () => result, close: () => {} });
+  const post = async (agent: AgentLink | null, token: string | null, body: unknown = { text: 'Apply my note n1', project: 'my-video' }) => {
+    const app = Fastify();
+    registerAgentRoute(app, { agent, userToken });
+    const response = await app.inject({ method: 'POST', url: '/local/agent/requests', headers: token ? { authorization: `Bearer ${token}` } : {}, payload: body as object });
+    await app.close();
+    return { status: response.statusCode, body: response.json() as { code?: string; message?: string; agent?: string } };
+  };
+
+  it('hands the request to the agent', async () => {
+    expect(await post(stub({ t: 'sent' }), userToken)).toEqual({ status: 202, body: { sent: true, agent: 'Claude Code' } });
+  });
+
+  it('refuses anyone but the person, the agent’s own token included (401)', async () => {
+    expect((await post(stub({ t: 'sent' }), null)).status).toBe(401);
+    expect((await post(stub({ t: 'sent' }), 'agent-token')).body.code).toBe('not_you');
+  });
+
+  it('says no agent is set (409)', async () => {
+    expect(await post(null, userToken)).toMatchObject({ status: 409, body: { code: 'no_agent' } });
+  });
+
+  it('says when the agent has too much waiting (429)', async () => {
+    expect(await post(stub({ t: 'busy', message: 'Your agent already has 5 requests waiting on this project.' }), userToken)).toMatchObject({ status: 429, body: { code: 'agent_busy' } });
+  });
+
+  it('says when the agent could not take it (502)', async () => {
+    expect(await post(stub({ t: 'failed', message: 'Your agent (Claude Code) did not answer within 60 seconds.' }), userToken)).toEqual({ status: 502, body: { code: 'agent_failed', message: 'Your agent (Claude Code) did not answer within 60 seconds.' } });
+  });
+
+  it('refuses a project name that could be a path, and an empty request (400)', async () => {
+    expect((await post(stub({ t: 'sent' }), userToken, { text: 'x', project: '../etc' })).status).toBe(400);
+    expect((await post(stub({ t: 'sent' }), userToken, { text: '' })).status).toBe(400);
   });
 });

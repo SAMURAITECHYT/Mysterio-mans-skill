@@ -4,6 +4,11 @@ import { env } from './env';
 /** Set once this computer's ContentSkills says it has no agent to send to: then requests are only copied. */
 let noAgent = false;
 
+/** The agent requests go straight to on this computer ("Claude Code"), or null when they are copied to paste. */
+export function sendingTo(): string | null {
+  return env.localToken && env.localAgent && !noAgent ? env.localAgent : null;
+}
+
 /**
  * Hands a request to the user's agent. On their own computer, started with an agent (CONTENTSKILLS_AGENT), it goes
  * straight to that agent over ACP. Otherwise (a hosted service, no agent set, or the agent could not take it) the
@@ -16,7 +21,7 @@ export async function handToAgent(
   options: { project?: string; /** The request is the start of a sentence the user ends: copy it, never send it. */ copyOnly?: boolean } = {},
 ): Promise<void> {
   let failure: string | null = null;
-  if (env.localToken && !noAgent && !options.copyOnly) {
+  if (sendingTo() && !options.copyOnly) {
     const sent = await sendToLocalAgent(request, options.project);
     if (sent.t === 'sent') {
       notifications.show({ id: 'hand-to-agent', color: 'teal', title: `${what}: sent to your agent`, message: 'It is working on it. Notes turn done as it finishes them.' });

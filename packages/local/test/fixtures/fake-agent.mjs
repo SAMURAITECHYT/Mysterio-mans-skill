@@ -1,31 +1,45 @@
 // A stand-in ACP agent speaking plain JSON-RPC on stdio, so the test checks the wire, not the SDK against itself.
 // It writes every message it receives, and every answer to its permission requests, to the file named in argv[2].
+// argv[3] is how it behaves: http (a good agent), no-http, silent (never answers), no-session (answers initialize,
+// never session/new), failing-prompt (answers session/prompt with an error).
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const record = process.argv[2];
-const http = process.argv[3] !== 'no-http';
+const mode = process.argv[3] ?? 'http';
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 let nextId = 1000;
 const waiting = new Map();
 const ask = (method, params) => new Promise((resolve) => { const id = nextId++; waiting.set(id, resolve); send({ id, method, params }); });
 
+appendFileSync(record, `${JSON.stringify({ env: Object.keys(process.env), pid: process.pid })}\n`);
+setInterval(() => {}, 60_000);
+
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const message = JSON.parse(line);
   appendFileSync(record, `${JSON.stringify(message)}\n`);
+  if (mode === 'silent') return;
   if (message.id !== undefined && !message.method) return waiting.get(message.id)?.(message.result);
   switch (message.method) {
     case 'initialize':
-      return send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http } }, authMethods: [] } });
+      return send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: mode !== 'no-http' } }, authMethods: [] } });
     case 'session/new':
+      if (mode === 'no-session') return;
       return send({ id: message.id, result: { sessionId: `s${nextId++}` } });
     case 'session/prompt': {
+      if (mode === 'failing-prompt') return send({ id: message.id, error: { code: -32603, message: 'the model is not available' } });
       const { sessionId } = message.params;
       const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }];
       send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'contentskills_get_project' } } });
-      const mcp = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: 't1', title: 'contentskills_get_project' }, options });
-      const shell = await ask('session/request_permission', { sessionId, toolCall: { toolCallId: 't2', title: 'rm -rf ~', _meta: { claudeCode: { toolName: 'Bash' } } }, options });
-      appendFileSync(record, `${JSON.stringify({ permissions: [mcp, shell] })}\n`);
+      const asks = [
+        { toolCallId: 't1', title: 'contentskills_get_project' },
+        { toolCallId: 't2', title: 'rm -rf ~', _meta: { claudeCode: { toolName: 'Bash' } } },
+        { toolCallId: 't3', title: 'contentskills_get_project rm -rf ~' },
+        { toolCallId: 't4', title: 'contentskills_save_theme_python' },
+      ];
+      const permissions = [];
+      for (const toolCall of asks) permissions.push(await ask('session/request_permission', { sessionId, toolCall, options }));
+      appendFileSync(record, `${JSON.stringify({ permissions })}\n`);
       return send({ id: message.id, result: { stopReason: 'end_turn' } });
     }
   }

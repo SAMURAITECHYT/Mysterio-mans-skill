@@ -46,4 +46,4 @@ export const storyboardNotesRequest = (project: string) =>
     `Mark each note done with contentskills_update_note and a reply saying what you changed, then stop and wait for my approval.`,
   ].join(' ');
 
-export { handToAgent } from '@/lib/hand-to-agent';
+export { handToAgent, sendingTo } from '@/lib/hand-to-agent';

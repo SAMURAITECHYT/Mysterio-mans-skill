@@ -33,6 +33,8 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
 import { agentCommand, makeAgentLink } from './agent';
+import { registerAgentRoute } from './agent-route';
+import { isUnattendedTool } from './agent-tools';
 
 const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
@@ -198,34 +200,24 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 // The person's own agent, over ACP (./agent.ts): "Send to my agent" in the web app hands it the request instead of
 // copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
 const agentLine = agentCommand(process.env.CONTENTSKILLS_AGENT);
-const agent = agentLine ? makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: `${url('mcp')}/mcp`, log, say }) : null;
-api.post(
-  '/local/agent/requests',
-  {
-    schema: {
-      body: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['text'],
-        properties: { text: { type: 'string', minLength: 1, maxLength: 20_000 }, project: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' } },
-      },
-    },
-  },
-  async (request, reply) => {
-    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
-    if (token !== identity.userToken) return reply.status(401).send({ code: 'not_you', message: 'Only you can send your agent a request from here.' });
-    if (!agent) return reply.status(409).send({ code: 'no_agent', message: 'No agent is set. Start ContentSkills with CONTENTSKILLS_AGENT=claude (or another ACP agent) to send requests straight to it.' });
-    const result = await agent.send(request.body as { text: string; project?: string });
-    switch (result.t) {
-      case 'sent':
-        return reply.status(202).send({ sent: true, agent: agent.command });
-      case 'busy':
-        return reply.status(429).send({ code: 'agent_busy', message: result.message });
-      case 'failed':
-        return reply.status(502).send({ code: 'agent_failed', message: result.message });
-    }
-  },
-);
+// Its sessions get an agent server of their own, on a port of its own, that offers only the tools an unattended
+// session may use (./agent-tools.ts): the limit is ContentSkills', not something the agent is asked to keep.
+const unattendedMcp = agentLine
+  ? buildMcpHttpServer({
+      verifier,
+      tools: tools.filter((tool) => isUnattendedTool(tool.name)),
+      apiUrl: url('api'),
+      publicUrl: url('mcp'),
+      webUrl: url('web'),
+      authorizationServer: url('api'),
+      localToken: identity.agentToken,
+      logLevel: log.level,
+      isDev: true,
+    })
+  : null;
+const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: 0, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
+const agent = agentLine ? makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
+registerAgentRoute(api, { agent, userToken: identity.userToken });
 
 await api.register(async (files) => {
   // An upload is bytes, whatever it calls itself: never parsed, streamed straight to its file.
@@ -324,6 +316,8 @@ const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', pro
     // Where a request that names another host is sent (next.config.ts): the pages are this computer's only.
     WEB_URL: url('web'),
     NEXT_PUBLIC_LOCAL_TOKEN: identity.userToken,
+    // The page words its buttons by it: "send to your agent" when one is set, "copy" when not.
+    NEXT_PUBLIC_LOCAL_AGENT: agent?.label ?? '',
   },
 });
 let ready = false;
@@ -338,7 +332,7 @@ ContentSkills is running.
   Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
   Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
 
-${agent ? `  Your agent      ${agent.command} (notes go straight to it)\n\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
+${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts.\n                  ContentSkills refuses every one it asks about. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);
 };
 web.stdout.on('data', onWeb);
@@ -355,6 +349,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     say('\nStopping…');
     web.kill();
     agent?.close();
+    void unattendedMcp?.close();
     void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close()])
       .then(() => database.close())
       .finally(() => process.exit(0));

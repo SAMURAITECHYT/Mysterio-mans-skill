@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { clock } from '@/lib/clock';
-import { allNotesRequest, handToAgent, noteRequest } from './agent-request';
+import { allNotesRequest, handToAgent, noteRequest, sendingTo } from './agent-request';
 import { marksQuery, Shots } from './notes';
 
 type Section = Project['sections'][number];
@@ -69,6 +69,7 @@ function Status({ state }: { state: EditState }) {
 }
 
 function EditRow({ project, mark, shot, state, showStatus, progress, footage, locked, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; locked: boolean; onReview: (mark: Mark) => void }) {
+  const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
   const fail = (error: Error) => notifications.show({ color: 'red', message: error.message });
@@ -154,13 +155,13 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, lo
         <Group gap={6} wrap="nowrap" className="cs-edit-actions" data-keep={state !== 'todo' || undefined}>
           {showStatus && state !== 'todo' && <Status state={state} />}
           {state === 'failed' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Copies the request for your agent again" onClick={() => run.mutate()}>
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends the request to ${agent} again` : 'Copies the request for your agent again'} onClick={() => run.mutate()}>
               Retry
             </Button>
           )}
           {state === 'sent' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Nothing happens until your agent gets the request: copies it again to paste into your agent's chat" onClick={() => run.mutate()}>
-              Copy again
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends the request to ${agent} again` : "Nothing happens until your agent gets the request: copies it again to paste into your agent's chat"} onClick={() => run.mutate()}>
+              {agent ? 'Send again' : 'Copy again'}
             </Button>
           )}
           {state === 'editing' && (
@@ -257,6 +258,7 @@ export function Edits({
     .filter(([n]) => Number(n) > 0)
     .map(([n, word]) => `${n} ${word}`)
     .join(' · ');
+  const agent = sendingTo();
   // One button hands over everything that is waiting: the to-dos, and what was sent before but never picked up, so
   // one paste always covers all of it. The notes are marked as sent first; the request names them.
   const queryClient = useQueryClient();
@@ -287,9 +289,9 @@ export function Edits({
             </Text>
           </div>
           {pending.length > 0 && !locked && (
-            <Tooltip label="Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept." multiline w={260}>
+            <Tooltip label={agent ? `Sends ${agent} one request for all of these notes. It starts at once. The current video is kept.` : 'Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept.'} multiline w={260}>
               <Button size="compact-sm" variant={emphasis && todo > 0 ? 'filled' : 'default'} className="cs-go cs-b2 cs-ghost" loading={send.isPending} onClick={() => send.mutate()}>
-                {todo > 0 ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent` : 'Copy the request again'}
+                {todo > 0 ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent` : agent ? 'Send the request again' : 'Copy the request again'}
               </Button>
             </Tooltip>
           )}
