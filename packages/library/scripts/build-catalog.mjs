@@ -164,7 +164,7 @@ const templates = subdirs(templatesDir)
 //   video    written around the local commands; served with a map from each command to its hosted tool
 //   local    runs scripts on the user's own machine with their own keys; the results are then uploaded
 const SKILLS = [
-  ['executive-secretary', 'local'],
+  ['executive-secretary', 'local'], ['seo-agent', 'local'],
   ['brand-brief', 'writing'], ['content-coach', 'writing'], ['post-writer', 'writing'], ['post-grader', 'writing'],
   ['viral-hooks', 'writing'], ['repurpose', 'writing'], ['post-scheduler', 'writing'],
   ['make-video', 'video'], ['quality-check', 'video'], ['reverse-engineer', 'video'],

@@ -1,0 +1,234 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const scripts = new URL('../../../skills/seo-agent/scripts/', import.meta.url);
+const { isPublicAddress, publicGet } = await import(new URL('public-fetch.mjs', scripts).href);
+
+describe('seo-agent: reading other people\'s sites', () => {
+  it('knows public addresses from private, reserved and wrapped ones', () => {
+    for (const address of [
+      '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '198.18.0.1', '224.0.0.1', '255.255.255.255',
+      '::', '::1', 'fd00::1', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001::1', 'localhost', '',
+    ]) expect(isPublicAddress(address), address).toBe(false);
+    for (const address of ['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700:4700::1111']) expect(isPublicAddress(address), address).toBe(true);
+  });
+
+  it('refuses a private address however it is written, a login, another port and another protocol', async () => {
+    for (const url of [
+      'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://localhost/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://169.254.169.254/latest/meta-data/',
+      'http://user:pw@8.8.8.8/', 'http://8.8.8.8:6379/', 'file:///etc/passwd', 'ftp://8.8.8.8/',
+    ]) await expect(publicGet(url), url).rejects.toThrow('refused');
+  });
+
+  // A real server on this computer stands in for the site. "site.test" counts as public, "inside.test" does not:
+  // both names resolve to it, so a request that got through would be seen.
+  describe('against a hostile site', () => {
+    let server: Server, port: string, hits: string[] = [];
+    const PUBLIC = '127.0.0.1', PRIVATE = '127.0.0.2';
+    const names: Record<string, string[]> = { 'site.test': [PUBLIC], 'inside.test': [PRIVATE], 'both.test': [PUBLIC, PRIVATE] };
+    const resolve = (host: string, _options: unknown, done: (error: Error | null, addresses: object[]) => void) =>
+      done(null, (names[host] ?? []).map((address) => ({ address, family: 4 })));
+    const get = (path: string, extra = {}, host = 'site.test') =>
+      publicGet(`http://${host}:${port}${path}`, { resolve, isPublic: (address: string) => address === PUBLIC, ports: [port], ...extra });
+
+    beforeAll(async () => {
+      server = createServer((request, response) => {
+        hits.push(`${request.headers.host?.split(':')[0]}${request.url}`);
+        const to = (location: string) => response.writeHead(302, { location }).end();
+        if (request.url === '/ok') return to('/page');
+        if (request.url === '/to-name') return to(`http://inside.test:${port}/secret`);
+        if (request.url === '/to-ip') return to(`http://${PRIVATE}:${port}/secret`);
+        if (request.url === '/loop') return to('/loop');
+        if (request.url === '/slow') return void response.write('<html>');
+        if (request.url === '/big') return void response.end('x'.repeat(5000));
+        if (request.url === '/bomb') return void response.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync('x'.repeat(5000)));
+        return void response.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' }).end(gzipSync('<title>حدائق</title>'));
+      });
+      await new Promise<void>((done) => server.listen(0, '0.0.0.0', done));
+      port = String((server.address() as AddressInfo).port);
+    });
+    afterAll(() => { server.closeAllConnections(); server.close(); });
+    beforeEach(() => { hits = []; });
+
+    it('follows a redirect that stays public and reads the page', async () => {
+      expect(await get('/ok')).toEqual({ status: 200, type: 'text/html', finalUrl: `http://site.test:${port}/page`, text: '<title>حدائق</title>' });
+    });
+
+    it('never reaches a private address, by redirect or by name', async () => {
+      await expect(get('/to-name')).rejects.toThrow('refused: inside.test');
+      await expect(get('/to-ip')).rejects.toThrow(`refused: ${PRIVATE}`);
+      await expect(get('/', {}, 'both.test')).rejects.toThrow('refused: both.test');
+      expect(hits).toEqual(['site.test/to-name', 'site.test/to-ip']);
+    });
+
+    it('connects to the address it checked, not to a second answer', async () => {
+      let asked = 0;
+      const rebinding = (_host: string, _options: unknown, done: (error: null, addresses: object[]) => void) => done(null, [{ address: asked++ ? PRIVATE : PUBLIC, family: 4 }]);
+      expect((await get('/page', { resolve: rebinding })).status).toBe(200);
+      expect(asked).toBe(1);
+    });
+
+    it('stops at the redirect, size and time limits, counting a compressed page unpacked', async () => {
+      await expect(get('/loop')).rejects.toThrow('redirects');
+      expect(hits).toHaveLength(6);
+      await expect(get('/big', { maxBytes: 1000 })).rejects.toThrow('larger than');
+      await expect(get('/bomb', { maxBytes: 1000 })).rejects.toThrow('larger than');
+      await expect(get('/slow', { timeout: 200 })).rejects.toThrow();
+    });
+  });
+});
+
+const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [fileURLToPath(new URL(script, scripts)), ...args], { encoding: 'utf8' });
+const temporary = () => mkdtempSync(join(tmpdir(), 'seo-agent-'));
+
+describe('seo-agent: writing schema', () => {
+  let dir: string;
+  beforeEach(() => { dir = temporary(); return () => rmSync(dir, { recursive: true, force: true }); });
+
+  const page = `| | Français | English |
+|---|---|---|
+| lang | fr | en |
+| URL | https://example.com/x/ | https://example.com/en/x/ |
+| \`<title>\` | Titre | Title |
+| Meta description | Description en français | Description |
+| City | Lyon | Lyon |
+| Country | France | France |
+| Project | Projet | Project |
+| Location | Lyon | Lyon |
+| Status | En cours | On-going |
+
+## Page copy: fr
+**Breadcrumb:** Accueil › [Services](/services/) › Jardins
+
+## FAQ: Questions fréquentes
+
+**Pourquoi ?**
+
+Parce que.
+Voilà.
+
+**Combien ?**
+[Voir](/prix/) les prix.
+
+## Page copy: en
+**Breadcrumb:** Home › [Services](/en/services/) › Gardens
+
+## Frequently asked questions
+**Why?**
+Because.
+
+## Images
+| Place | File | FR alt | EN alt |
+|---|---|---|---|
+| Hero | /a.jpg | Jardin | Garden |
+`;
+  const graph = (text: string, code: string, script = 'page-schema.mjs') => {
+    writeFileSync(join(dir, 'p.md'), text);
+    run(script, join(dir, 'p.md'));
+    return JSON.parse(readFileSync(join(dir, `p.schema.${code}.json`), 'utf8'))['@graph'];
+  };
+
+  for (const script of ['page-schema.mjs', 'project-schema.mjs']) {
+    it(`${script} leaves its input alone, and writes nothing for a file that is not Markdown`, () => {
+      for (const name of ['page.txt', 'page', 'page.markdown']) {
+        writeFileSync(join(dir, name), page);
+        const result = run(script, join(dir, name));
+        expect(result.status, name).toBe(1);
+        expect(result.stderr, name).toContain('not a .md file');
+        expect(readFileSync(join(dir, name), 'utf8'), name).toBe(page);
+      }
+      writeFileSync(join(dir, 'good.MD'), page);
+      run(script, join(dir, 'good.MD'));
+      expect(readFileSync(join(dir, 'good.MD'), 'utf8')).toBe(page);
+      expect(readdirSync(dir).sort()).toEqual(['good.MD', 'good.schema.en.json', 'good.schema.fr.json', 'page', 'page.markdown', 'page.txt']);
+    });
+
+    it(`${script} says what is missing instead of ending in a stack trace`, () => {
+      for (const [text, message] of [
+        ['', 'is empty'], ['# Only a heading\n', '"lang" row'],
+        [page.replace('## Page copy: en', '## Something else'), 'the section "## Page copy: en"'],
+        [page.replace('**Breadcrumb:** Home', 'Home'), 'the "**Breadcrumb:**" line (en)'],
+        [page.replace('| Description |', '| |'), 'the "Meta description" row (en)'],
+        [page.replace('https://example.com/en/x/', 'example.com/en/x/'), 'not a full web address'],
+      ] as const) {
+        writeFileSync(join(dir, 'p.md'), text);
+        const result = run(script, join(dir, 'p.md'));
+        expect(result.status, message).toBe(1);
+        expect(result.stderr, message).toContain(message);
+        expect(result.stderr, message).not.toMatch(/\n\s+at /);
+      }
+      expect(readdirSync(dir)).toEqual(['p.md']);
+    });
+  }
+
+  it('takes languages, area, links and questions from the page', () => {
+    const [service, faq, crumbs] = graph(page, 'fr');
+    expect(service).toMatchObject({ name: 'Jardins', inLanguage: 'fr', areaServed: [{ '@type': 'City', name: 'Lyon' }, { '@type': 'Country', name: 'France' }] });
+    expect(faq.mainEntity.map((entry: { name: string; acceptedAnswer: { text: string } }) => [entry.name, entry.acceptedAnswer.text]))
+      .toEqual([['Pourquoi ?', 'Parce que. Voilà.'], ['Combien ?', 'Voir les prix.']]);
+    expect(crumbs.itemListElement.map((entry: { item: string }) => entry.item)).toEqual(['https://example.com/', 'https://example.com/services/', 'https://example.com/x/']);
+    expect(graph(page, 'en')[2].itemListElement[0].item).toBe('https://example.com/en/');
+  });
+
+  it('claims no area and guesses no link when the page gives none', () => {
+    const bare = page.replace(/\| (City|Country) .*\n/g, '').replace('[Services](/en/services/)', 'Services');
+    const [service, , crumbs] = graph(bare, 'en');
+    expect(service).not.toHaveProperty('areaServed');
+    expect(crumbs.itemListElement[1]).not.toHaveProperty('item');
+    expect(run('page-schema.mjs', join(dir, 'p.md')).stderr).toContain('en breadcrumb "Services" has no link');
+  });
+
+  it('gives a project its images with each language\'s own alt text', () => {
+    const [, project] = graph(page, 'fr', 'project-schema.mjs');
+    expect(project).toMatchObject({ name: 'Projet', creativeWorkStatus: 'InProgress', image: [{ contentUrl: 'https://example.com/a.jpg', caption: 'Jardin' }] });
+  });
+});
+
+describe('seo-agent: auditing a page', () => {
+  it('reads a whole attribute, apostrophes and entities included', async () => {
+    const { analyse } = await import(new URL('site-snapshot.mjs', scripts).href);
+    const result = analyse('https://example.com/a/', { status: 200, finalUrl: 'https://example.com/a/', ms: 1, text: `<html lang=en><head>
+      <title>Riyadh&#39;s best</title><meta name="description" content="Riyadh's best gardens"><meta property='og:title' content='The "best" one'></head>
+      <body><img src="a.jpg" data-alt="no"><img src="b.jpg" alt="It's a garden"><a href="b/">in</a><a href="#top">top</a><a href='https://other.example/'>out</a></body></html>` });
+    expect(result).toMatchObject({ lang: 'en', title: "Riyadh's best", description: "Riyadh's best gardens", og: { title: 'The "best" one' }, images: 2, imagesNoAlt: 1, internalLinks: 1, externalLinks: 1 });
+  });
+
+  it('refuses a private address from the command line', () => {
+    const result = run('site-snapshot.mjs', 'http://127.0.0.1/');
+    expect(result.stdout).toContain('refused: 127.0.0.1');
+  });
+});
+
+// Needs the browser that `npm run setup` installs, or CHROME_PATH.
+const browser = process.env.CHROME_PATH || existsSync(fileURLToPath(new URL('../../../.pipeline/.tools/browser', import.meta.url)));
+describe.skipIf(!browser)('seo-agent: rendering an image', () => {
+  it('draws the design at its size from its own folder, and never opens another address on this computer', async () => {
+    const dir = temporary(), hits: string[] = [];
+    const inside = createServer((request, response) => { hits.push(request.url ?? ''); response.end('private'); });
+    await new Promise<void>((done) => inside.listen(0, '127.0.0.1', done));
+    const { port } = inside.address() as AddressInfo;
+    try {
+      mkdirSync(join(dir, 'src'));
+      writeFileSync(join(dir, 'src', 'red.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>');
+      writeFileSync(join(dir, 'src', 'a.html'), `<meta name="size" content="300x200"><body style="margin:0"><img src="red.svg" style="width:300px;height:200px">
+        <img src="http://127.0.0.1:${port}/img"><iframe src="http://localhost:${port}/frame"></iframe><script>fetch('http://127.0.0.1:${port}/fetch').catch(() => {}); new WebSocket('ws://127.0.0.1:${port}/ws');</script>`);
+      // Run beside the server, not in place of it: a blocked event loop could not count a hit.
+      const result = await new Promise<{ code: number | null; text: string }>((done) => {
+        const child = spawn(process.execPath, [fileURLToPath(new URL('render-image.mjs', scripts)), join(dir, 'src'), join(dir, 'out')]);
+        let text = ''; child.stdout.on('data', (chunk) => { text += chunk; }); child.stderr.on('data', (chunk) => { text += chunk; });
+        child.on('close', (code) => done({ code, text }));
+      });
+      expect(result.code, result.text).toBe(0);
+      const png = readFileSync(join(dir, 'out', 'a.png'));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([300, 200]);
+      expect(hits).toEqual([]);
+    } finally { inside.closeAllConnections(); inside.close(); rmSync(dir, { recursive: true, force: true }); }
+  }, 90_000);
+});

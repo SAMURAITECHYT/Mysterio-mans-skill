@@ -1,42 +1,80 @@
 #!/usr/bin/env node
 /**
- * Render self-contained HTML designs to PNG with the bundled headless Chrome (free, local).
+ * Render self-contained HTML designs to PNG with the headless Chrome that `npm run setup` installs (free, local).
  *
  *   node skills/seo-agent/scripts/render-image.mjs <html file or folder> [out folder]
  *
  * Size per page: <meta name="size" content="1080x1350"> in its head (default 1080x1350).
  * Each <name>.html becomes <out>/<name>.png.
+ * A page can load files from its own folder and public web addresses, and nothing else on this computer or the local
+ * network: what it loads ends up in the picture.
  */
-import { readFileSync, readdirSync, statSync, mkdirSync, existsSync } from 'node:fs';
-import { join, resolve, basename, dirname, extname } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { guardBrowser } from '../../../pipeline/net-guard.mjs';
 
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+
+const stop = (message) => { console.error(message); process.exit(1); };
 const [input, outArg] = process.argv.slice(2);
-if (!input) { console.error('Usage: render-image.mjs <html file or folder> [out folder]'); process.exit(1); }
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const { browserBinary } = await import(pathToFileURL(join(root, 'pipeline', 'tools.mjs')).href);
-const chrome = browserBinary();
-
+if (!input) stop('Usage: render-image.mjs <html file or folder> [out folder]');
 const src = resolve(input);
-const files = statSync(src).isDirectory()
-  ? readdirSync(src).filter(f => extname(f) === '.html').map(f => join(src, f))
-  : [src];
-if (!files.length) { console.error(`No .html files in ${src}`); process.exit(1); }
+if (!existsSync(src)) stop(`${input} does not exist.`);
+const isFolder = statSync(src).isDirectory(), folder = realpathSync(isFolder ? src : dirname(src));
+const names = isFolder ? readdirSync(src).filter((f) => extname(f) === '.html') : [basename(src)];
+if (!names.length) stop(`No .html files in ${src}`);
+const out = resolve(outArg ?? folder);
 
-const out = resolve(outArg || (statSync(src).isDirectory() ? src : dirname(src)));
+/** Setup installs the browser in the run folder, .pipeline/; a copy of the pipeline that runs in place has its own. */
+async function findBrowser() {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  let problem;
+  for (const tools of [join(root, '.pipeline/pipeline/tools.mjs'), join(root, 'pipeline/tools.mjs')]) {
+    if (!existsSync(tools)) continue;
+    try { return (await import(pathToFileURL(tools).href)).browserBinary(); } catch (error) { problem = error; }
+  }
+  throw problem;
+}
+
+/** Serves the designs' own folder, and only that: the one local address the browser may open. */
+async function serveFolder() {
+  const server = createServer((request, response) => {
+    let file;
+    try { file = realpathSync(join(folder, decodeURIComponent(new URL(request.url, 'http://localhost').pathname))); } catch { return response.writeHead(404).end(); }
+    const inside = relative(folder, file);      // after links are followed, so a link cannot lead out of the folder
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || !statSync(file).isFile()) return response.writeHead(404).end();
+    response.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream' }).end(readFileSync(file));
+  });
+  await new Promise((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
+  return server;
+}
+
+let chrome;
+try { chrome = await findBrowser(); } catch (error) { stop(error.message); }
 mkdirSync(out, { recursive: true });
-
-for (const file of files) {
-  const m = /<meta\s+name=["']size["']\s+content=["'](\d+)x(\d+)["']/i.exec(readFileSync(file, 'utf8'));
-  const [w, h] = m ? [m[1], m[2]] : ['1080', '1350'];
-  const png = join(out, basename(file, '.html') + '.png');
-  execFileSync(chrome, [
-    '--headless', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
-    `--window-size=${w},${h}`, '--virtual-time-budget=4000', `--screenshot=${png}`,
-    pathToFileURL(file).href,
-  ], { stdio: 'ignore' });
-  if (!existsSync(png)) { console.error(`Failed: ${file}`); process.exitCode = 1; continue; }
-  console.log(`${png}  (${w}x${h})`);
+const server = await serveFolder(), { port } = server.address(), guard = await guardBrowser({ ownPort: port });
+const profile = mkdtempSync(join(tmpdir(), 'seo-agent-chrome-'));
+try {
+  for (const name of names) {
+    const size = /<meta\s+name=["']size["']\s+content=["'](\d+)x(\d+)["']/i.exec(readFileSync(join(folder, name), 'utf8'));
+    const [w, h] = size ? [size[1], size[2]] : ['1080', '1350'];
+    const png = join(out, `${basename(name, extname(name))}.png`);
+    rmSync(png, { force: true });      // an old picture must not pass for this one
+    const failed = await promisify(execFile)(chrome, [
+      '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--force-device-scale-factor=1', ...guard.flags, `--user-data-dir=${profile}`,
+      `--window-size=${w},${h}`, '--virtual-time-budget=4000', `--screenshot=${png}`, `http://127.0.0.1:${port}/${encodeURIComponent(name)}`,
+    ], { timeout: 60_000 }).then(() => null, (error) => error);
+    if (!existsSync(png)) { console.error(`Could not render ${name}${failed ? `: ${failed.killed ? 'the browser took over 60 s' : failed.message.split('\n')[0]}` : ''}`); process.exitCode = 1; continue; }
+    console.log(`${png}  (${w}x${h})`);
+  }
+} finally {
+  server.close(); server.closeAllConnections(); guard.close();
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
 }

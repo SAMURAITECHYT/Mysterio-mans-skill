@@ -1,65 +1,38 @@
 #!/usr/bin/env node
 /**
- * Schema (JSON-LD) for a bilingual project page written in the seo-agent page format, plus length checks.
+ * Schema (JSON-LD) for a project page written in the seo-agent page format (page-file.mjs), plus length checks.
  *
  *   node skills/seo-agent/scripts/project-schema.mjs <project.md> [--org https://site/#org]
  *
- * Reads the settings table (URL, `<title>`, Meta description, Project, Location, Role, Status: each "| AR | EN |"),
- * each language's breadcrumb line, and the Images table (| Place | File | EN alt | AR alt |).
- * Writes <project>.schema.en.json and <project>.schema.ar.json: WebPage + CreativeWork (the project, with its images,
- * location, status and Landvora's role) + BreadcrumbList. Fails on a title over 60 or a meta description outside 120–155.
+ * Besides the rows every page has, it reads Project, Location, Role and Status, and the Images table: Place, File, then
+ * one "<LANG> alt" column per language (| Place | File | FR alt | EN alt |).
+ * Writes <project>.schema.<lang>.json for each language: WebPage, CreativeWork (the project, with its images, location,
+ * status and the company's role) and BreadcrumbList. Fails on a title over 60 or a meta description outside 120–155.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { lengthProblems, pageArguments, readPage, report } from './page-file.mjs';
 
-const [file, ...rest] = process.argv.slice(2);
-if (!file) { console.error('Usage: project-schema.mjs <project.md> [--org <url#org>]'); process.exit(1); }
-const md = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
-const cells = (line) => line.replace(/\\\|/g, '\u0000').split('|').slice(1, -1).map(s => s.replace(/\u0000/g, '|').replace(/`/g, '').trim());
-const row = (label) => {
-  const line = md.split('\n').find(l => l.startsWith(`| ${label} |`));
-  if (!line) throw Error(`No "${label}" row in ${file}`);
-  const [, ar, en] = cells(line); return { ar, en };
-};
-const url = row('URL'), title = row('`<title>`'), meta = row('Meta description');
-const name = row('Project'), location = row('Location'), role = row('Role'), status = row('Status');
-const origin = new URL(url.en).origin;
-const i = process.argv.indexOf('--org'); const orgId = i > 0 ? process.argv[i + 1] : origin + '/#org';
+const { file, org } = pageArguments('project-schema.mjs');
+const page = readPage(file, ['URL', '<title>', 'Meta description', 'Project', 'Location']);
+const title = page.row('<title>'), meta = page.row('Meta description'), name = page.row('Project'), location = page.row('Location'), role = page.row('Role');
+// Said in any of the page's languages; a status that is neither is left out instead of guessed.
+const said = Object.values(page.row('Status')).join(' ');
+const status = /on-?going|in progress/i.test(said) ? 'InProgress' : /complete|finished|delivered/i.test(said) ? 'Completed' : null;
 
-const images = md.split(/\n## Images\n/)[1]?.split('\n').filter(l => /^\| [^-]/.test(l) && !l.startsWith('| Place')).map(cells)
-  .map(([, path, en, ar]) => ({ url: new URL(path, origin).href, en, ar })) || [];
-const part = {
-  en: md.split('## English page copy')[1].split('## النص العربي')[0],
-  ar: md.split('## النص العربي للصفحة')[1].split(/\n## Images|\n## Schema/)[0],
-};
-const crumbs = (p) => (/\*\*(?:Breadcrumb|مسار التنقل):\*\*\s*(.+)/.exec(p)[1]).split('›').map(s => s.trim());
-const inProgress = /on-going|ongoing|in progress/i.test(status.en);
-
-const problems = [];
-for (const code of ['en', 'ar']) {
-  const home = code === 'en' ? origin + '/en/' : origin + '/';
-  const c = crumbs(part[code]);
-  const graph = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'WebPage', '@id': url[code] + '#page', url: url[code], name: title[code], description: meta[code],
-      inLanguage: code, isPartOf: { '@id': origin + '/#site' }, mainEntity: { '@id': url[code] + '#project' },
-      breadcrumb: { '@id': url[code] + '#breadcrumb' }, ...(images[0] ? { primaryImageOfPage: { '@id': images[0].url } } : {}) },
-    { '@type': 'CreativeWork', '@id': url[code] + '#project', name: name[code], description: meta[code], inLanguage: code,
-      creator: { '@id': orgId }, creativeWorkStatus: inProgress ? 'InProgress' : 'Completed',
-      locationCreated: { '@type': 'Place', name: location[code] },
-      ...(role[code] ? { abstract: role[code] } : {}),
-      image: images.map(im => ({ '@type': 'ImageObject', '@id': im.url, contentUrl: im.url, caption: im[code] })) },
-    { '@type': 'BreadcrumbList', '@id': url[code] + '#breadcrumb', itemListElement: c.map((n, k) => ({
-      '@type': 'ListItem', position: k + 1, name: n,
-      item: k === 0 ? home : k === 1 ? home + 'projects/' : url[code] })) },
-  ] };
-  const out = file.replace(/\.md$/, `.schema.${code}.json`);
-  writeFileSync(out, JSON.stringify(graph, null, 2) + '\n');
-  JSON.parse(readFileSync(out, 'utf8'));
-  const words = part[code].replace(/[#*\[\]()|→←·\-]/g, ' ').split(/\s+/).filter(Boolean).length;
+const [header = [], ...rows] = page.images, altAt = (code) => header.findIndex((cell) => cell.toLowerCase() === `${code} alt`.toLowerCase());
+const problems = rows.length ? [] : ['no images in the Images table'];
+for (const code of page.codes) {
+  const url = page.urls[code], { list, unlinked } = page.breadcrumb(code), words = page.words(code), alt = altAt(code);
+  const images = rows.map((cells) => ({ '@type': 'ImageObject', '@id': new URL(cells[1], page.origin).href, contentUrl: new URL(cells[1], page.origin).href, ...(cells[alt] ? { caption: cells[alt] } : {}) }));
+  const out = page.write(code, [
+    { '@type': 'WebPage', '@id': `${url}#page`, url, name: title[code], description: meta[code], inLanguage: code, isPartOf: { '@id': `${page.origin}/#site` },
+      mainEntity: { '@id': `${url}#project` }, breadcrumb: { '@id': `${url}#breadcrumb` }, ...(images[0] ? { primaryImageOfPage: { '@id': images[0]['@id'] } } : {}) },
+    { '@type': 'CreativeWork', '@id': `${url}#project`, name: name[code], description: meta[code], inLanguage: code, creator: { '@id': org ?? `${page.origin}/#org` },
+      ...(status ? { creativeWorkStatus: status } : {}), locationCreated: { '@type': 'Place', name: location[code] }, ...(role[code] ? { abstract: role[code] } : {}), image: images },
+    list,
+  ]);
   console.log(`${code.toUpperCase()}  title ${title[code].length}  meta ${meta[code].length}  words ${words}  images ${images.length}  → ${out}`);
-  if (title[code].length > 60) problems.push(`${code} title over 60`);
-  if (meta[code].length > 155 || meta[code].length < 120) problems.push(`${code} meta description ${meta[code].length} (aim 120–155)`);
-  if (!images.length) problems.push('no images in the Images table');
-  if (words < 250) problems.push(`${code} only ${words} words`);
+  problems.push(...lengthProblems(code, title[code], meta[code]), ...unlinked.map((crumb) => `${code} breadcrumb "${crumb}" has no link: write [${crumb}](/its-page/)`));
+  if (rows.length && (alt < 0 || rows.some((cells) => !cells[alt]))) problems.push(`${code} alt text is missing in the Images table (column "${code.toUpperCase()} alt")`);
+  if (words < 250) problems.push(`${code} only ${words} words (250 at least)`);
 }
-if (problems.length) { console.error('Fix: ' + problems.join('; ')); process.exit(1); }
-console.log('OK');
+report(problems);
