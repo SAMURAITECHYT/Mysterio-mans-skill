@@ -37,23 +37,23 @@ describe('who the web app serves its files to', () => {
   });
 
   it('also answers on the origin the operator exposes the dev server on', async () => {
-    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://olympus.example.ts.net:8443' });
+    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example.ts.net:8443' });
     const redirect = (await config.redirects?.())?.[0];
-    expect(redirect?.missing).toContainEqual({ type: 'host', value: 'olympus\\.example\\.ts\\.net' });
-    expect(config.allowedDevOrigins).toEqual(['olympus.example.ts.net']);
+    expect(redirect?.missing).toContainEqual({ type: 'host', value: 'studio\\.example\\.ts\\.net' });
+    expect(config.allowedDevOrigins).toEqual(['studio.example.ts.net']);
     expect(await config.rewrites?.()).toEqual({
-      beforeFiles: [{ source: '/_next/:path*', missing: expect.arrayContaining([{ type: 'host', value: 'olympus\\.example\\.ts\\.net' }]), destination: '/not-this-computer' }],
+      beforeFiles: [{ source: '/_next/:path*', missing: expect.arrayContaining([{ type: 'host', value: 'studio\\.example\\.ts\\.net' }]), destination: '/not-this-computer' }],
     });
   });
 
   it('sends a guarded page to the origin the operator names, rather than localhost', async () => {
-    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://olympus.example.ts.net', WEB_URL: 'https://olympus.example.ts.net' });
+    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example.ts.net', WEB_URL: 'https://studio.example.ts.net' });
     const redirect = (await config.redirects?.())?.[0];
-    expect(redirect?.destination).toBe('https://olympus.example.ts.net/:path*');
+    expect(redirect?.destination).toBe('https://studio.example.ts.net/:path*');
   });
 
   it('ignores a WEB_PUBLIC_URL that is not an origin', async () => {
-    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'olympus.example.ts.net' });
+    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'studio.example.ts.net' });
     const redirect = (await config.redirects?.())?.[0];
     expect(redirect?.missing).toEqual([
       { type: 'host', value: 'localhost' },
