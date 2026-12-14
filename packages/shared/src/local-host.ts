@@ -6,9 +6,23 @@
  */
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
 
-/** True when a `Host` header names this computer. */
+/**
+ * Hosts the operator has exposed beyond this computer, as a comma-separated list in
+ * CONTENTSKILLS_ALLOWED_HOSTS. Empty by default, so the local-only guarantee above is
+ * unchanged unless the operator opts in. A port on an entry is dropped, like the port
+ * on a `Host` header.
+ */
+const EXTRA_HOSTS = String(process.env.CONTENTSKILLS_ALLOWED_HOSTS ?? '')
+  .split(',')
+  .map((entry) => entry.trim().replace(/:\d{1,5}$/, '').toLowerCase())
+  .filter(Boolean);
+
+/** True when a `Host` header names this computer, or a host the operator has allowed. */
 export function isLocalHost(host: string | null | undefined): boolean {
-  return typeof host === 'string' && LOCAL_HOST.test(host);
+  if (typeof host !== 'string') return false;
+  if (LOCAL_HOST.test(host)) return true;
+  const bare = host.replace(/:\d{1,5}$/, '').toLowerCase();
+  return EXTRA_HOSTS.includes(bare);
 }
 
 /**

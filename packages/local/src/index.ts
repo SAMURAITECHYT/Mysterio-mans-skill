@@ -39,7 +39,13 @@ const pipelineDir = resolve(process.env.PIPELINE_DIR ?? join(root, '.pipeline'))
 const HOST = '127.0.0.1';
 const port = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
 const PORTS = { web: port('WEB_PORT', 3000), api: port('API_PORT', 4000), mcp: port('MCP_PORT', 4100), preview: port('PREVIEW_PORT', 4200) };
-const url = (name: keyof typeof PORTS) => `http://localhost:${PORTS[name]}`;
+// Public URLs: on one computer the services name each other at localhost; an operator may expose
+// origins of their own (WEB_PUBLIC_URL, API_PUBLIC_URL, PREVIEW_PUBLIC_URL, MCP_PUBLIC_URL) and
+// point pages and agents at those instead.
+const url = (name: keyof typeof PORTS) => {
+  const override = process.env[`${name.toUpperCase()}_PUBLIC_URL`];
+  return override ?? `http://localhost:${PORTS[name]}`;
+};
 const log = pino({ level: process.env.LOG_LEVEL ?? 'warn', transport: { target: 'pino-pretty' } });
 const say = (text: string) => console.log(text);
 

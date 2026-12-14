@@ -6,16 +6,24 @@ import type { NextConfig } from 'next';
 const rootEnv = resolve(import.meta.dirname, '../../.env');
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
+// The host this dev server is reached at when it is exposed beyond this computer (WEB_PUBLIC_URL,
+// an origin, no path), or undefined when it is local-only.
+const WEB_PUBLIC_HOST = process.env.WEB_PUBLIC_URL?.match(/^https?:\/\/([^:/]+)/)?.[1];
+
 /** The `Host` of a request made to this computer by its own name. Next compares the name without its port. */
 const NAMES_THIS_COMPUTER = [
   { type: 'host' as const, value: 'localhost' },
   { type: 'host' as const, value: '127\\.0\\.0\\.1' },
+  ...(WEB_PUBLIC_HOST ? [{ type: 'host' as const, value: WEB_PUBLIC_HOST.replace(/\./g, '\\.') }] : []),
 ];
 
 const config: NextConfig = {
   reactStrictMode: true,
   // Next's development badge sits on top of the sidebar's last control.
   devIndicators: false,
+  // Dev-only endpoints (the HMR websocket, /__nextjs_font) refuse cross-origin requests unless
+  // the origin host is allowlisted; an exposure the operator chose is fine to serve.
+  ...(WEB_PUBLIC_HOST ? { allowedDevOrigins: [WEB_PUBLIC_HOST] } : {}),
   // Workspace packages ship as TypeScript source.
   transpilePackages: ['@contentskills/api-schema'],
   experimental: { optimizePackageImports: ['@mantine/core', '@mantine/hooks'] },
