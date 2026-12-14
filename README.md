@@ -109,7 +109,7 @@ Give your agent a file's path, or drag the video into the chat, when a prompt ne
 | Pick a whole look | `make it in the gta6 theme` |
 | Plan a week of posts and carousels | `plan my week` or `create a carousel style from these screenshots` |
 | Open the web app | `open my studio` |
-| Post to social media | `post this video to Instagram and TikTok` (through [Blotato](https://www.blotato.com)) |
+| Post to social media | `post this video to Instagram and TikTok` (through [Blotato](https://www.blotato.com/?utm_source=contentskills&utm_medium=readme&utm_campaign=contentskills&utm_content=readme)) |
 
 > [!IMPORTANT]
 > **Your videos live in the web app: http://localhost:3000**
@@ -214,6 +214,7 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 | **Sounds** | 29 sound effects, all synthesized |
 | **Pipeline** | Cut, find your face, plan, render, check. Local voice and transcription, so the default path costs nothing. |
 | **Your style** | Your colours, fonts and captions, remembered for every next video. |
+| **Automate a platform** | automate-instagram, automate-youtube, automate-linkedin, automate-facebook, automate-twitter: say "automate my Instagram" and be walked through it step by step |
 | **Writing and posting** | content-coach, brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler, personal-brand-os, seo-agent |
 | **Keeping track** | executive-secretary: notes, decisions, tasks, meetings and project revisions, kept privately on your computer |
 

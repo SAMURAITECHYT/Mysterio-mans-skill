@@ -201,6 +201,89 @@ describe('what else a theme of your own can hold', () => {
 });
 
 describe('a theme’s own caption styles', () => {
+  it('can be named in a storyboard by the ids the file defines, and only by those', async () => {
+    const h = await startHarness({ allowCustomCode: true, allowThemePython: true });
+    h.as(await sign(USER_A));
+    await h.api.library.createTheme({ body: { slug: 'my-brand', extends: 'minimal', title: 'Mine' } });
+    const save = (code: string) => h.api.library.saveThemeCode({ params, body: { kind: 'captions', itemId: 'styles', name: 'Captions', code } });
+    const problemsWith = async (name: string, changes: Record<string, unknown>) => {
+      const created = await h.api.projects.create({ body: { name, storyboard: { ...structuredClone(faceless), theme: 'my-brand', ...changes } as Record<string, unknown> } });
+      if (!created.ok) throw new Error(created.error.message);
+      return created.data.check.problems;
+    };
+
+    // Until there is a file, the parent's.
+    expect(await problemsWith('before', { captions: 'marker-slip' })).toEqual(['Unknown caption style "marker-slip". Options: top-line.']);
+
+    const own = `const boxed = (id, name) => ({id, name, font: 'Caveat', backed: true, css: '', render: () => ''});
+      export const styles = [{id: 'marker-slip', name: 'Marker slip', font: 'Caveat', css: '', render: () => ''}, boxed('marker-box', 'Marker box')];`;
+    expect(await save(own)).toMatchObject({ ok: true, data: { kind: 'captions', defines: ['marker-slip', 'marker-box'] } });
+    expect(await problemsWith('slip', { captions: 'marker-slip' })).toEqual([]);
+    expect(await problemsWith('box', { captions: 'marker-box' })).toEqual([]);
+    // The storyboard refused before is right now, without saving it again.
+    const before = await h.api.projects.get({ params: { name: 'before' } });
+    expect(before.ok && before.data.check.problems).toEqual([]);
+
+    // In neither file; and the parent's, whose file this one takes the place of: the video would have no captions.
+    expect(await problemsWith('neither', { captions: 'sticky-note' })).toEqual(['Unknown caption style "sticky-note". Options: marker-slip, marker-box.']);
+    expect(await problemsWith('parents', { captions: 'top-line' })).toEqual(['Unknown caption style "top-line". Options: marker-slip, marker-box.']);
+
+    const listed = await h.api.library.listItems({ params: { slug: 'my-brand', category: 'captions' }, query: {} });
+    expect(listed.ok && listed.data.items.map(({ id, name, group, extra }) => ({ id, name, group, extra }))).toEqual([
+      { id: 'marker-slip', name: 'Marker slip', group: 'Yours', extra: undefined },
+      { id: 'marker-box', name: 'Marker box', group: 'Yours', extra: { backed: true } },
+    ]);
+
+    // Saved again, starting from the parent's list: both. A file that is refused changes nothing.
+    expect((await save(`import {styles as parent} from '/library/themes/minimal/captions/styles.js';\nexport const styles = [...parent, {id: 'marker-slip'}];`)).ok).toBe(true);
+    expect(await save(`export const styles = [{id: ['marker', 'dot'].join('-')}];`)).toMatchObject({ status: 422, error: { message: expect.stringMatching(/^Line 1: the id .* plain text/) } });
+    expect(await problemsWith('both', { captions: 'top-line' })).toEqual([]);
+    expect(await problemsWith('both-own', { captions: 'marker-slip' })).toEqual([]);
+
+    // Taken away, the theme is back to its parent's.
+    const files = await h.api.library.listThemeFiles({ params });
+    await h.api.library.deleteThemeFile({ params: { ...params, id: files.ok ? files.data.files[0]!.id : '' } });
+    expect(await problemsWith('after', { captions: 'marker-slip' })).toEqual(['Unknown caption style "marker-slip". Options: top-line.']);
+    await h.close();
+  });
+
+  // A built-in theme's catalog says which of its styles have a box of their own; its styles.js does not. A file that
+  // starts as a copy of it must not lose that, or the check warns about a boxed style over a bright picture.
+  it('keep the box of a parent’s style the file writes again, and refuse a file whose list the text does not settle', async () => {
+    const h = await startHarness({ allowCustomCode: true, allowThemePython: true });
+    h.as(await sign(USER_A));
+    await h.api.library.createTheme({ body: { slug: 'my-board', extends: 'chalkboard', title: 'Board' } });
+    const board = { slug: 'my-board' };
+    const save = (code: string) => h.api.library.saveThemeCode({ params: board, body: { kind: 'captions', itemId: 'styles', name: 'Captions', code } });
+    const listed = async () => {
+      const items = await h.api.library.listItems({ params: { slug: 'my-board', category: 'captions' }, query: {} });
+      return items.ok && items.data.items.map(({ id, extra }) => ({ id, backed: extra?.backed === true }));
+    };
+
+    const style = (id: string, more = '') => `{id: '${id}', name: '${id}', font: 'Caveat', css: '', render: () => ''${more}}`;
+    expect((await save(`export const styles = [${style('chalk-slate')}, ${style('chalk-line')}, ${style('chalk-note', ', backed: false')}, ${style('mine')}];`)).ok).toBe(true);
+    expect(await listed()).toEqual([
+      { id: 'chalk-slate', backed: true },
+      { id: 'chalk-line', backed: false },
+      { id: 'chalk-note', backed: false },
+      { id: 'mine', backed: false },
+    ]);
+
+    // Refused, and what was saved before stands.
+    const looped = await save(`export const styles = [${style('chalk-slate')}];\nfor (const id of ['late']) styles.push({id, font: 'Caveat', css: '', render: () => ''});`);
+    expect(looped).toMatchObject({ status: 422, error: { message: expect.stringMatching(/^Line 2: the list of caption styles is changed here/) } });
+    expect(await listed()).toHaveLength(4);
+
+    // A list exported after it is written is a list all the same: the video imports `styles` either way.
+    expect(await save(`const styles = [${style('chalk-word')}, ${style('mine')}];\nexport {styles};`)).toMatchObject({ ok: true, data: { defines: ['chalk-word', 'mine'] } });
+    expect(await listed()).toEqual([
+      { id: 'chalk-word', backed: true },
+      { id: 'mine', backed: false },
+    ]);
+    expect(await save(`const styles = [${style('mine')}];`)).toMatchObject({ status: 422, error: { message: expect.stringContaining('Caption styles export a list: export const styles = [{id: "marker-slip"') } });
+    await h.close();
+  });
+
   it('are refused where the service does not run each job in isolation, with the reason, while a kit is still taken', async () => {
     const h = await startHarness({ allowCustomCode: true });
     h.as(await sign(USER_A));
@@ -210,6 +293,12 @@ describe('a theme’s own caption styles', () => {
     expect(!refused.ok && refused.error.message).toMatch(/your own computer/);
     expect(!refused.ok && refused.error.message).toMatch(/one of the theme’s caption styles/);
     expect(h.storage.keys().some((key) => key.endsWith('/captions/styles.js'))).toBe(false);
+
+    // One kept from when the service did allow them: the video is made with the parent's, so the parent's are checked.
+    const theme = await h.db.selectFrom('themes').select('id').where('slug', '=', 'my-brand').executeTakeFirstOrThrow();
+    await h.db.insertInto('theme_files').values({ theme_id: theme.id, owner_id: USER_A, kind: 'captions', category: 'captions', item_id: 'styles', name: 'Captions', meta: JSON.stringify({ items: [{ id: 'mine' }] }), file_name: 'styles.js', storage_key: 'old', status: 'ready' }).execute();
+    const captions = await h.api.library.listItems({ params: { slug: 'my-brand', category: 'captions' }, query: {} });
+    expect(captions.ok && captions.data.items.map((item) => item.id)).toEqual(['top-line']);
     // The kit runs only in the browser that draws the pieces.
     expect(await h.api.library.saveThemeCode({ params, body: { kind: 'kit', itemId: 'kit', name: 'Kit', code: 'export const C = {ink: "#111"};' } })).toMatchObject({ ok: true });
     await h.close();

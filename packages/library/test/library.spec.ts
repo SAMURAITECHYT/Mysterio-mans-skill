@@ -55,6 +55,48 @@ describe('skills', () => {
       expect(field('description').length, `${id}: description length`).toBeLessThanOrEqual(1024);
     }
   });
+
+  // An automate walkthrough does nothing itself: it sends the agent to other playbooks, step by step. One that was
+  // renamed or is not served would leave a beginner stranded in the middle of a step.
+  it('sends an agent only to playbooks that are served, from each automate walkthrough', () => {
+    const dir = fileURLToPath(new URL('../../../skills', import.meta.url));
+    const served = new Set(builtinCatalog.skills.map((skill) => skill.id));
+    const walkthroughs = readdirSync(dir).filter((id) => id.startsWith('automate-')).sort();
+    expect(walkthroughs).toEqual(['automate-facebook', 'automate-instagram', 'automate-linkedin', 'automate-twitter', 'automate-youtube']);
+    for (const id of walkthroughs) {
+      expect(served.has(id), `${id} is served`).toBe(true);
+      const text = readFileSync(join(dir, id, 'SKILL.md'), 'utf8');
+      // The steps table: | step | what the user gets | the playbook |
+      const playbooks = [...text.matchAll(/^\| \d \|[^|]*\|([^|]*)\|$/gm)].flatMap((row) => [...row[1]!.matchAll(/`([a-z-]+)`/g)].map((name) => name[1]!));
+      expect(playbooks.length, `${id}: playbooks in its steps table`).toBeGreaterThanOrEqual(4);
+      for (const playbook of playbooks) expect(served.has(playbook), `${id} names ${playbook}`).toBe(true);
+      // The other walkthroughs it offers when the user asks for another platform.
+      for (const other of text.match(/automate-[a-z]+/g) ?? []) expect(walkthroughs, `${id} names ${other}`).toContain(other);
+    }
+  });
+
+  // A look is a theme. What is particular to it lives in the theme's RULES.md, which the service returns with the
+  // theme. A playbook named after a theme would keep a second copy of its rules, colours and piece list, and go stale.
+  it('serves no playbook named after a theme', () => {
+    const themes = new Set(catalog.all().filter((collection) => collection.kind === 'theme').map((collection) => collection.slug));
+    expect(builtinCatalog.skills.map((skill) => skill.id).filter((id) => themes.has(id))).toEqual([]);
+  });
+
+  // A theme's rules send the agent on to the playbooks that hold the method. One that was renamed or removed would
+  // leave it looking for a playbook that is not there.
+  it('names only playbooks that are served, in each theme\'s rules', () => {
+    const served = new Set(builtinCatalog.skills.map((skill) => skill.id));
+    let named = 0;
+    for (const collection of catalog.all().filter((entry) => entry.kind === 'theme' && entry.rules)) {
+      for (const mention of collection.rules!.matchAll(/(?:playbooks?|skills?) ((?:`[a-z-]+`(?:,? and |, )?)+)|`([a-z-]+)` (?:playbook|skill)\b/g)) {
+        for (const id of [...(mention[1] ?? '').matchAll(/`([a-z-]+)`/g)].map((name) => name[1]!).concat(mention[2] ?? [])) {
+          named += 1;
+          expect(served.has(id), `${collection.slug}: its rules name the playbook ${id}`).toBe(true);
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(0);
+  });
 });
 
 describe('custom themes', () => {
