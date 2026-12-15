@@ -203,7 +203,7 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 let agentNotReady = '';
 const agentLine = (() => {
   try {
-    return agentCommand(process.env.CONTENTSKILLS_AGENT);
+    return agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME });
   } catch (error) {
     agentNotReady = (error as Error).message;
     return null;
@@ -226,7 +226,7 @@ const unattendedMcp = agentLine
   : null;
 const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: 0, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
 const agent = agentLine ? makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
-registerAgentRoute(api, { agent, userToken: identity.userToken });
+registerAgentRoute(api, { agent, notReady: agentNotReady, userToken: identity.userToken });
 
 await api.register(async (files) => {
   // An upload is bytes, whatever it calls itself: never parsed, streamed straight to its file.

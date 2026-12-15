@@ -3,7 +3,10 @@
 import type { FastifyInstance } from 'fastify';
 import type { AgentLink } from './agent';
 
-export function registerAgentRoute(app: FastifyInstance, { agent, userToken }: { agent: AgentLink | null; userToken: string }): void {
+export function registerAgentRoute(
+  app: FastifyInstance,
+  { agent, notReady, userToken }: { agent: AgentLink | null; /** Why the agent CONTENTSKILLS_AGENT names cannot run, and what to do. */ notReady?: string; userToken: string },
+): void {
   app.post(
     '/local/agent/requests',
     {
@@ -20,7 +23,7 @@ export function registerAgentRoute(app: FastifyInstance, { agent, userToken }: {
       // Only the person: their agent's token cannot drive another agent.
       const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
       if (token !== userToken) return reply.status(401).send({ code: 'not_you', message: 'Only you can send your agent a request from here.' });
-      if (!agent) return reply.status(409).send({ code: 'no_agent', message: 'No agent is set. Start ContentSkills with CONTENTSKILLS_AGENT=claude to send requests straight to Claude Code.' });
+      if (!agent) return reply.status(409).send({ code: 'no_agent', message: notReady || 'No agent is set. Start ContentSkills with CONTENTSKILLS_AGENT=claude to send requests straight to Claude Code.' });
       const result = await agent.send(request.body as { text: string; project?: string });
       switch (result.t) {
         case 'sent':

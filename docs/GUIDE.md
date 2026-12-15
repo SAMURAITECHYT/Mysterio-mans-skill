@@ -148,6 +148,37 @@ video then gets that look. Without a reference your agent uses the default theme
 they are), **All notes**, **Scene by scene**, **Storyboard file**, and **Earlier storyboards**, where **Restore** brings an older
 storyboard back.
 
+## Sending notes straight to your agent (optional, on your own computer)
+
+Normally the buttons marked ⧉ on a video's page (on a note, **Send my notes**, and the requests under **Changes
+made**) copy a request for you to paste into your agent's chat. On your own computer you can have them send it to your
+agent instead, which starts on it at once. It is off unless you turn it on, and only you can send from the web app.
+
+**With Claude Code.** Run these once in this folder (or ask your agent to):
+
+```sh
+npm run setup -- --agent                  # adds Claude Code's connection, about 400 MB
+CONTENTSKILLS_AGENT=claude npm start
+```
+
+The start-up lines say *Your agent  Claude Code*, and the buttons say they send. Without `CONTENTSKILLS_AGENT` it
+starts as before and the buttons copy.
+
+What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
+(reading the project, editing the storyboard and notes, starting a render). Its own tools (files, the terminal, the
+web), your own Claude Code settings and your other MCP servers are switched off. It cannot approve a storyboard,
+finish a video, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
+
+**With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
+instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
+but its own tools (files, terminal) are limited only by the permission requests it chooses to send, each of which
+ContentSkills refuses; the start-up lines say so. Only use one you trust.
+
+- `CONTENTSKILLS_AGENT_NAME="My agent"` sets the name the page and messages use for it.
+- It starts with a short list of settings (your PATH and home folder, and for Claude Code its own sign-in). If it needs
+  another, such as an API key, name it: `CONTENTSKILLS_AGENT_ENV=GEMINI_API_KEY`.
+- A request has 30 minutes. One that takes longer is stopped, and the next one starts afresh.
+
 ## Themes and your own themes
 
 The **Library** page shows every theme. Open one to play its pieces, effects, transitions, captions and fonts; the

@@ -15,7 +15,7 @@
 import * as acp from '@agentclientprotocol/sdk';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable, Writable } from 'node:stream';
 import type { Logger } from 'pino';
@@ -89,16 +89,34 @@ export function splitCommandLine(text: string): string[] {
   return words;
 }
 
+/** Programs that run the agent rather than being it: `node agent.js` is called "agent", not "node". */
+const RUNNERS = new Set(['node', 'nodejs', 'bun', 'bunx', 'deno', 'npx', 'pnpm', 'pnpx', 'yarn', 'python', 'python3', 'uv', 'uvx', 'pipx']);
+
+/** The last part of a path, whichever slashes it uses: a Windows path is read the same on any computer. */
+const lastPart = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** The name messages and the web app use for an agent: the name given, else the program, or the script a runner runs. */
+function agentLabel(argv: string[], name: string | undefined): string {
+  // Shown in the page and in messages: one short line of plain text.
+  const given = name?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
+  if (given) return given;
+  const program = lastPart(argv[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
+  if (!RUNNERS.has(program.toLowerCase())) return program;
+  // The first word that is not a flag or a runner's subcommand (uv run, pnpm dlx): the script or package it runs.
+  const target = argv.slice(1).find((word) => !word.startsWith('-') && !['run', 'dlx', 'exec', 'tool'].includes(word));
+  return target ? lastPart(target).replace(/^@[^/]+\//, '').replace(/\.(m?js|cjs|ts|py)$/, '') || program : program;
+}
+
 /**
  * The agent CONTENTSKILLS_AGENT names. Null when it is unset. Throws, with what to run, when it is `claude` and the
- * adapter is not installed.
+ * adapter is not installed. `name` (CONTENTSKILLS_AGENT_NAME) is what the page and messages call it.
  */
-export function agentCommand(value: string | undefined, adapterDir = ADAPTER_DIR): AgentCommand | null {
+export function agentCommand(value: string | undefined, options: { name?: string; adapterDir?: string } = {}): AgentCommand | null {
   const text = value?.trim() ?? '';
   if (!text) return null;
-  if (text === 'claude') return { argv: claudeAdapter(adapterDir), label: 'Claude Code', claude: true };
+  if (text === 'claude') return { argv: claudeAdapter(options.adapterDir ?? ADAPTER_DIR), label: agentLabel([], options.name) || 'Claude Code', claude: true };
   const argv = splitCommandLine(text);
-  return { argv, label: basename(argv[0] ?? text), claude: false };
+  return { argv, label: agentLabel(argv, options.name) || text, claude: false };
 }
 
 /** What the agent's process gets of this one's environment: what a program needs to run, and its own sign-in. */

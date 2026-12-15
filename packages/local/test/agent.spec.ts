@@ -244,10 +244,10 @@ describe('CONTENTSKILLS_AGENT', () => {
 
   it('runs Claude Code from the adapter setup installed, at the locked version, and says what to run when it is not there', () => {
     const dir = adapterFolder('0.117.1');
-    const claude = agentCommand('claude', dir);
+    const claude = agentCommand('claude', { adapterDir: dir });
     expect(claude).toEqual({ argv: [process.execPath, join(dir, 'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js')], label: 'Claude Code', claude: true });
-    expect(() => agentCommand('claude', adapterFolder())).toThrow("Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent");
-    expect(() => agentCommand('claude', adapterFolder('0.116.0'))).toThrow('is out of date. Run: npm run setup -- --agent');
+    expect(() => agentCommand('claude', { adapterDir: adapterFolder() })).toThrow("Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent");
+    expect(() => agentCommand('claude', { adapterDir: adapterFolder('0.116.0') })).toThrow('is out of date. Run: npm run setup -- --agent');
   });
 
   it('locks the adapter it installs to one version', () => {
@@ -266,6 +266,14 @@ describe('CONTENTSKILLS_AGENT', () => {
     expect(agentCommand('gemini --experimental-acp')).toEqual({ argv: ['gemini', '--experimental-acp'], label: 'gemini', claude: false });
     expect(agentCommand('"/Applications/My Agent/agent" --acp')).toEqual({ argv: ['/Applications/My Agent/agent', '--acp'], label: 'agent', claude: false });
     expect(splitCommandLine(`'C:\\Program Files\\Agent\\agent.exe' --acp`)).toEqual(['C:\\Program Files\\Agent\\agent.exe', '--acp']);
+    // A runner is not the agent: the script or package it runs names it, unless the person gives a name.
+    expect(agentCommand('node ./agents/my-agent.mjs --acp')?.label).toBe('my-agent');
+    expect(agentCommand('npx -y @zed-industries/codex-acp')?.label).toBe('codex-acp');
+    expect(agentCommand('uv run my_agent.py')?.label).toBe('my_agent');
+    expect(agentCommand('C:\\Tools\\node.exe agent.js')?.label).toBe('agent');
+    expect(agentCommand('node')?.label).toBe('node');
+    expect(agentCommand('node agent.js', { name: '  Ops bot\n' })?.label).toBe('Ops bot');
+    expect(agentCommand('claude', { adapterDir: adapterFolder('0.117.1'), name: 'My Claude' })?.label).toBe('My Claude');
     // A quote that begins partway through a word, and an empty one.
     expect(splitCommandLine('agent --flag="a b" --name=\'x y\'z ""')).toEqual(['agent', '--flag=a b', '--name=x yz', '']);
   });
@@ -296,6 +304,15 @@ describe('POST /local/agent/requests', () => {
   it('refuses anyone but the person, the agent’s own token included (401)', async () => {
     expect((await post(stub({ t: 'sent' }), null)).status).toBe(401);
     expect((await post(stub({ t: 'sent' }), 'agent-token')).body.code).toBe('not_you');
+  });
+
+  it('says what to run when the agent named cannot run yet (409)', async () => {
+    const app = Fastify();
+    registerAgentRoute(app, { agent: null, notReady: "Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent", userToken });
+    const response = await app.inject({ method: 'POST', url: '/local/agent/requests', headers: { authorization: `Bearer ${userToken}` }, payload: { text: 'hi' } });
+    await app.close();
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ code: 'no_agent', message: "Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent" });
   });
 
   it('says no agent is set (409)', async () => {
