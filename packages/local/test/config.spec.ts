@@ -75,6 +75,40 @@ describe('local launcher addressing', () => {
     })).toThrow(/non-loopback HTTP\(S\) origins/);
   });
 
+  it('requires https for an origin the internet can reach', () => {
+    expect(() => loadLocalConfig({
+      WEB_PUBLIC_URL: 'http://studio.example',
+      API_PUBLIC_URL: 'http://api.example',
+      PREVIEW_PUBLIC_URL: 'http://preview.example',
+    })).toThrow(/must be https:\/\/ because studio\.example is reachable from the internet/);
+  });
+
+  it('keeps plain http usable on a private network and behind an explicit opt-out', () => {
+    const tailnet = loadLocalConfig({
+      WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443',
+      API_PUBLIC_URL: 'http://studio.example.ts.net:4000',
+      PREVIEW_PUBLIC_URL: 'http://studio.example.ts.net:4200',
+    });
+    expect(tailnet.publicUrls.web).toBe('http://studio.example.ts.net:8443');
+    expect(tailnet.remoteAccess).toBe(true);
+
+    const optedOut = loadLocalConfig({
+      CONTENTSKILLS_ALLOW_INSECURE_HTTP: 'true',
+      WEB_PUBLIC_URL: 'http://studio.example',
+      API_PUBLIC_URL: 'http://api.example',
+      PREVIEW_PUBLIC_URL: 'http://preview.example',
+    });
+    expect(optedOut.publicUrls.web).toBe('http://studio.example');
+  });
+
+  it('refuses to put the preview on the web origin', () => {
+    expect(() => loadLocalConfig({
+      WEB_PUBLIC_URL: 'https://studio.example',
+      API_PUBLIC_URL: 'https://api.example',
+      PREVIEW_PUBLIC_URL: 'https://studio.example',
+    })).toThrow(/PREVIEW_PUBLIC_URL must be a different origin from WEB_PUBLIC_URL/);
+  });
+
   it('writes the generated MCP config atomically with owner-only mode and rejects symlinks', () => {
     const dir = mkdtempSync(join(tmpdir(), 'contentskills-config-test-'));
     const file = join(dir, 'mcp.json');

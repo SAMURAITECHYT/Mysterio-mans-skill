@@ -37,12 +37,20 @@ export function loadLocalConfig(source: Record<string, string | undefined> = pro
     mcp: port('MCP_PORT', 4100, source),
     preview: port('PREVIEW_PORT', 4200, source),
   } satisfies LocalPorts;
+  const allowInsecureHttp = source.CONTENTSKILLS_ALLOW_INSECURE_HTTP === 'true';
   const publicUrls = {
-    web: parsePublicOrigin('WEB_PUBLIC_URL', source.WEB_PUBLIC_URL, `http://localhost:${ports.web}`),
-    api: parsePublicOrigin('API_PUBLIC_URL', source.API_PUBLIC_URL, `http://localhost:${ports.api}`),
-    mcp: parsePublicOrigin('MCP_PUBLIC_URL', source.MCP_PUBLIC_URL, `http://localhost:${ports.mcp}`),
-    preview: parsePublicOrigin('PREVIEW_PUBLIC_URL', source.PREVIEW_PUBLIC_URL, `http://localhost:${ports.preview}`),
+    web: parsePublicOrigin('WEB_PUBLIC_URL', source.WEB_PUBLIC_URL, `http://localhost:${ports.web}`, { allowInsecureHttp }),
+    api: parsePublicOrigin('API_PUBLIC_URL', source.API_PUBLIC_URL, `http://localhost:${ports.api}`, { allowInsecureHttp }),
+    mcp: parsePublicOrigin('MCP_PUBLIC_URL', source.MCP_PUBLIC_URL, `http://localhost:${ports.mcp}`, { allowInsecureHttp }),
+    preview: parsePublicOrigin('PREVIEW_PUBLIC_URL', source.PREVIEW_PUBLIC_URL, `http://localhost:${ports.preview}`, { allowInsecureHttp }),
   } satisfies Record<keyof LocalPorts, string>;
+  // The preview runs the video's own JavaScript (pieces, shaders, the draft player) and the web app
+  // keeps the installation bearer in this browser's session storage. On one origin the first could
+  // read the second, so the separate-origin boundary the deployment documentation promises is
+  // enforced here instead of merely recommended.
+  if (publicUrls.preview === publicUrls.web) {
+    throw new Error('PREVIEW_PUBLIC_URL must be a different origin from WEB_PUBLIC_URL: the preview runs the video\'s own JavaScript and would otherwise be able to read the access token the web app keeps in this browser session. Give the preview its own hostname.');
+  }
   const configuredHosts = parseAllowedHosts(source.CONTENTSKILLS_ALLOWED_HOSTS);
   const explicitlyPublic = (name: keyof LocalPorts) => Boolean(source[`${name.toUpperCase()}_PUBLIC_URL`]?.trim());
   const publicHosts = (Object.keys(publicUrls) as (keyof LocalPorts)[])

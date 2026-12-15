@@ -8,7 +8,7 @@ export {
 } from './token-verifier';
 export { readEnv, type EnvShape } from './env';
 export { signToken, verifyToken } from './signed-token';
-export { isPrivateAddress, isPublicUrl } from './public-url';
+export { isPrivateAddress, isPrivateHost, isPublicUrl } from './public-url';
 export {
   configureAllowedHosts,
   hostnameOfOrigin,

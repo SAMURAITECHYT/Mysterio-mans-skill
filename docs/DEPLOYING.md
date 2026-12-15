@@ -119,6 +119,18 @@ requires public API and preview origins too, because the browser must not be han
 origin may remain unset when agents stay on the same computer. Public URL hostnames are included in the allowed-host set
 automatically, so omitting `CONTENTSKILLS_ALLOWED_HOSTS` does not disable the configured public URLs.
 
+An origin the internet can reach must use `https:`. The access page sends the installation bearer to
+`API_PUBLIC_URL`, so plain http there would publish the token to anyone on the path and would let an on-path page
+rewrite the sign-in form. Plain `http:` stays available for names that only a private network resolves — loopback,
+the private and carrier-grade-NAT ranges, link-local addresses, `.local`/`.internal`/`.home.arpa`, tailnet names such
+as `studio.example.ts.net`, and single-label names — because those networks already encrypt underneath. If your own
+edge already does that job for a public name (a VPN terminator, an mTLS mesh, a TLS proxy you run), set
+`CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` and the launcher accepts it.
+
+`PREVIEW_PUBLIC_URL` must be a different origin from `WEB_PUBLIC_URL`. The preview runs the video's own JavaScript,
+and the web app keeps the installation bearer in this browser's session storage; on one origin the first could read
+the second. The launcher refuses that pairing rather than documenting it.
+
 When remote access is enabled, protected application mode applies to loopback and non-loopback requests:
 
 - API and MCP requests require a valid bearer in the `Authorization` header even when the request uses a loopback host. The
@@ -148,7 +160,7 @@ not read `.env` (the web app does, when the file is there).
 
 | Service | Must have | Also reads |
 | --- | --- | --- |
-| Local launcher (`npm start`) | none; generated local identity and `.data/` are defaults | `WEB_PORT`, `API_PORT`, `MCP_PORT`, `PREVIEW_PORT`, `WEB_PUBLIC_URL`, `API_PUBLIC_URL`, `MCP_PUBLIC_URL`, `PREVIEW_PUBLIC_URL`, `CONTENTSKILLS_ALLOWED_HOSTS`, `CONTENTSKILLS_DATA`, `PIPELINE_DIR`, `LOG_LEVEL`, `JOB_TIMEOUT_MINUTES`, `JOB_TIMINGS` |
+| Local launcher (`npm start`) | none; generated local identity and `.data/` are defaults | `WEB_PORT`, `API_PORT`, `MCP_PORT`, `PREVIEW_PORT`, `WEB_PUBLIC_URL`, `API_PUBLIC_URL`, `MCP_PUBLIC_URL`, `PREVIEW_PUBLIC_URL`, `CONTENTSKILLS_ALLOWED_HOSTS`, `CONTENTSKILLS_ALLOW_INSECURE_HTTP`, `CONTENTSKILLS_DATA`, `PIPELINE_DIR`, `LOG_LEVEL`, `JOB_TIMEOUT_MINUTES`, `JOB_TIMINGS` |
 | API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `SUPABASE_AUTH_JWT_SECRET`, `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `API_PORT`, `API_HOST`, `TRUST_PROXY`, `LOG_LEVEL`, `NODE_ENV` |
 | MCP server | `SUPABASE_AUTH_URL` | `SUPABASE_AUTH_JWT_SECRET`, `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT`, `MCP_HOST`, `LOG_LEVEL`, `NODE_ENV` |
 | Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `PIPELINE_DIR`, `WEB_URL`, `PREVIEW_PORT`, `PREVIEW_HOST`, `LOG_LEVEL`, `NODE_ENV` |

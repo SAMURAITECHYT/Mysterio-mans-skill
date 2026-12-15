@@ -17,6 +17,7 @@ const NOTHING_SET = {
   NEXT_PUBLIC_LOCAL_TOKEN: undefined,
   WEB_PUBLIC_URL: undefined,
   WEB_URL: undefined,
+  CONTENTSKILLS_ALLOW_INSECURE_HTTP: undefined,
 };
 
 afterEach(() => {
@@ -76,6 +77,18 @@ describe('who the web app serves its files to', () => {
   it('rejects a non-local token in remote or hosted browser builds', async () => {
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 'secret' })).rejects.toThrow(/NEXT_PUBLIC_LOCAL_TOKEN/);
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 'secret' })).rejects.toThrow(/NEXT_PUBLIC_LOCAL_TOKEN/);
+  });
+
+  it('refuses to embed the installation bearer on a name the internet can reach', async () => {
+    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example' }))
+      .rejects.toThrow(/everyone who loads the page would receive the installation bearer/);
+  });
+
+  it('requires https for a name the internet can reach and keeps a tailnet name on http', async () => {
+    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'http://studio.example' }))
+      .rejects.toThrow(/must be https:\/\/ because studio\.example is reachable from the internet/);
+    const tailnet = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443' });
+    expect(tailnet.allowedDevOrigins).toEqual(['studio.example.ts.net']);
   });
 
 });

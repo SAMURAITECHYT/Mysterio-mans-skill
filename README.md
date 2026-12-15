@@ -252,7 +252,11 @@ non-loopback public URL hosts are included automatically). The launcher then kee
 requires a valid bearer on public API/MCP requests, keeps signed preview/storage links separate, and never puts the local
 bearer in the remote web bundle. The web app uses a token entered at `/access` in tab-scoped `sessionStorage`; it is
 sent only as an `Authorization` header and is never placed in a cookie or URL. Do not expose the local mode without an
-authenticated proxy, and use HTTPS for remote traffic. API CORS allows both loopback web origins and the configured
+authenticated proxy. The launcher refuses a plain-http origin for any name the internet can reach, because `/access`
+sends the installation bearer there; private-network names (loopback, the private ranges, a tailnet name) may stay on
+http, and `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` is the explicit opt-out for an edge that already encrypts the
+traffic. `PREVIEW_PUBLIC_URL` must also be a different origin from `WEB_PUBLIC_URL`: the preview runs the video's own
+JavaScript, and one origin would let it read the bearer the web app holds. API CORS allows both loopback web origins and the configured
 public web origin; the remote bearer is still required, so opening the local web URL does not bypass authentication. See [env.example](env.example) and the
 security contract in [docs/DEPLOYING.md](docs/DEPLOYING.md#3-addresses-and-remote-access).
 

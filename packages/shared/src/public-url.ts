@@ -24,6 +24,26 @@ export function isPrivateAddress(address: string): boolean {
   return true;
 }
 
+/** Name suffixes that resolve only inside a private network: mDNS, search domains, a tailnet. */
+const PRIVATE_NAME_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa', '.ts.net'];
+
+/**
+ * Whether a host can be reached from the internet. Synchronous on purpose: configuration is
+ * validated before any listener, resolver or worker is started, and a name whose classification
+ * needed DNS could not be trusted to relax a transport requirement. Private networks that are
+ * already encrypted underneath (a tailnet, a LAN, WireGuard) answer false here, which is what
+ * lets plain http stay usable on them.
+ */
+export function isPrivateHost(host: string): boolean {
+  const bare = host.trim().replace(/^\[|\]$/g, '').toLowerCase();
+  if (!bare) return false;
+  if (isIP(bare)) return isPrivateAddress(bare);
+  if (bare === 'localhost') return true;
+  if (PRIVATE_NAME_SUFFIXES.some((suffix) => bare.endsWith(suffix))) return true;
+  // A single-label name is resolved by search domain on the local network, never by the public DNS.
+  return !bare.includes('.');
+}
+
 /**
  * Whether a worker may open this address: http or https, on the usual ports,
  * with a host name that resolves only to public addresses. A first line of

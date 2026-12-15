@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { bearerToken } from './token-verifier';
+import { isPrivateHost } from './public-url';
 
 /** Extracts only an explicit bearer token. Hostnames and cookies are never treated as identity. */
 export function requestToken(authorization: string | undefined, _cookie?: string | undefined): string | null {
@@ -33,8 +34,24 @@ export function parseAllowedHosts(raw: string | undefined): string[] {
   return [...new Set(hosts as string[])];
 }
 
-/** Validates and normalizes an HTTP(S) origin. A single trailing slash is normalized away. */
-export function parsePublicOrigin(name: string, raw: string | undefined, fallback: string): string {
+/**
+ * Validates and normalizes an HTTP(S) origin. A single trailing slash is normalized away.
+ *
+ * A name that the internet can reach must be https. The access page sends the installation
+ * bearer to this origin, so plain http there would publish the token to anyone on the path and
+ * would let an on-path page rewrite the sign-in form. A private-network name keeps http: the
+ * network already encrypts underneath it (a tailnet, a LAN, WireGuard), and requiring TLS there
+ * would mean standing up a proxy before the launcher could be reached at all. `allowInsecureHttp`
+ * is the operator's explicit assertion that some other layer does that job.
+ */
+export type PublicOriginOptions = { allowInsecureHttp?: boolean };
+
+export function parsePublicOrigin(
+  name: string,
+  raw: string | undefined,
+  fallback: string,
+  options: PublicOriginOptions = {},
+): string {
   const value = raw?.trim() || fallback;
   if (value.includes('\\') || !/^https?:\/\/[^\s/]+\/?$/i.test(value)) {
     throw new Error(`${name} must be an http(s) origin such as https://studio.example:8443 (no credentials, path, query or fragment).`);
@@ -50,6 +67,9 @@ export function parsePublicOrigin(name: string, raw: string | undefined, fallbac
   }
   if (url.username || url.password || (url.pathname !== '' && url.pathname !== '/') || url.search || url.hash || !normalizeHostname(url.hostname)) {
     throw new Error(`${name} must be an http(s) origin such as https://studio.example:8443 (no credentials, path, query or fragment).`);
+  }
+  if (url.protocol === 'http:' && !options.allowInsecureHttp && !isPrivateHost(url.hostname)) {
+    throw new Error(`${name} must be https:// because ${url.hostname} is reachable from the internet and an http origin would send the access token to anyone on the way. Use https, or a private-network name (a tailnet, LAN or loopback address). Set CONTENTSKILLS_ALLOW_INSECURE_HTTP=true only when another layer already encrypts this traffic.`);
   }
   return url.origin;
 }
