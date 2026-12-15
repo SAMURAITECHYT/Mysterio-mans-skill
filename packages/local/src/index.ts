@@ -199,7 +199,16 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 
 // The person's own agent, over ACP (./agent.ts): "Send to my agent" in the web app hands it the request instead of
 // copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
-const agentLine = agentCommand(process.env.CONTENTSKILLS_AGENT);
+// When it names Claude Code and its adapter is not installed, the rest runs without it and the startup lines say what to run.
+let agentNotReady = '';
+const agentLine = (() => {
+  try {
+    return agentCommand(process.env.CONTENTSKILLS_AGENT);
+  } catch (error) {
+    agentNotReady = (error as Error).message;
+    return null;
+  }
+})();
 // Its sessions get an agent server of their own, on a port of its own, that offers only the tools an unattended
 // session may use (./agent-tools.ts): the limit is ContentSkills', not something the agent is asked to keep.
 const unattendedMcp = agentLine
@@ -332,7 +341,7 @@ ContentSkills is running.
   Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
   Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
 
-${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts.\n                  ContentSkills refuses every one it asks about. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
+${agentNotReady ? `  Your agent      not connected. ${agentNotReady}\n                  Until then, notes from the web app are copied for you to paste.\n\n` : ''}${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts.\n                  ContentSkills refuses every one it asks about. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);
 };
 web.stdout.on('data', onWeb);

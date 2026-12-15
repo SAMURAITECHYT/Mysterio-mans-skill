@@ -1,7 +1,8 @@
 // A stand-in ACP agent speaking plain JSON-RPC on stdio, so the test checks the wire, not the SDK against itself.
 // It writes every message it receives, and every answer to its permission requests, to the file named in argv[2].
 // argv[3] is how it behaves: http (a good agent), no-http, silent (never answers), no-session (answers initialize,
-// never session/new), failing-prompt (answers session/prompt with an error).
+// never session/new), failing-prompt (answers session/prompt with an error), endless (never ends a prompt whose text
+// starts with "stuck").
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -29,6 +30,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'session/prompt': {
       if (mode === 'failing-prompt') return send({ id: message.id, error: { code: -32603, message: 'the model is not available' } });
       const { sessionId } = message.params;
+      if (mode === 'endless' && message.params.prompt?.[0]?.text?.startsWith('stuck')) return;
       const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }];
       send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'contentskills_get_project' } } });
       const asks = [

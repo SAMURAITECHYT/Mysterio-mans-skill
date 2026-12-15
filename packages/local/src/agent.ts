@@ -2,8 +2,8 @@
 //
 // On this computer the web app can hand a request ("apply my note n3") straight to an agent instead of copying it for
 // the person to paste. The agent is a program that speaks ACP on its standard input and output, named by
-// CONTENTSKILLS_AGENT when ContentSkills starts (`claude` for Claude Code). Unset, nothing here runs and the web app
-// copies the request as before.
+// CONTENTSKILLS_AGENT when ContentSkills starts (`claude` for Claude Code, whose adapter `npm run setup -- --agent`
+// installs). Unset, nothing here runs and the web app copies the request as before.
 //
 // What the agent may do in these sessions, which nobody watches:
 // - ContentSkills: only the tools in ./agent-tools.ts. Its sessions are served by an MCP server that offers nothing
@@ -14,9 +14,9 @@
 // - What only the person may do (approve a storyboard, finish a video) stays theirs: the agent acts as this install's agent.
 import * as acp from '@agentclientprotocol/sdk';
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Readable, Writable } from 'node:stream';
 import type { Logger } from 'pino';
 import { isUnattendedTool } from './agent-tools';
@@ -29,6 +29,14 @@ const MAX_WAITING = 5;
 const MAX_SESSIONS = 20;
 /** How long the agent has to answer `initialize`, and to open a session. */
 const ANSWER_MS = 60_000;
+/** How long one request may take. Past it the turn is cancelled and the project's next request gets a new session. */
+const TURN_MS = 30 * 60_000;
+/**
+ * Claude Code's ACP adapter is installed apart from this package, by `npm run setup -- --agent`, from the lock file in
+ * this folder: only the people who turn the agent on download it (it is large).
+ */
+export const ADAPTER_DIR = fileURLToPath(new URL('../agent-adapter/', import.meta.url));
+const ADAPTER = '@agentclientprotocol/claude-agent-acp';
 
 /** The agent CONTENTSKILLS_AGENT names: the command that starts it, a name for messages, and whether it is Claude Code. */
 export interface AgentCommand {
@@ -37,24 +45,58 @@ export interface AgentCommand {
   claude: boolean;
 }
 
-/** Claude Code, through its ACP adapter: a locked dependency of this package, run by this Node, with no shell and no download. */
-function claudeAdapter(): string[] {
-  const manifest = createRequire(import.meta.url).resolve('@agentclientprotocol/claude-agent-acp/package.json');
-  return [process.execPath, join(dirname(manifest), 'dist/index.js')];
+/**
+ * Claude Code, through its ACP adapter: the version this folder's package.json locks, installed in this folder alone
+ * (never one found further up), run by this Node, with no shell and no download.
+ */
+function claudeAdapter(dir: string): string[] {
+  const wanted = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies[ADAPTER];
+  const installed = join(dir, 'node_modules', ADAPTER);
+  const version = existsSync(join(installed, 'package.json')) ? (JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')) as { version?: string }).version : undefined;
+  const entry = join(installed, 'dist/index.js');
+  if (version !== wanted || !existsSync(entry)) {
+    throw new Error(`Claude Code's connection to ContentSkills is ${version ? 'out of date' : 'not installed'}. Run: npm run setup -- --agent`);
+  }
+  return [process.execPath, entry];
 }
 
-/** Splits a command line into words, keeping "quoted words" (or 'quoted') whole. No escapes: Windows paths keep their backslashes. */
+/**
+ * Splits a command line into words, as a shell would: quotes ("…" or '…') keep spaces inside a word, also when they
+ * begin partway through it (--flag="a b"). No escapes: Windows paths keep their backslashes.
+ */
 export function splitCommandLine(text: string): string[] {
   const words: string[] = [];
-  for (const match of text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) words.push(match[1] ?? match[2] ?? match[3] ?? '');
+  let word = '';
+  let inWord = false;
+  let quote: '"' | "'" | null = null;
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) quote = null;
+      else word += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      inWord = true;
+    } else if (/\s/.test(char)) {
+      if (inWord) words.push(word);
+      word = '';
+      inWord = false;
+    } else {
+      word += char;
+      inWord = true;
+    }
+  }
+  if (inWord) words.push(word);
   return words;
 }
 
-/** The agent CONTENTSKILLS_AGENT names. Null when it is unset. */
-export function agentCommand(value: string | undefined): AgentCommand | null {
+/**
+ * The agent CONTENTSKILLS_AGENT names. Null when it is unset. Throws, with what to run, when it is `claude` and the
+ * adapter is not installed.
+ */
+export function agentCommand(value: string | undefined, adapterDir = ADAPTER_DIR): AgentCommand | null {
   const text = value?.trim() ?? '';
   if (!text) return null;
-  if (text === 'claude') return { argv: claudeAdapter(), label: 'Claude Code', claude: true };
+  if (text === 'claude') return { argv: claudeAdapter(adapterDir), label: 'Claude Code', claude: true };
   const argv = splitCommandLine(text);
   return { argv, label: basename(argv[0] ?? text), claude: false };
 }
@@ -68,20 +110,22 @@ const PASSED = new Set([
   'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'USERPROFILE', 'USERNAME', 'APPDATA', 'LOCALAPPDATA',
   'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'TEMP', 'TMP', 'HOMEDRIVE', 'HOMEPATH',
 ]);
-/** Claude Code's own sign-in and settings. */
-const PASSED_PREFIXES = ['LC_', 'ANTHROPIC_', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR'];
+const PASSED_PREFIXES = ['LC_'];
+/** Claude Code's own sign-in and settings: for Claude Code only, never another agent. */
+const CLAUDE_PREFIXES = ['ANTHROPIC_', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR'];
 
 /**
  * The agent's environment: never all of this process's, which may hold keys ContentSkills uses. Anything more the agent
  * needs (a Bedrock or Vertex sign-in, another agent's API key) is named in CONTENTSKILLS_AGENT_ENV, comma-separated.
  */
-export function agentEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function agentEnv(source: NodeJS.ProcessEnv = process.env, claude = false): NodeJS.ProcessEnv {
   const extra = new Set((source.CONTENTSKILLS_AGENT_ENV ?? '').split(',').map((name) => name.trim().toUpperCase()).filter(Boolean));
+  const prefixes = claude ? [...PASSED_PREFIXES, ...CLAUDE_PREFIXES] : PASSED_PREFIXES;
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(source)) {
     // Windows names are case-insensitive (Path, SystemRoot); elsewhere they are compared as written, upper case.
     const key = process.platform === 'win32' ? name.toUpperCase() : name;
-    if (value !== undefined && (PASSED.has(key) || extra.has(key) || PASSED_PREFIXES.some((prefix) => key.startsWith(prefix)))) env[name] = value;
+    if (value !== undefined && (PASSED.has(key) || extra.has(key) || prefixes.some((prefix) => key.startsWith(prefix)))) env[name] = value;
   }
   return env;
 }
@@ -100,6 +144,10 @@ export interface AgentLink {
 
 interface Session {
   active: acp.ActiveSession;
+  /** The promise the session map holds for it, so a stopped session is dropped only if it is still the current one. */
+  made: Promise<Session>;
+  /** Set when a turn ran past its limit: requests still queued on it go to a new session instead. */
+  stopped: boolean;
   /** The end of this session's line of prompts: each waits for the one before. */
   tail: Promise<void>;
   waiting: number;
@@ -144,6 +192,8 @@ const seconds = (ms: number) => {
   return `${count} second${count === 1 ? '' : 's'}`;
 };
 
+const minutes = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} minute${Math.round(ms / 60_000) === 1 ? '' : 's'}` : seconds(ms));
+
 function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -161,6 +211,8 @@ export function makeAgentLink(options: {
   say: (text: string) => void;
   /** For tests: how long the agent has to answer. */
   answerMs?: number;
+  /** For tests: how long one request may take. */
+  turnMs?: number;
   /** For tests: the environment the agent is started from. */
   env?: NodeJS.ProcessEnv;
 }): AgentLink {
@@ -168,6 +220,7 @@ export function makeAgentLink(options: {
   if (!program) throw new Error('CONTENTSKILLS_AGENT names no program.');
   const { label } = options.command;
   const answerMs = options.answerMs ?? ANSWER_MS;
+  const turnMs = options.turnMs ?? TURN_MS;
   let connection: Promise<Connection> | null = null;
   /** Held here, not inside `connection`, so close() and a time limit can stop an agent that never answers. */
   let child: ChildProcess | null = null;
@@ -180,7 +233,7 @@ export function makeAgentLink(options: {
   const connect = async (): Promise<Connection> => {
     mkdirSync(options.cwd, { recursive: true });
     // An argument list, never a shell: the agent's program is run itself.
-    const started = spawn(program, args, { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(options.env) });
+    const started = spawn(program, args, { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: agentEnv(options.env, options.command.claude) });
     child = started;
     // What the agent prints may hold anything: it goes to the debug log only, never to a message or the browser.
     started.stderr?.on('data', (chunk: Buffer) => {
@@ -246,20 +299,34 @@ export function makeAgentLink(options: {
         .start(),
       answerMs,
       `Your agent (${label}) did not open a session within ${seconds(answerMs)}.`,
-    ).then((active): Session => ({ active, tail: Promise.resolve(), waiting: 0 }));
+    ).then((active): Session => ({ active, made, stopped: false, tail: Promise.resolve(), waiting: 0 }));
     made.catch(() => current.sessions.delete(key));
     current.sessions.set(key, made);
     return made;
   };
 
-  const run = async (session: Session, text: string, key: string) => {
+  const run = async (current: Connection, session: Session, text: string, key: string) => {
     const where = key === 'studio' ? 'a Studio request' : `"${key}"`;
     options.say(`Your agent is working on ${where}.`);
     // A failed prompt reaches nextUpdate() (the SDK rejects the session's queue), which ends this loop. The SDK also
     // handles the promise prompt() returns; it is caught here as well, so this does not rest on how the SDK does it.
     session.active.prompt(text).catch(() => {});
+    const deadline = Date.now() + turnMs;
     for (;;) {
-      const message = await session.active.nextUpdate();
+      let message: acp.ActiveSessionMessage;
+      try {
+        message = await within(session.active.nextUpdate(), deadline - Date.now(), `Your agent took longer than ${minutes(turnMs)} on ${where}.`);
+      } catch (error) {
+        if (!(error instanceof Timeout)) throw error;
+        // A turn that never ends must not hold the project's line: it is cancelled, and the session dropped, so the
+        // next request opens a new one rather than queueing behind it.
+        session.stopped = true;
+        if (current.sessions.get(key) === session.made) current.sessions.delete(key);
+        current.agent.notify(acp.methods.agent.session.cancel, { sessionId: session.active.sessionId }).catch(() => {});
+        session.active.dispose();
+        options.say(`${error.message} It was stopped; the next request starts afresh.`);
+        return;
+      }
       if (message.kind === 'stop') {
         options.say(message.stopReason === 'end_turn' ? `Your agent finished ${where}.` : `Your agent stopped on ${where} (${message.stopReason}).`);
         return;
@@ -269,47 +336,55 @@ export function makeAgentLink(options: {
     }
   };
 
+  const send = async ({ text, project }: { text: string; project?: string }): Promise<SendResult> => {
+    if (closed) return { t: 'failed', message: 'ContentSkills is stopping.' };
+    const key = project ?? 'studio';
+    const current = connection ?? (connection = connect());
+    let ready: Connection;
+    try {
+      ready = await current;
+    } catch (error) {
+      // connect() has stopped an agent that failed to start, so the next request starts a fresh one.
+      if (connection === current) connection = null;
+      options.log.warn({ err: error }, 'agent could not be reached');
+      return { t: 'failed', message: (error as Error).message };
+    }
+    try {
+      if (!ready.sessions.has(key) && ready.sessions.size >= MAX_SESSIONS) return { t: 'busy', message: `Your agent has ${MAX_SESSIONS} projects open. Start ContentSkills again to begin afresh.` };
+      const session = await sessionFor(ready, key);
+      if (session.waiting >= MAX_WAITING) return { t: 'busy', message: `Your agent already has ${MAX_WAITING} requests waiting on this project. Send this one when it has done some.` };
+      session.waiting += 1;
+      session.tail = session.tail.then(async () => {
+        session.waiting -= 1;
+        if (session.stopped) {
+          // The turn before this one ran past its limit and its session was dropped: this request goes to a new one.
+          const again = await send({ text, project });
+          if (again.t !== 'sent') options.say(`Your agent could not take a request on "${key}": ${again.message}`);
+          return;
+        }
+        try {
+          await run(ready, session, text, key);
+        } catch (error) {
+          options.say(`Your agent could not finish a request on "${key}".`);
+          options.log.warn({ err: error, project: key }, 'agent request failed');
+        }
+      });
+      return { t: 'sent' };
+    } catch (error) {
+      // An agent that will not open a session is stopped; its exit clears the connection, so the next request starts afresh.
+      if (error instanceof Timeout && connection === current) {
+        connection = null;
+        stop(child);
+      }
+      options.log.warn({ err: error }, 'agent could not open a session');
+      return { t: 'failed', message: (error as Error).message };
+    }
+  };
+
   return {
     label,
     ownToolsOff: options.command.claude,
-    async send({ text, project }) {
-      if (closed) return { t: 'failed', message: 'ContentSkills is stopping.' };
-      const key = project ?? 'studio';
-      const current = connection ?? (connection = connect());
-      let ready: Connection;
-      try {
-        ready = await current;
-      } catch (error) {
-        // connect() has stopped an agent that failed to start, so the next request starts a fresh one.
-        if (connection === current) connection = null;
-        options.log.warn({ err: error }, 'agent could not be reached');
-        return { t: 'failed', message: (error as Error).message };
-      }
-      try {
-        if (!ready.sessions.has(key) && ready.sessions.size >= MAX_SESSIONS) return { t: 'busy', message: `Your agent has ${MAX_SESSIONS} projects open. Start ContentSkills again to begin afresh.` };
-        const session = await sessionFor(ready, key);
-        if (session.waiting >= MAX_WAITING) return { t: 'busy', message: `Your agent already has ${MAX_WAITING} requests waiting on this project. Send this one when it has done some.` };
-        session.waiting += 1;
-        session.tail = session.tail.then(async () => {
-          session.waiting -= 1;
-          try {
-            await run(session, text, key);
-          } catch (error) {
-            options.say(`Your agent could not finish a request on "${key}".`);
-            options.log.warn({ err: error, project: key }, 'agent request failed');
-          }
-        });
-        return { t: 'sent' };
-      } catch (error) {
-        // An agent that will not open a session is stopped; its exit clears the connection, so the next request starts afresh.
-        if (error instanceof Timeout && connection === current) {
-          connection = null;
-          stop(child);
-        }
-        options.log.warn({ err: error }, 'agent could not open a session');
-        return { t: 'failed', message: (error as Error).message };
-      }
-    },
+    send,
     close() {
       closed = true;
       stop(child);

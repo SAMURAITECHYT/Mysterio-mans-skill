@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tools } from '@contentskills/mcp-server/tools';
@@ -14,7 +14,7 @@ const log = pino({ level: 'silent' });
 type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number };
 
 const links: AgentLink[] = [];
-function start(mode = 'http', more: { claude?: boolean; answerMs?: number; env?: NodeJS.ProcessEnv } = {}) {
+function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; env?: NodeJS.ProcessEnv } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cs-agent-'));
   const record = join(dir, 'received.jsonl');
   const said: string[] = [];
@@ -25,6 +25,7 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; env?:
     log,
     say: (text) => said.push(text),
     answerMs: more.answerMs,
+    turnMs: more.turnMs,
     env: more.env ?? { PATH: process.env.PATH },
   });
   links.push(link);
@@ -90,14 +91,38 @@ describe('the agent link', () => {
     expect(texts.indexOf('first')).toBeLessThan(texts.indexOf('second'));
   });
 
-  it('gives the agent only the environment it needs', async () => {
-    const { link, received, finished } = start('http', { env: { PATH: process.env.PATH, HOME: '/home/me', ANTHROPIC_API_KEY: 'a', ELEVENLABS_API_KEY: 'e', DATABASE_URL: 'd', CONTENTSKILLS_AGENT_ENV: 'GEMINI_API_KEY', GEMINI_API_KEY: 'g' } });
-    await link.send({ text: 'hello' });
+  it('gives the agent only the environment it needs, and Claude Code’s sign-in to Claude Code alone', async () => {
+    const source = { PATH: process.env.PATH, HOME: '/home/me', ANTHROPIC_API_KEY: 'a', CLAUDE_CODE_USE_BEDROCK: '1', ELEVENLABS_API_KEY: 'e', DATABASE_URL: 'd', CONTENTSKILLS_AGENT_ENV: 'GEMINI_API_KEY', GEMINI_API_KEY: 'g' };
+    const envOf = async (claude: boolean) => {
+      const { link, received, finished } = start('http', { claude, env: source });
+      await link.send({ text: 'hello' });
+      await finished(1);
+      return received().find((message) => message.env)?.env ?? [];
+    };
+    const other = await envOf(false);
+    expect(other).toEqual(expect.arrayContaining(['PATH', 'HOME', 'GEMINI_API_KEY']));
+    for (const name of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'ELEVENLABS_API_KEY', 'DATABASE_URL']) expect(other).not.toContain(name);
+    const claude = await envOf(true);
+    expect(claude).toEqual(expect.arrayContaining(['PATH', 'HOME', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'GEMINI_API_KEY']));
+    for (const name of ['ELEVENLABS_API_KEY', 'DATABASE_URL']) expect(claude).not.toContain(name);
+  });
+
+  it('cancels a request that runs past its time, and sends the next one to a new session', async () => {
+    const { link, received, said, finished } = start('endless', { turnMs: 300 });
+    expect(await link.send({ text: 'stuck forever', project: 'a' })).toEqual({ t: 'sent' });
+    expect(await link.send({ text: 'second', project: 'a' })).toEqual({ t: 'sent' });
     await finished(1);
-    const env = received().find((message) => message.env)?.env ?? [];
-    expect(env).toEqual(expect.arrayContaining(['PATH', 'HOME', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY']));
-    expect(env).not.toContain('ELEVENLABS_API_KEY');
-    expect(env).not.toContain('DATABASE_URL');
+    expect(said).toContain('Your agent took longer than 1 second on "a". It was stopped; the next request starts afresh.');
+    const messages = received();
+    const prompts = messages.filter((message) => message.method === 'session/prompt').map((message) => message.params);
+    const sessionOf = (text: string) => prompts.find((params) => (params?.prompt as { text: string }[])[0]?.text === text)?.sessionId;
+    expect(messages.filter((message) => message.method === 'session/new')).toHaveLength(2);
+    expect(messages.find((message) => message.method === 'session/cancel')?.params).toEqual({ sessionId: sessionOf('stuck forever') });
+    expect(sessionOf('second')).toBeDefined();
+    expect(sessionOf('second')).not.toBe(sessionOf('stuck forever'));
+    // And the project takes requests again.
+    expect(await link.send({ text: 'third', project: 'a' })).toEqual({ t: 'sent' });
+    await finished(2);
   });
 
   it('ends a request whose prompt the agent refuses, and goes on to the next', async () => {
@@ -204,22 +229,52 @@ describe('the tools an unattended session may use', () => {
 });
 
 describe('CONTENTSKILLS_AGENT', () => {
-  it('reads Claude Code, or a command line with quoted words', () => {
+  // An adapter folder as `npm run setup -- --agent` leaves it, with the version installed given.
+  const adapterFolder = (installed?: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cs-adapter-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { '@agentclientprotocol/claude-agent-acp': '0.117.1' } }));
+    if (installed) {
+      const adapter = join(dir, 'node_modules/@agentclientprotocol/claude-agent-acp');
+      mkdirSync(join(adapter, 'dist'), { recursive: true });
+      writeFileSync(join(adapter, 'package.json'), JSON.stringify({ version: installed }));
+      writeFileSync(join(adapter, 'dist/index.js'), '');
+    }
+    return dir;
+  };
+
+  it('runs Claude Code from the adapter setup installed, at the locked version, and says what to run when it is not there', () => {
+    const dir = adapterFolder('0.117.1');
+    const claude = agentCommand('claude', dir);
+    expect(claude).toEqual({ argv: [process.execPath, join(dir, 'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js')], label: 'Claude Code', claude: true });
+    expect(() => agentCommand('claude', adapterFolder())).toThrow("Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent");
+    expect(() => agentCommand('claude', adapterFolder('0.116.0'))).toThrow('is out of date. Run: npm run setup -- --agent');
+  });
+
+  it('locks the adapter it installs to one version', () => {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-adapter/package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    const lock = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-adapter/package-lock.json'), 'utf8')) as { packages: Record<string, { version?: string; integrity?: string }> };
+    const wanted = manifest.dependencies['@agentclientprotocol/claude-agent-acp'];
+    expect(wanted).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(lock.packages['node_modules/@agentclientprotocol/claude-agent-acp']?.version).toBe(wanted);
+    // Every package npm ci fetches is checked against a hash.
+    for (const [path, entry] of Object.entries(lock.packages)) if (path) expect(entry.integrity, path).toMatch(/^sha512-/);
+  });
+
+  it('reads a command line with quoted words', () => {
     expect(agentCommand(undefined)).toBeNull();
     expect(agentCommand('  ')).toBeNull();
-    const claude = agentCommand('claude');
-    expect(claude).toMatchObject({ label: 'Claude Code', claude: true });
-    // The locked adapter, run by this Node: no npx, no download.
-    expect(claude?.argv[0]).toBe(process.execPath);
-    expect(existsSync(claude!.argv[1]!)).toBe(true);
     expect(agentCommand('gemini --experimental-acp')).toEqual({ argv: ['gemini', '--experimental-acp'], label: 'gemini', claude: false });
     expect(agentCommand('"/Applications/My Agent/agent" --acp')).toEqual({ argv: ['/Applications/My Agent/agent', '--acp'], label: 'agent', claude: false });
     expect(splitCommandLine(`'C:\\Program Files\\Agent\\agent.exe' --acp`)).toEqual(['C:\\Program Files\\Agent\\agent.exe', '--acp']);
+    // A quote that begins partway through a word, and an empty one.
+    expect(splitCommandLine('agent --flag="a b" --name=\'x y\'z ""')).toEqual(['agent', '--flag=a b', '--name=x yz', '']);
   });
 
   it('passes only what an agent needs to run and sign in, and what CONTENTSKILLS_AGENT_ENV names', () => {
-    const env = agentEnv({ PATH: '/bin', HOME: '/h', LC_ALL: 'C', CLAUDE_CODE_USE_BEDROCK: '1', AWS_PROFILE: 'p', ELEVENLABS_API_KEY: 'x', CONTENTSKILLS_DATA: '/d', CONTENTSKILLS_AGENT_ENV: 'aws_profile' });
-    expect(Object.keys(env).sort()).toEqual(['AWS_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'HOME', 'LC_ALL', 'PATH']);
+    const source = { PATH: '/bin', HOME: '/h', LC_ALL: 'C', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_API_KEY: 'a', CLAUDE_CONFIG_DIR: '/c', AWS_PROFILE: 'p', ELEVENLABS_API_KEY: 'x', CONTENTSKILLS_DATA: '/d', CONTENTSKILLS_AGENT_ENV: 'aws_profile' };
+    expect(Object.keys(agentEnv(source, true)).sort()).toEqual(['ANTHROPIC_API_KEY', 'AWS_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CONFIG_DIR', 'HOME', 'LC_ALL', 'PATH']);
+    // Claude Code's sign-in is not another agent's to have.
+    expect(Object.keys(agentEnv(source, false)).sort()).toEqual(['AWS_PROFILE', 'HOME', 'LC_ALL', 'PATH']);
   });
 });
 
