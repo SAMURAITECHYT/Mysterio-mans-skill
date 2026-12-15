@@ -9,6 +9,17 @@ export {
 export { readEnv, type EnvShape } from './env';
 export { signToken, verifyToken } from './signed-token';
 export { isPrivateAddress, isPublicUrl } from './public-url';
-export { isLocalHost, isLocalOrigin } from './local-host';
+export {
+  configureAllowedHosts,
+  hostnameOfOrigin,
+  isAllowedHost,
+  isLocalHost,
+  isLocalOrigin,
+  isLoopbackHost,
+  isTrustedHost,
+  parseAllowedHosts,
+  parsePublicOrigin,
+} from './local-host';
+export { requestToken } from './local-access';
 export { openSecret, sealSecret } from './secret-box';
 export { IN_PROCESS_THEME_KINDS, layOverCatalog, THEME_FILE_LIMITS, themeFileEntries, themeFileEntry, themeFilePath, type CustomThemeFileKind, type OwnThemeFile } from './theme-files';

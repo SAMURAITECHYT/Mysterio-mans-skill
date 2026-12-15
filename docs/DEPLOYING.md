@@ -105,11 +105,40 @@ Any Redis that BullMQ can use. Give its address as `REDIS_URL` to the API and to
 with a self-signed certificate (Heroku Key-Value Store does), also set `REDIS_TLS_REJECT_UNAUTHORIZED=false` on both:
 the connection stays encrypted, but the server's certificate is not verified.
 
-### 3. Addresses
+### 3. Addresses and remote access
 
 Give each service an HTTPS address of its own: the web app, the API, the MCP server and the preview. The preview must
 not share the web app's address (it shows code written by users' agents, and a separate address keeps that code away
 from the signed-in session).
+
+For `npm start`, leave `WEB_PUBLIC_URL`, `API_PUBLIC_URL`, `MCP_PUBLIC_URL`, `PREVIEW_PUBLIC_URL` and
+`CONTENTSKILLS_ALLOWED_HOSTS` unset for the stock local mode. If you expose the local launcher, set the public URL
+origins and use hostname-only `CONTENTSKILLS_ALLOWED_HOSTS` entries (comma-separated; no scheme, port, path, query or
+fragment; bracket IPv6 literals). Empty public URL values fall back to the loopback defaults. A public `WEB_PUBLIC_URL`
+requires public API and preview origins too, because the browser must not be handed localhost addresses; the MCP public
+origin may remain unset when agents stay on the same computer. Public URL hostnames are included in the allowed-host set
+automatically, so omitting `CONTENTSKILLS_ALLOWED_HOSTS` does not disable the configured public URLs.
+
+When remote access is enabled, protected application mode applies to loopback and non-loopback requests:
+
+- API and MCP requests require a valid bearer in the `Authorization` header even when the request uses a loopback host. The
+  intentional unauthenticated exceptions are CORS preflight, MCP metadata/health endpoints, and signed storage links. A
+  public request cannot regain tokenless access by forging a loopback `Host` through a proxy;
+- the web app does not receive the local install token in remote mode. It shows `/access`, validates the operator-provided
+  bearer against `/v1/me`, and keeps it in tab-scoped `sessionStorage` only. It is never in a cookie, query string or
+  `NEXT_PUBLIC_*` remote build variable;
+- signed project preview links are a separate credential: preview verifies HMAC and expiry, while signed storage links also
+  bind the requested method. Tampering or expiry is rejected. The preview is still a separate origin and its public static
+  files do not grant project access;
+- API CORS allows the configured public web origin and both loopback web origins (`localhost` and `127.0.0.1`) so local
+  diagnostics remain usable. CORS is not authentication; opening the local web URL does not bypass remote authentication;
+
+This is application-level bearer/signed-link protection, not a substitute for an authenticated reverse proxy. Put HTTPS
+and an authenticated reverse proxy in front of any internet- or network-facing deployment, restrict network reachability,
+and never treat `Host`, `Origin` or an `X-Forwarded-*` value as identity. `TRUST_PROXY=true` is only for a proxy that
+sets `X-Forwarded-For` itself. The Next development server may be used for local stack work, but production should serve
+a built web app. The API rate limit is one process-wide bucket (300 requests per minute), so multiple remote users share
+that limit unless the deployment adds an upstream per-user/IP limiter.
 
 ### 4. Settings
 
@@ -119,11 +148,17 @@ not read `.env` (the web app does, when the file is there).
 
 | Service | Must have | Also reads |
 | --- | --- | --- |
-| API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `TRUST_PROXY`, `API_PORT` |
-| MCP server | `SUPABASE_AUTH_URL` | `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT` |
-| Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `WEB_URL`, `PIPELINE_DIR`, `PREVIEW_PORT` |
-| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `ALLOW_THEME_PYTHON` |
-| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD` |
+| Local launcher (`npm start`) | none; generated local identity and `.data/` are defaults | `WEB_PORT`, `API_PORT`, `MCP_PORT`, `PREVIEW_PORT`, `WEB_PUBLIC_URL`, `API_PUBLIC_URL`, `MCP_PUBLIC_URL`, `PREVIEW_PUBLIC_URL`, `CONTENTSKILLS_ALLOWED_HOSTS`, `CONTENTSKILLS_DATA`, `PIPELINE_DIR`, `LOG_LEVEL`, `JOB_TIMEOUT_MINUTES`, `JOB_TIMINGS` |
+| API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `SUPABASE_AUTH_JWT_SECRET`, `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `API_PORT`, `API_HOST`, `TRUST_PROXY`, `LOG_LEVEL`, `NODE_ENV` |
+| MCP server | `SUPABASE_AUTH_URL` | `SUPABASE_AUTH_JWT_SECRET`, `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT`, `MCP_HOST`, `LOG_LEVEL`, `NODE_ENV` |
+| Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `PIPELINE_DIR`, `WEB_URL`, `PREVIEW_PORT`, `PREVIEW_HOST`, `LOG_LEVEL`, `NODE_ENV` |
+| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `PIPELINE_DIR`, `WORKER_CACHE_DIR`, `ALLOW_THEME_PYTHON`, `JOB_TIMINGS`, `LOG_LEVEL`, `NODE_ENV` |
+| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `WEB_PUBLIC_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD`, `NEXT_PUBLIC_LOCAL_MODE`, `NEXT_PUBLIC_REMOTE_ACCESS` |
+
+`env.example` is the complete setting reference, including defaults, local-only overrides and secret-handling notes. Values
+with a `NEXT_PUBLIC_` prefix are browser-visible at build time: use only public origins and publishable keys there. Never
+copy `SUPABASE_DB_SECRET_KEY`, `SUPABASE_DB_POSTGRES_URL`, `SECRETS_KEY`, `PREVIEW_SECRET`, or a local bearer into the web
+service environment or a checked-in file.
 
 - `WEB_URL`, `API_URL`, `MCP_URL` and `PREVIEW_URL` are the public addresses from step 3. The defaults are the
   localhost ones.

@@ -1,5 +1,5 @@
 import { ApiSpec, createApiClient } from '@contentskills/api-schema';
-import { bearerToken, isLocalHost, isLocalOrigin, type TokenVerifier } from '@contentskills/shared';
+import { isAllowedHost, isLocalHost, isLocalOrigin, isLoopbackHost, requestToken, type TokenVerifier } from '@contentskills/shared';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createMcpServer } from './mcp';
@@ -15,6 +15,8 @@ export interface McpHttpOptions {
   webUrl: string;
   /** Local mode only: the token used for a request that brings none. Never set on a hosted service. */
   localToken?: string;
+  /** Public mode: loopback remains tokenless, allowed public hosts require a credential. */
+  remoteAccess?: boolean;
   /** The OAuth authorization server clients are sent to: the Supabase auth project. */
   authorizationServer: string;
   fetch?: typeof fetch;
@@ -24,6 +26,18 @@ export interface McpHttpOptions {
 
 const API_KEY_PREFIX = 'csk_';
 const METADATA_PATH = '/.well-known/oauth-protected-resource';
+
+/** Browser calls may come from this service's web origin or a local MCP inspector; other origins are hostile. */
+const originAllowed = (origin: string | undefined, webUrl: string): boolean => {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.origin === new URL(webUrl).origin || isLoopbackHost(parsed.host);
+  } catch {
+    return false;
+  }
+};
 
 /**
  * A stateless Streamable HTTP MCP server: every POST carries the user's access
@@ -39,9 +53,26 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
     trustProxy: true,
   });
 
-  // On a person's own computer a request needs no token, so where it comes from is the only check there is: it
-  // must name this computer, and if a web page sent it, that page must be served from this computer too.
-  if (options.localToken) {
+  if (options.remoteAccess) {
+    app.addHook('onRequest', async (request, reply) => {
+      if ((!isLoopbackHost(request.headers.host) && !isAllowedHost(request.headers.host)) || !originAllowed(request.headers.origin, options.webUrl)) {
+        request.log.warn({ host: request.headers.host, origin: request.headers.origin }, 'refused a request from an untrusted host or origin');
+        return reply.status(403).send({
+          jsonrpc: '2.0',
+          error: { code: -32003, message: 'This ContentSkills address is not allowed.' },
+          id: null,
+        });
+      }
+      // Remote mode never falls back to localToken, including when a proxy rewrites Host to loopback.
+      if (request.url.split('?')[0] === '/mcp' && !requestToken(request.headers.authorization, request.headers.cookie)) {
+        return reply.status(401).header('www-authenticate', `Bearer resource_metadata="${options.publicUrl}${METADATA_PATH}/mcp"`).send({
+          jsonrpc: '2.0',
+          error: { code: -32001, message: 'Sign in to ContentSkills to use this server.' },
+          id: null,
+        });
+      }
+    });
+  } else if (options.localToken) {
     app.addHook('onRequest', async (request, reply) => {
       if (isLocalHost(request.headers.host) && isLocalOrigin(request.headers.origin)) return;
       request.log.warn({ host: request.headers.host, origin: request.headers.origin }, 'refused a request that is not from this computer');
@@ -67,7 +98,7 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
 
   app.post('/mcp', async (request, reply) => {
     // Running on the user's own machine there are no accounts: an agent that sends no token is their agent.
-    const token = bearerToken(request.headers.authorization) ?? options.localToken ?? null;
+    const token = requestToken(request.headers.authorization, request.headers.cookie) ?? (!options.remoteAccess && isLoopbackHost(request.headers.host) ? options.localToken ?? null : null);
     const api = createApiClient(ApiSpec, { baseUrl: options.apiUrl, getToken: () => token, fetch: options.fetch });
 
     // Two ways in: an OAuth access token from the auth project, verified here; or

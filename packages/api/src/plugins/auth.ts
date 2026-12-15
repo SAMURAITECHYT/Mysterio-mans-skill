@@ -1,4 +1,4 @@
-import { bearerToken, type TokenVerifier } from '@contentskills/shared';
+import { requestToken, type TokenVerifier } from '@contentskills/shared';
 import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { ClientError, unauthorized } from '../lib/errors';
@@ -31,7 +31,7 @@ export const authPlugin = fp<{ verifier: TokenVerifier; apiKeys: ApiKeyService }
   app.decorateRequest('user', undefined);
 
   const authenticate = async (request: FastifyRequest) => {
-    const token = bearerToken(request.headers.authorization);
+    const token = requestToken(request.headers.authorization, request.headers.cookie);
     if (!token) throw unauthorized();
 
     if (token.startsWith(API_KEY_PREFIX)) {

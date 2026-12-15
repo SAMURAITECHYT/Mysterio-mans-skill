@@ -1,20 +1,32 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parsePublicOrigin } from '@contentskills/shared';
 import type { NextConfig } from 'next';
 
-// One .env at the repository root feeds every service.
-const rootEnv = resolve(import.meta.dirname, '../../.env');
-if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+// Next loads .env files itself in normal CLI runs. Tests must not inherit the repository's real root .env.
+if (process.env.NODE_ENV !== 'test') {
+  const rootEnv = resolve(import.meta.dirname, '../../.env');
+  if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+}
+
+const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === 'true';
+const REMOTE_ACCESS = process.env.NEXT_PUBLIC_REMOTE_ACCESS === 'true';
+if (LOCAL_MODE && REMOTE_ACCESS) throw new Error('NEXT_PUBLIC_LOCAL_MODE and NEXT_PUBLIC_REMOTE_ACCESS cannot both be true.');
+if (!LOCAL_MODE && process.env.NEXT_PUBLIC_LOCAL_TOKEN?.trim()) throw new Error('NEXT_PUBLIC_LOCAL_TOKEN is only allowed with NEXT_PUBLIC_LOCAL_MODE=true; remove it from this build.');
+
+// The host is used inside Next's `missing` matcher, so every regex metacharacter must be escaped.
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The host this dev server is reached at when it is exposed beyond this computer (WEB_PUBLIC_URL,
 // an origin, no path), or undefined when it is local-only.
-const WEB_PUBLIC_HOST = process.env.WEB_PUBLIC_URL?.match(/^https?:\/\/([^:/]+)/)?.[1];
+const WEB_PUBLIC_URL = process.env.WEB_PUBLIC_URL?.trim();
+const WEB_PUBLIC_HOST = WEB_PUBLIC_URL ? new URL(parsePublicOrigin('WEB_PUBLIC_URL', WEB_PUBLIC_URL, WEB_PUBLIC_URL)).hostname : undefined;
 
 /** The `Host` of a request made to this computer by its own name. Next compares the name without its port. */
 const NAMES_THIS_COMPUTER = [
-  { type: 'host' as const, value: 'localhost' },
-  { type: 'host' as const, value: '127\\.0\\.0\\.1' },
-  ...(WEB_PUBLIC_HOST ? [{ type: 'host' as const, value: WEB_PUBLIC_HOST.replace(/\./g, '\\.') }] : []),
+  { type: 'host' as const, value: escapeRegex('localhost') },
+  { type: 'host' as const, value: escapeRegex('127.0.0.1') },
+  ...(WEB_PUBLIC_HOST ? [{ type: 'host' as const, value: escapeRegex(WEB_PUBLIC_HOST) }] : []),
 ];
 
 const config: NextConfig = {
@@ -33,12 +45,12 @@ const config: NextConfig = {
   // is sent to the real address, which that website cannot read, and a file under /_next (where the scripts are,
   // and which Next keeps out of redirects) is answered as if it did not exist.
   async redirects() {
-    if (!process.env.NEXT_PUBLIC_LOCAL_TOKEN) return [];
+    if (!LOCAL_MODE) return [];
     const home = (process.env.WEB_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
     return [{ source: '/:path*', missing: NAMES_THIS_COMPUTER, destination: `${home}/:path*`, permanent: false }];
   },
   async rewrites() {
-    if (!process.env.NEXT_PUBLIC_LOCAL_TOKEN) return { beforeFiles: [] };
+    if (!LOCAL_MODE) return { beforeFiles: [] };
     return { beforeFiles: [{ source: '/_next/:path*', missing: NAMES_THIS_COMPUTER, destination: '/not-this-computer' }] };
   },
 };

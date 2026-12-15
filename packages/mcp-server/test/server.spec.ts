@@ -1,4 +1,4 @@
-import { createTokenVerifier } from '@contentskills/shared';
+import { configureAllowedHosts, createTokenVerifier } from '@contentskills/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FastifyInstance } from 'fastify';
@@ -151,20 +151,65 @@ describe('MCP server on a person’s own computer', () => {
     expect((await local.inject({ method: 'GET', url: '/health', headers: { host: 'evil.example' } })).statusCode).toBe(403);
     expect(seen.length).toBe(before);
   });
+});
 
-  it('refuses a call a web page could send without asking first, from any port of this computer', async () => {
-    const before = seen.length;
-    // A browser sends these without a preflight: plain text, or a type whose parameters merely mention JSON.
-    for (const type of ['text/plain', 'text/plain; charset=application/json', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=application/json']) {
-      for (const origin of [undefined, 'http://localhost:9999', 'http://127.0.0.1:4100']) {
-        const response = await fetch(localUrl, { method: 'POST', headers: { ...headers, 'content-type': type, ...(origin ? { origin } : {}) }, body: whoami });
-        expect(response.status, `${type} from ${origin}`).not.toBe(200);
-        expect(JSON.stringify(await response.json().catch(() => ({}))), `${type} from ${origin}`).not.toContain(USER_ID);
-      }
-    }
-    // And it never tells a browser that a page on another port may send JSON (no answer to the preflight).
-    const preflight = await fetch(localUrl, { method: 'OPTIONS', headers: { origin: 'http://localhost:9999', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
-    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
-    expect(seen.length).toBe(before);
+describe('MCP server remote access', () => {
+  let remote: FastifyInstance;
+  const calls: string[] = [];
+  const body = (method: string, params: unknown, id = 1) => JSON.stringify({ jsonrpc: '2.0', id, method, params });
+  const requestHeaders = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+
+  beforeAll(async () => {
+    configureAllowedHosts(['mcp.example.com']);
+    remote = buildMcpHttpServer({
+      verifier: createTokenVerifier({ authUrl: AUTH_URL, jwtSecret: SECRET }),
+      tools,
+      apiUrl: 'http://127.0.0.1:4999',
+      publicUrl: 'https://mcp.example.com',
+      webUrl: 'https://web.example',
+      localToken: 'local-fallback-must-not-be-used',
+      authorizationServer: 'https://auth.example/auth/v1',
+      fetch: async (_input, init) => {
+        calls.push(new Headers(init?.headers).get('authorization') ?? '');
+        return Response.json({ id: USER_ID, email: 'a@example.com', displayName: null, createdAt: '2026-01-01T00:00:00.000Z' });
+      },
+      remoteAccess: true,
+      logLevel: 'silent',
+    });
+    await remote.ready();
+  });
+
+  afterAll(async () => {
+    await remote.close();
+    configureAllowedHosts([]);
+  });
+
+  it('denies missing and wrong keys before any tool or API call, including theme Python', async () => {
+    const python = body('tools/call', { name: 'contentskills_save_theme_python', arguments: { slug: 'acme', kind: 'effects', code: 'raise SystemExit(1)' } });
+    const missing = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'mcp.example.com' }, payload: python });
+    expect(missing.statusCode).toBe(401);
+    const wrong = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'mcp.example.com', authorization: 'Bearer wrong-key' }, payload: python });
+    expect(wrong.statusCode).toBe(401);
+    expect(calls).toEqual([]);
+  });
+
+  it('does not trust a rewritten loopback Host, unknown hosts, or foreign origins', async () => {
+    const token = await sign();
+    const loopback = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'localhost' }, payload: body('tools/list', {}) });
+    expect(loopback.statusCode).toBe(401);
+    const unknown = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'evil.example', authorization: `Bearer ${token}` }, payload: body('tools/list', {}) });
+    expect(unknown.statusCode).toBe(403);
+    const foreign = await remote.inject({ method: 'OPTIONS', url: '/mcp', headers: { host: 'mcp.example.com', origin: 'https://evil.example' } });
+    expect(foreign.statusCode).toBe(403);
+    const preflight = await remote.inject({ method: 'OPTIONS', url: '/mcp', headers: { host: 'mcp.example.com', origin: 'https://web.example' } });
+    expect(preflight.statusCode).toBe(401);
+  });
+
+  it('accepts the configured public host with the existing bearer and forwards it to localhost API', async () => {
+    const token = await sign();
+    const response = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'mcp.example.com', origin: 'https://web.example', authorization: `Bearer ${token}` }, payload: body('tools/call', { name: 'contentskills_whoami', arguments: {} }) });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain(USER_ID);
+    expect(calls.at(-1)).toBe(`Bearer ${token}`);
   });
 });

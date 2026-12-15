@@ -1,5 +1,5 @@
 import type { ErrorResponse } from '@contentskills/api-schema';
-import { isLocalHost, type TokenVerifier } from '@contentskills/shared';
+import { isAllowedHost, isLoopbackHost, isLocalHost, requestToken, type TokenVerifier } from '@contentskills/shared';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -64,6 +64,8 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Set on a person's own computer: answer only a request that names this computer, never one sent through another name. */
   localOnly?: boolean;
+  /** Set on the local stack when a public host is enabled: loopback remains tokenless, public hosts need a credential. */
+  remoteAccess?: boolean;
 }
 
 export async function buildServer(deps: ServerDeps, options: ServerOptions): Promise<FastifyInstance> {
@@ -110,7 +112,27 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
     return reply.status(404).send(body);
   });
 
-  if (options.localOnly) {
+  if (options.remoteAccess) {
+    app.addHook('onRequest', async (request) => {
+      if (!isLoopbackHost(request.headers.host) && !isAllowedHost(request.headers.host)) {
+        request.log.warn({ host: request.headers.host }, 'refused a request that does not name this computer or an allowed public host');
+        throw new ClientError(403, 'not_local', 'This ContentSkills address is not allowed.');
+      }
+      const origin = request.headers.origin;
+      if (origin && !options.webOrigins.includes(origin)) {
+        request.log.warn({ origin }, 'refused a request from an untrusted browser origin');
+        throw new ClientError(403, 'origin_not_allowed', 'This ContentSkills address does not accept requests from that origin.');
+      }
+      // Browser preflight proves the origin/method request; the actual request still needs its bearer.
+      if (request.method === 'OPTIONS') return;
+      // Signed local-storage links are a separate credential: the route itself validates the method/key/expiry/signature
+      // with timingSafeEqual. The marker is server-owned route metadata, never derived from the request path or query.
+      if ((request.routeOptions.config as { signedStorage?: boolean } | undefined)?.signedStorage === true) return;
+      // Remote mode never falls back to the local install identity. This remains true when a reverse proxy rewrites
+      // the public Host to localhost, so the proxy cannot turn a public request into a tokenless local request.
+      if (!requestToken(request.headers.authorization, request.headers.cookie)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
+    });
+  } else if (options.localOnly) {
     app.addHook('onRequest', async (request) => {
       if (isLocalHost(request.headers.host)) return;
       request.log.warn({ host: request.headers.host }, 'refused a request that does not name this computer');
@@ -123,6 +145,7 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
     origin: options.webOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type'],
+    credentials: true,
   });
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
   await app.register(swagger, {

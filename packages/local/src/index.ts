@@ -18,6 +18,8 @@ import { tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
 import type { TokenVerifier } from '@contentskills/shared';
+import { localMcpConfig, loadLocalConfig } from './config';
+import { writePrivateJson } from './private-config';
 import { createFileStorage } from '@contentskills/storage';
 import { isQuickKind } from '@contentskills/worker-render/commands';
 import { startEgressProxy } from '@contentskills/worker-render/egress-proxy';
@@ -37,15 +39,12 @@ const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
 const pipelineDir = resolve(process.env.PIPELINE_DIR ?? join(root, '.pipeline'));
 const HOST = '127.0.0.1';
-const port = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
-const PORTS = { web: port('WEB_PORT', 3000), api: port('API_PORT', 4000), mcp: port('MCP_PORT', 4100), preview: port('PREVIEW_PORT', 4200) };
-// Public URLs: on one computer the services name each other at localhost; an operator may expose
-// origins of their own (WEB_PUBLIC_URL, API_PUBLIC_URL, PREVIEW_PUBLIC_URL, MCP_PUBLIC_URL) and
-// point pages and agents at those instead.
-const url = (name: keyof typeof PORTS) => {
-  const override = process.env[`${name.toUpperCase()}_PUBLIC_URL`];
-  return override ?? `http://localhost:${PORTS[name]}`;
-};
+const config = loadLocalConfig();
+const { ports: PORTS, publicUrls, internalUrls, remoteAccess } = config;
+const url = (name: keyof typeof PORTS) => publicUrls[name];
+const internalUrl = (name: keyof typeof PORTS) => internalUrls[name];
+const loopbackWebOrigins = [`http://localhost:${PORTS.web}`, `http://127.0.0.1:${PORTS.web}`];
+const webOrigins = [...new Set([...loopbackWebOrigins, url('web')])];
 const log = pino({ level: process.env.LOG_LEVEL ?? 'warn', transport: { target: 'pino-pretty' } });
 const say = (text: string) => console.log(text);
 
@@ -94,6 +93,8 @@ const identity: Identity = existsSync(identityFile)
   ? (JSON.parse(readFileSync(identityFile, 'utf8')) as Identity)
   : { userId: randomUUID(), userToken: secret(), agentToken: secret(), storageSecret: secret(), previewSecret: secret(), secretsKey: randomBytes(32).toString('base64') };
 if (!existsSync(identityFile)) writeFileSync(identityFile, `${JSON.stringify(identity, null, 2)}\n`, { mode: 0o600 });
+const localMcpConfigFile = join(dataDir, 'mcp.json');
+writePrivateJson(localMcpConfigFile, localMcpConfig(config, identity.agentToken));
 
 /** No accounts here: the two tokens of this install stand for its one user, as themselves or through their agent. */
 const verifier: TokenVerifier = {
@@ -159,7 +160,7 @@ const api = await buildServer(
     allowThemePython: true,
     secretsKey: identity.secretsKey,
   }),
-  { webOrigins: [url('web')], logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true },
+  { webOrigins, logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true, remoteAccess },
 );
 const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
@@ -207,7 +208,7 @@ await api.register(async (files) => {
   const keyOf = (request: { params: unknown }) => (request.params as { '*': string })['*'];
   const query = (request: { query: unknown }) => request.query as { expires?: string; signature?: string };
 
-  files.put('/local-storage/*', { bodyLimit: 4 * 1024 * 1024 * 1024, config: { rateLimit: false } }, async (request, reply) => {
+  files.put('/local-storage/*', { bodyLimit: 4 * 1024 * 1024 * 1024, config: { rateLimit: false, signedStorage: true } }, async (request, reply) => {
     const key = keyOf(request);
     const { expires, signature } = query(request);
     if (!storage.allows('PUT', key, expires, signature)) return reply.status(403).send({ message: 'This upload link has expired. Ask for a new one.' });
@@ -220,7 +221,7 @@ await api.register(async (files) => {
     return reply.status(200).send({ stored: true });
   });
 
-  files.get('/local-storage/*', { config: { rateLimit: false } }, async (request, reply) => {
+  files.get('/local-storage/*', { config: { rateLimit: false, signedStorage: true } }, async (request, reply) => {
     const key = keyOf(request);
     const { expires, signature } = query(request);
     if (!storage.allows('GET', key, expires, signature)) return reply.status(403).send({ message: 'This link has expired. Reload the page.' });
@@ -255,16 +256,16 @@ await api.register(async (files) => {
 });
 
 // --- The preview service and the agent server
-const preview = buildPreviewServer({ db, storage, pipelineDir, secret: identity.previewSecret, webOrigins: [url('web')], localFile: (key) => storage.fileOf(key), localOnly: true, logLevel: log.level, isDev: true });
+const preview = buildPreviewServer({ db, storage, pipelineDir, secret: identity.previewSecret, webOrigins, localFile: (key) => storage.fileOf(key), localOnly: !remoteAccess, remoteAccess, logLevel: log.level, isDev: true });
 const mcp = buildMcpHttpServer({
   verifier,
   tools,
-  apiUrl: url('api'),
+  apiUrl: internalUrl('api'),
   publicUrl: url('mcp'),
   webUrl: url('web'),
   authorizationServer: url('api'),
-  // An agent on this computer needs no key: it is this install's agent.
   localToken: identity.agentToken,
+  remoteAccess,
   logLevel: log.level,
   isDev: true,
 });
@@ -285,31 +286,43 @@ await listen(preview, 'preview');
 await listen(mcp, 'mcp');
 
 // --- The web app, told there is nobody to sign in
+const webEnv = {
+  ...process.env,
+  NEXT_PUBLIC_API_URL: url('api'),
+  NEXT_PUBLIC_PREVIEW_URL: url('preview'),
+  MCP_URL: url('mcp'),
+  WEB_URL: url('web'),
+} as NodeJS.ProcessEnv;
+delete webEnv.NEXT_PUBLIC_LOCAL_TOKEN;
+delete webEnv.NEXT_PUBLIC_LOCAL_MODE;
+delete webEnv.NEXT_PUBLIC_REMOTE_ACCESS;
+delete webEnv.CONTENTSKILLS_REMOTE_TOKEN;
+if (remoteAccess) {
+  webEnv.NEXT_PUBLIC_REMOTE_ACCESS = 'true';
+} else {
+  webEnv.NEXT_PUBLIC_LOCAL_MODE = 'true';
+  webEnv.NEXT_PUBLIC_LOCAL_TOKEN = identity.userToken;
+}
 const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', process.env.NODE_ENV === 'production' ? 'start' : 'dev', '--port', String(PORTS.web), '--hostname', HOST], {
   cwd: join(root, 'packages/web'),
   stdio: ['ignore', 'pipe', 'pipe'],
   shell: process.platform === 'win32',
-  env: {
-    ...process.env,
-    NEXT_PUBLIC_API_URL: url('api'),
-    NEXT_PUBLIC_PREVIEW_URL: url('preview'),
-    MCP_URL: url('mcp'),
-    // Where a request that names another host is sent (next.config.ts): the pages are this computer's only.
-    WEB_URL: url('web'),
-    NEXT_PUBLIC_LOCAL_TOKEN: identity.userToken,
-  },
+  env: webEnv,
 });
 let ready = false;
 const onWeb = (chunk: Buffer) => {
   const text = chunk.toString('utf8');
   if (!ready && /Ready in|ready started|started server/i.test(text)) {
     ready = true;
+    const connect = remoteAccess
+      ? `Connect Claude  from the protected MCP config ${localMcpConfigFile} (it contains the bearer; do not paste a token into a shell).`
+      : `Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp`;
     say(`
 ContentSkills is running.
 
   Open            ${url('web')}
-  Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
-  Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
+  ${connect}
+  Other agents    add an MCP server at ${url('mcp')}/mcp${remoteAccess ? ' using the protected generated config or the install access token' : '  (no key needed on this computer)'}
 
 Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);

@@ -3,15 +3,30 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const PUBLIC_PATHS = ['/login'];
 
+const isPublicPath = (pathname: string, paths: string[]) => paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+
+const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_MODE === 'true';
+const REMOTE_ACCESS = process.env.NEXT_PUBLIC_REMOTE_ACCESS === 'true';
+
 /** Keeps the auth cookie fresh and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
   // On the user's own computer there is nobody to sign in: every page is theirs, and there is no login page.
-  if (process.env.NEXT_PUBLIC_LOCAL_TOKEN) {
-    const { pathname } = request.nextUrl;
-    if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+  if (LOCAL_MODE) {
+    if (isPublicPath(pathname, PUBLIC_PATHS)) {
       const url = request.nextUrl.clone();
       url.pathname = '/';
       url.search = '';
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next({ request });
+  }
+  // A remotely exposed local install uses its explicit access page and sessionStorage bearer, not hosted Supabase.
+  // sessionStorage is intentionally invisible to this server-side proxy; Providers enforces it in the browser.
+  if (REMOTE_ACCESS) {
+    if (pathname === '/login' || pathname.startsWith('/login/')) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/access';
       return NextResponse.redirect(url);
     }
     return NextResponse.next({ request });
@@ -36,8 +51,7 @@ export async function proxy(request: NextRequest) {
   // getClaims verifies the token (locally when the project uses asymmetric keys).
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims);
-  const { pathname } = request.nextUrl;
-  const isPublic = PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const isPublic = isPublicPath(pathname, PUBLIC_PATHS);
 
   if (!signedIn && !isPublic) {
     const url = request.nextUrl.clone();

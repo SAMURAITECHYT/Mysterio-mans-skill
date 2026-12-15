@@ -68,6 +68,64 @@ describe('API', () => {
   });
 });
 
+describe('API remote access', () => {
+  let remote: Harness;
+
+  beforeAll(async () => {
+    remote = await startHarness({ remoteAccess: true });
+  });
+
+  afterAll(() => remote.close());
+
+  it('requires an explicit bearer on configured hosts and rewritten loopback hosts', async () => {
+    const noKey = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com' } });
+    expect(noKey.statusCode).toBe(401);
+    const wrongKey = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization: 'Bearer wrong-key' } });
+    expect(wrongKey.statusCode).toBe(401);
+    const rewritten = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'localhost' } });
+    expect(rewritten.statusCode).toBe(401);
+    const valid = await sign(USER_ID);
+    const authorized = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization: `Bearer ${valid}` } });
+    expect(authorized.statusCode).toBe(200);
+    const unknown = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'evil.example', authorization: `Bearer ${valid}` } });
+    expect(unknown.statusCode).toBe(403);
+  });
+
+  it('accepts valid HMAC-signed storage GET and PUT without a bearer, but rejects forged and expired links', async () => {
+    const storage = remote.signedStorage!;
+    const getLink = new URL(await storage.createDownloadUrl('asset.txt', 60));
+    const get = await remote.app.inject({ method: 'GET', url: `${getLink.pathname}${getLink.search}`, headers: { host: 'api.example.com' } });
+    expect(get.statusCode).toBe(200);
+    expect(get.body).toBe('signed body');
+
+    const putLink = new URL((await storage.createUploadTarget('asset.txt', 'text/plain')).url);
+    const put = await remote.app.inject({ method: 'PUT', url: `${putLink.pathname}${putLink.search}`, headers: { host: 'api.example.com', 'content-type': 'text/plain' }, payload: 'new body' });
+    expect(put.statusCode).toBe(204);
+
+    const forged = new URL(getLink);
+    forged.searchParams.set('signature', `${forged.searchParams.get('signature')}x`);
+    expect((await remote.app.inject({ method: 'GET', url: `${forged.pathname}${forged.search}`, headers: { host: 'api.example.com' } })).statusCode).toBe(403);
+
+    const expired = new URL(await storage.createDownloadUrl('asset.txt', -1));
+    expect((await remote.app.inject({ method: 'GET', url: `${expired.pathname}${expired.search}`, headers: { host: 'api.example.com' } })).statusCode).toBe(403);
+  });
+
+  it('keeps host and origin gates in force for signed storage links', async () => {
+    const link = new URL(await remote.signedStorage!.createDownloadUrl('asset.txt', 60));
+    const url = `${link.pathname}${link.search}`;
+    expect((await remote.app.inject({ method: 'GET', url, headers: { host: 'evil.example' } })).statusCode).toBe(403);
+    expect((await remote.app.inject({ method: 'GET', url, headers: { host: 'api.example.com', origin: 'https://evil.example' } })).statusCode).toBe(403);
+  });
+
+  it('rejects foreign origins, while an allowed CORS preflight does not bypass route auth', async () => {
+    const hostile = await remote.app.inject({ method: 'OPTIONS', url: '/v1/me', headers: { host: 'api.example.com', origin: 'https://evil.example', 'access-control-request-method': 'GET' } });
+    expect(hostile.statusCode).toBe(403);
+    const preflight = await remote.app.inject({ method: 'OPTIONS', url: '/v1/me', headers: { host: 'api.example.com', origin: 'https://web.example', 'access-control-request-method': 'GET' } });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('https://web.example');
+  });
+});
+
 describe('API on a person’s own computer', () => {
   let local: Harness;
 

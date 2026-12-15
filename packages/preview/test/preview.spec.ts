@@ -1,6 +1,6 @@
 import type { Db } from '@contentskills/db';
 import { startTestDatabase } from '@contentskills/db/testing';
-import { signToken } from '@contentskills/shared';
+import { configureAllowedHosts, signToken } from '@contentskills/shared';
 import { createMemoryStorage, storageKey } from '@contentskills/storage';
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
@@ -15,6 +15,7 @@ const USER = '7b0b6a7e-5d1c-4a0e-9a53-0d6c3a1f2b10';
 const OTHER = '1c9d2f4a-8e3b-4c6d-a1f0-5b7e9d2c4a68';
 let db: Db;
 let app: FastifyInstance;
+let storage: ReturnType<typeof createMemoryStorage>;
 let pipelineDir: string;
 let projectId: string;
 let cookie: string;
@@ -27,7 +28,7 @@ const STAGE_SCRIPT = "document.getElementById('stage').innerHTML = new URLSearch
 
 beforeAll(async () => {
   ({ db } = await startTestDatabase());
-  const storage = createMemoryStorage();
+  storage = createMemoryStorage();
   pipelineDir = mkdtempSync(join(tmpdir(), 'preview-'));
   const write = (path: string, text: string) => {
     mkdirSync(join(pipelineDir, path, '..'), { recursive: true });
@@ -83,6 +84,47 @@ describe('the preview on a person’s own computer', () => {
 
     // A hosted preview answers at whatever name it is given.
     expect((await get('/pipeline/draft/index.html', { host: 'preview.example.com' })).statusCode).toBe(200);
+  });
+});
+
+describe('the preview with a configured public address', () => {
+  let remote: FastifyInstance;
+
+  beforeAll(async () => {
+    configureAllowedHosts(['preview.example.com']);
+    remote = buildPreviewServer({ db, storage, pipelineDir, secret: SECRET, webOrigins: ['https://web.example'], remoteAccess: true, logLevel: 'silent' });
+    await remote.ready();
+  });
+
+  afterAll(async () => {
+    await remote.close();
+    configureAllowedHosts([]);
+  });
+
+  it('rejects unknown hosts and keeps private files behind the existing signed preview gate', async () => {
+    const publicFile = await remote.inject({ method: 'GET', url: '/pipeline/draft/index.html', headers: { host: 'preview.example.com' } });
+    expect(publicFile.statusCode).toBe(200);
+    const unknown = await remote.inject({ method: 'GET', url: '/pipeline/draft/index.html', headers: { host: 'evil.example' } });
+    expect(unknown.statusCode).toBe(403);
+    const privateWithoutCookie = await remote.inject({ method: 'GET', url: '/projects/video/storyboard.json', headers: { host: 'preview.example.com' } });
+    expect(privateWithoutCookie.statusCode).toBe(403);
+
+    const token = signToken({ userId: USER, projectId, project: 'video' }, SECRET, 3600);
+    const started = await remote.inject({ method: 'GET', url: `/start?token=${token}`, headers: { host: 'preview.example.com' } });
+    expect(started.statusCode).toBe(302);
+    const signedCookie = String(started.headers['set-cookie']).split(';')[0]!;
+    const privateWithCookie = await remote.inject({ method: 'GET', url: '/projects/video/storyboard.json', headers: { host: 'preview.example.com', cookie: signedCookie } });
+    expect(privateWithCookie.statusCode).toBe(200);
+    const rewrittenUnknown = await remote.inject({ method: 'GET', url: '/projects/video/storyboard.json', headers: { host: 'evil.example', cookie: signedCookie } });
+    expect(rewrittenUnknown.statusCode).toBe(403);
+  });
+
+  it('keeps tampered and expired signed links refused on the public host', async () => {
+    const valid = signToken({ userId: USER, projectId, project: 'video' }, SECRET, 3600);
+    const tampered = await remote.inject({ method: 'GET', url: `/start?token=${valid.slice(0, -2)}xx`, headers: { host: 'preview.example.com' } });
+    expect(tampered.statusCode).toBe(403);
+    const expired = await remote.inject({ method: 'GET', url: `/start?token=${signToken({ userId: USER, projectId, project: 'video' }, SECRET, -10)}`, headers: { host: 'preview.example.com' } });
+    expect(expired.statusCode).toBe(403);
   });
 });
 
