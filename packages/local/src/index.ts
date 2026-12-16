@@ -32,7 +32,6 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
-import { agentCommand, makeAgentLink } from './agent';
 import { registerAgentRoute } from './agent-route';
 import { isUnattendedTool } from './agent-tools';
 
@@ -200,10 +199,12 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 // The person's own agent, over ACP (./agent.ts): "Send to my agent" in the web app hands it the request instead of
 // copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
 // When it names Claude Code and its adapter is not installed, the rest runs without it and the startup lines say what to run.
+// Unset, ./agent.ts (and the ACP SDK it brings) is not even loaded.
+const agentCode = process.env.CONTENTSKILLS_AGENT?.trim() ? await import('./agent') : null;
 let agentNotReady = '';
 const agentLine = (() => {
   try {
-    return agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME });
+    return agentCode?.agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME }) ?? null;
   } catch (error) {
     agentNotReady = (error as Error).message;
     return null;
@@ -225,7 +226,7 @@ const unattendedMcp = agentLine
     })
   : null;
 const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: 0, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
-const agent = agentLine ? makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
+const agent = agentCode && agentLine ? agentCode.makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
 registerAgentRoute(api, { agent, notReady: agentNotReady, userToken: identity.userToken });
 
 await api.register(async (files) => {
@@ -341,7 +342,7 @@ ContentSkills is running.
   Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
   Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
 
-${agentNotReady ? `  Your agent      not connected. ${agentNotReady}\n                  Until then, notes from the web app are copied for you to paste.\n\n` : ''}${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts.\n                  ContentSkills refuses every one it asks about. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
+${agentNotReady ? `  Your agent      not connected. ${agentNotReady}\n                  Until then, notes from the web app are copied for you to paste.\n\n` : ''}${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts,\n                  judged by the names it gives them. Use only an agent you trust. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);
 };
 web.stdout.on('data', onWeb);

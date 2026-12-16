@@ -11,10 +11,10 @@ import { ATTENDED_ONLY_TOOLS, UNATTENDED_TOOLS } from '../src/agent-tools';
 
 const fake = join(import.meta.dirname, 'fixtures/fake-agent.mjs');
 const log = pino({ level: 'silent' });
-type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number };
+type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number; at?: number; working?: boolean; ignored?: string };
 
 const links: AgentLink[] = [];
-function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; env?: NodeJS.ProcessEnv } = {}) {
+function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; cancelMs?: number; killMs?: number; env?: NodeJS.ProcessEnv } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cs-agent-'));
   const record = join(dir, 'received.jsonl');
   const said: string[] = [];
@@ -26,6 +26,8 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnM
     say: (text) => said.push(text),
     answerMs: more.answerMs,
     turnMs: more.turnMs,
+    cancelMs: more.cancelMs,
+    killMs: more.killMs,
     env: more.env ?? { PATH: process.env.PATH },
   });
   links.push(link);
@@ -34,7 +36,8 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnM
     for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 25));
   };
   const finished = (count: number) => until(() => said.filter((line) => line.startsWith('Your agent finished') || line.startsWith('Your agent could not finish')).length >= count);
-  const pids = () => received().flatMap((message) => (message.pid ? [message.pid] : []));
+  /** One a start: the processes the agent was started as. */
+  const pids = () => received().flatMap((message) => (message.env && message.pid ? [message.pid] : []));
   return { link, received, said, finished, until, pids };
 }
 afterEach(() => {
@@ -107,22 +110,43 @@ describe('the agent link', () => {
     for (const name of ['ELEVENLABS_API_KEY', 'DATABASE_URL']) expect(claude).not.toContain(name);
   });
 
-  it('cancels a request that runs past its time, and sends the next one to a new session', async () => {
-    const { link, received, said, finished } = start('endless', { turnMs: 300 });
+  it('cancels a request that runs past its time, and the project goes on once the turn has ended', async () => {
+    const { link, received, said, finished, pids } = start('endless', { turnMs: 300 });
     expect(await link.send({ text: 'stuck forever', project: 'a' })).toEqual({ t: 'sent' });
     expect(await link.send({ text: 'second', project: 'a' })).toEqual({ t: 'sent' });
     await finished(1);
-    expect(said).toContain('Your agent took longer than 1 second on "a". It was stopped; the next request starts afresh.');
+    expect(said).toContain('Your agent took longer than 1 second on "a". It was cancelled.');
     const messages = received();
-    const prompts = messages.filter((message) => message.method === 'session/prompt').map((message) => message.params);
-    const sessionOf = (text: string) => prompts.find((params) => (params?.prompt as { text: string }[])[0]?.text === text)?.sessionId;
-    expect(messages.filter((message) => message.method === 'session/new')).toHaveLength(2);
-    expect(messages.find((message) => message.method === 'session/cancel')?.params).toEqual({ sessionId: sessionOf('stuck forever') });
-    expect(sessionOf('second')).toBeDefined();
-    expect(sessionOf('second')).not.toBe(sessionOf('stuck forever'));
+    const stuckPrompt = messages.find((message) => message.method === 'session/prompt' && (message.params?.prompt as { text: string }[])[0]?.text === 'stuck forever');
+    const cancel = messages.find((message) => message.method === 'session/cancel');
+    const second = messages.find((message) => message.method === 'session/prompt' && (message.params?.prompt as { text: string }[])[0]?.text === 'second');
+    expect(cancel?.params).toEqual({ sessionId: stuckPrompt?.params?.sessionId });
+    // The next request was sent only after the turn was cancelled, to the same agent.
+    expect(second!.at!).toBeGreaterThanOrEqual(cancel!.at!);
+    expect(pids()).toHaveLength(1);
+  });
+
+  it('stops an agent that goes on past a cancel, before the next request starts', async () => {
+    const { link, received, said, finished, pids, until } = start('deaf', { turnMs: 300, cancelMs: 300, killMs: 300 });
+    expect(await link.send({ text: 'stuck forever', project: 'a' })).toEqual({ t: 'sent' });
+    expect(await link.send({ text: 'second', project: 'a' })).toEqual({ t: 'sent' });
+    await finished(1);
+    expect(said).toContain('Your agent took longer than 1 second on "a". It did not stop when asked, so your agent was stopped, with any other requests it was working on. The next request starts it again.');
+    // The first process ignored the cancel and SIGTERM, was killed, and was gone before the second request reached a new one.
+    const [first, again] = pids();
+    expect(again).toBeDefined();
+    expect(again).not.toBe(first);
+    expect(running(first!)).toBe(false);
+    const messages = received();
+    expect(messages.some((message) => message.pid === first && message.ignored === 'SIGTERM')).toBe(true);
+    const lastWork = Math.max(...messages.filter((message) => message.pid === first && message.working).map((message) => message.at!));
+    const second = messages.find((message) => message.method === 'session/prompt' && (message.params?.prompt as { text: string }[])[0]?.text === 'second');
+    expect(second?.pid).toBe(again);
+    expect(second!.at!).toBeGreaterThan(lastWork);
     // And the project takes requests again.
     expect(await link.send({ text: 'third', project: 'a' })).toEqual({ t: 'sent' });
-    await finished(2);
+    await until(() => said.filter((line) => line.startsWith('Your agent finished')).length >= 2);
+    expect(said.filter((line) => line.startsWith('Your agent finished'))).toHaveLength(2);
   });
 
   it('ends a request whose prompt the agent refuses, and goes on to the next', async () => {
@@ -193,6 +217,19 @@ describe('permissions', () => {
     expect(answer({ title: 'anything', _meta: { claudeCode: { toolName: 'mcp__contentskills__contentskills_start_job', mcpServer: { name: 'contentskills' } } } })).toEqual(allowed);
     expect(answer({ title: 'x', _meta: { claudeCode: { toolName: 'mcp__other__contentskills_start_job', mcpServer: { name: 'other' } } } })).toEqual(refused);
     expect(answer({ title: 'x', _meta: { claudeCode: { toolName: 'mcp__contentskills__contentskills_save_theme_python', mcpServer: { name: 'contentskills' } } } })).toEqual(refused);
+  });
+
+  it('refuses a call the agent marks as running a command, whatever its title', () => {
+    expect(answer({ title: 'contentskills_get_project' })).toEqual(allowed);
+    expect(answer({ title: 'contentskills_get_project', kind: 'execute' })).toEqual(refused);
+    expect(answer({ title: 'contentskills_get_project', kind: 'read' })).toEqual(allowed);
+  });
+
+  it('keeps a theme’s code out of unattended sessions: a theme is shared by every project that uses it', () => {
+    for (const name of ['contentskills_save_piece', 'contentskills_save_shader', 'contentskills_save_lottie']) {
+      expect(answer({ title: name })).toEqual(refused);
+      expect(ATTENDED_ONLY_TOOLS).toContain(name);
+    }
   });
 
   it('takes a title only when it is exactly the name of an unattended tool', () => {
@@ -268,8 +305,13 @@ describe('CONTENTSKILLS_AGENT', () => {
     expect(splitCommandLine(`'C:\\Program Files\\Agent\\agent.exe' --acp`)).toEqual(['C:\\Program Files\\Agent\\agent.exe', '--acp']);
     // A runner is not the agent: the script or package it runs names it, unless the person gives a name.
     expect(agentCommand('node ./agents/my-agent.mjs --acp')?.label).toBe('my-agent');
-    expect(agentCommand('npx -y @zed-industries/codex-acp')?.label).toBe('codex-acp');
     expect(agentCommand('uv run my_agent.py')?.label).toBe('my_agent');
+    expect(agentCommand('npx @zed-industries/codex-acp')?.label).toBe('codex-acp');
+    // A word after a flag may be the flag's value, a token or a file: never shown.
+    expect(agentCommand('npx --token s3cret my-agent')?.label).toBe('npx');
+    expect(agentCommand('node --env-file .env agent.mjs')?.label).toBe('node');
+    expect(agentCommand('npx -y @zed-industries/codex-acp')?.label).toBe('npx');
+    expect(agentCommand('uv run --with s3cret agent.py')?.label).toBe('uv');
     expect(agentCommand('C:\\Tools\\node.exe agent.js')?.label).toBe('agent');
     expect(agentCommand('node')?.label).toBe('node');
     expect(agentCommand('node agent.js', { name: '  Ops bot\n' })?.label).toBe('Ops bot');

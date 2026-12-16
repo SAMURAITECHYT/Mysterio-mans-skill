@@ -10,7 +10,9 @@
 //   else, so this holds for any agent, in any permission mode.
 // - Its own tools (files, shell, web): Claude Code's are switched off when the session starts, with the person's own
 //   settings, hooks and other MCP servers left out. Another agent's are limited only by the permission requests it
-//   chooses to send, each of which is refused here; the startup line says so.
+//   chooses to send, and those are judged by the name it gives each tool: one that names a shell command after a
+//   ContentSkills tool, or never asks, is not stopped here. Only an agent the person trusts belongs here; the startup
+//   lines and the guide say so.
 // - What only the person may do (approve a storyboard, finish a video) stays theirs: the agent acts as this install's agent.
 import * as acp from '@agentclientprotocol/sdk';
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -29,8 +31,12 @@ const MAX_WAITING = 5;
 const MAX_SESSIONS = 20;
 /** How long the agent has to answer `initialize`, and to open a session. */
 const ANSWER_MS = 60_000;
-/** How long one request may take. Past it the turn is cancelled and the project's next request gets a new session. */
+/** How long one request may take. Past it the turn is cancelled. */
 const TURN_MS = 30 * 60_000;
+/** How long the agent has to end a turn once it is cancelled. Past it, its process is stopped. */
+const CANCEL_MS = 10_000;
+/** How long a process asked to stop has before it is killed. */
+const KILL_MS = 5_000;
 /**
  * Claude Code's ACP adapter is installed apart from this package, by `npm run setup -- --agent`, from the lock file in
  * this folder: only the people who turn the agent on download it (it is large).
@@ -95,15 +101,20 @@ const RUNNERS = new Set(['node', 'nodejs', 'bun', 'bunx', 'deno', 'npx', 'pnpm',
 /** The last part of a path, whichever slashes it uses: a Windows path is read the same on any computer. */
 const lastPart = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-/** The name messages and the web app use for an agent: the name given, else the program, or the script a runner runs. */
+/**
+ * The name messages and the web app use for an agent: the name given, else the program, or the script a runner runs
+ * when it comes straight after the runner (`node agent.mjs`, `uv run agent.py`). Never a word after a flag, which may
+ * be that flag's value (`npx --token s3cret agent`): then it is the runner's own name.
+ */
 function agentLabel(argv: string[], name: string | undefined): string {
   // Shown in the page and in messages: one short line of plain text.
   const given = name?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40);
   if (given) return given;
   const program = lastPart(argv[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
   if (!RUNNERS.has(program.toLowerCase())) return program;
-  // The first word that is not a flag or a runner's subcommand (uv run, pnpm dlx): the script or package it runs.
-  const target = argv.slice(1).find((word) => !word.startsWith('-') && !['run', 'dlx', 'exec', 'tool'].includes(word));
+  let at = 1;
+  while (['run', 'dlx', 'exec', 'tool'].includes(argv[at] ?? '')) at += 1;
+  const target = argv[at]?.startsWith('-') ? undefined : argv[at];
   return target ? lastPart(target).replace(/^@[^/]+\//, '').replace(/\.(m?js|cjs|ts|py)$/, '') || program : program;
 }
 
@@ -164,7 +175,7 @@ interface Session {
   active: acp.ActiveSession;
   /** The promise the session map holds for it, so a stopped session is dropped only if it is still the current one. */
   made: Promise<Session>;
-  /** Set when a turn ran past its limit: requests still queued on it go to a new session instead. */
+  /** Set when the agent's process was stopped under it: requests still queued on it go to a new session instead. */
   stopped: boolean;
   /** The end of this session's line of prompts: each waits for the one before. */
   tail: Promise<void>;
@@ -173,7 +184,10 @@ interface Session {
 
 interface Connection {
   agent: acp.ClientContext;
+  process: ChildProcess;
   sessions: Map<string, Promise<Session>>;
+  /** Every session opened on this process, so all can be marked when it is stopped. */
+  all: Set<Session>;
 }
 
 /** True when a permission request is for a ContentSkills tool an unattended session may use, named exactly. */
@@ -184,7 +198,9 @@ export function isAllowedTool(toolCall: acp.ToolCallUpdate): boolean {
     const server = meta.mcpServer?.name;
     return (server === undefined || server === SERVER_NAME) && typeof meta.toolName === 'string' && meta.toolName.startsWith(`mcp__${SERVER_NAME}__`) && isUnattendedTool(meta.toolName);
   }
-  return isUnattendedTool(toolCall.title ?? '');
+  // Without _meta all there is to go on is what the agent says about its own call: a title that is exactly an allowed
+  // tool's name, and never one it marks as running a command.
+  return toolCall.kind !== 'execute' && isUnattendedTool(toolCall.title ?? '');
 }
 
 /** The answer to a permission request: allow an unattended ContentSkills tool once, refuse anything else. */
@@ -231,6 +247,9 @@ export function makeAgentLink(options: {
   answerMs?: number;
   /** For tests: how long one request may take. */
   turnMs?: number;
+  /** For tests: how long a cancelled turn has to end, and a stopped process to exit. */
+  cancelMs?: number;
+  killMs?: number;
   /** For tests: the environment the agent is started from. */
   env?: NodeJS.ProcessEnv;
 }): AgentLink {
@@ -239,13 +258,23 @@ export function makeAgentLink(options: {
   const { label } = options.command;
   const answerMs = options.answerMs ?? ANSWER_MS;
   const turnMs = options.turnMs ?? TURN_MS;
+  const cancelMs = options.cancelMs ?? CANCEL_MS;
+  const killMs = options.killMs ?? KILL_MS;
   let connection: Promise<Connection> | null = null;
   /** Held here, not inside `connection`, so close() and a time limit can stop an agent that never answers. */
   let child: ChildProcess | null = null;
   let closed = false;
 
-  const stop = (which: ChildProcess | null) => {
-    if (which && which.exitCode === null && which.signalCode === null) which.kill();
+  /** Processes stopped on purpose, whose exit needs no message of its own. */
+  const stoppedHere = new WeakSet<ChildProcess>();
+  /** Asks a process to stop, kills it if it has not within killMs, and resolves once it has exited. */
+  const stop = (which: ChildProcess | null): Promise<void> => {
+    if (!which || which.exitCode !== null || which.signalCode !== null) return Promise.resolve();
+    const exited = new Promise<void>((resolve) => which.once('exit', () => resolve()));
+    which.kill();
+    const killer = setTimeout(() => which.kill('SIGKILL'), killMs);
+    killer.unref();
+    return exited.finally(() => clearTimeout(killer));
   };
 
   const connect = async (): Promise<Connection> => {
@@ -270,7 +299,7 @@ export function makeAgentLink(options: {
         child = null;
         connection = null;
       }
-      if (!closed) options.say('Your agent stopped. It starts again with the next request.');
+      if (!closed && !stoppedHere.has(started)) options.say('Your agent stopped. It starts again with the next request.');
     });
     if (!started.stdin || !started.stdout) throw new Error('Could not talk to your agent.');
     const stream = acp.ndJsonStream(Writable.toWeb(started.stdin), Readable.toWeb(started.stdout) as ReadableStream<Uint8Array>);
@@ -298,10 +327,10 @@ export function makeAgentLink(options: {
       );
       if (!init.agentCapabilities?.mcpCapabilities?.http) throw new Error(`Your agent (${label}) cannot use an MCP server over HTTP, which is how it reaches ContentSkills. Use an agent that can, such as CONTENTSKILLS_AGENT=claude.`);
     } catch (error) {
-      stop(started);
+      void stop(started);
       throw error;
     }
-    return { agent, sessions: new Map() };
+    return { agent, process: started, sessions: new Map(), all: new Set() };
   };
 
   const sessionFor = (current: Connection, key: string): Promise<Session> => {
@@ -317,10 +346,28 @@ export function makeAgentLink(options: {
         .start(),
       answerMs,
       `Your agent (${label}) did not open a session within ${seconds(answerMs)}.`,
-    ).then((active): Session => ({ active, made, stopped: false, tail: Promise.resolve(), waiting: 0 }));
+    ).then((active): Session => {
+      const session: Session = { active, made, stopped: false, tail: Promise.resolve(), waiting: 0 };
+      current.all.add(session);
+      return session;
+    });
     made.catch(() => current.sessions.delete(key));
     current.sessions.set(key, made);
     return made;
+  };
+
+  /** True once a cancelled turn has ended (or the agent has gone), false if it is still going after cancelMs. */
+  const turnEnds = async (session: Session, pending: Promise<acp.ActiveSessionMessage>): Promise<boolean> => {
+    // `pending` is the read already waiting when the time ran out: the turn's end may arrive on it, so it is read first.
+    const ended = (async () => {
+      if ((await pending).kind === 'stop') return true;
+      for (;;) if ((await session.active.nextUpdate()).kind === 'stop') return true;
+    })();
+    try {
+      return await within(ended, cancelMs, 'not ended');
+    } catch (error) {
+      return !(error instanceof Timeout);
+    }
   };
 
   const run = async (current: Connection, session: Session, text: string, key: string) => {
@@ -332,17 +379,30 @@ export function makeAgentLink(options: {
     const deadline = Date.now() + turnMs;
     for (;;) {
       let message: acp.ActiveSessionMessage;
+      // Kept apart from the wait for it: a read cut short by the time limit is still waiting, and gets the next message.
+      const pending = session.active.nextUpdate();
       try {
-        message = await within(session.active.nextUpdate(), deadline - Date.now(), `Your agent took longer than ${minutes(turnMs)} on ${where}.`);
+        message = await within(pending, deadline - Date.now(), `Your agent took longer than ${minutes(turnMs)} on ${where}.`);
       } catch (error) {
         if (!(error instanceof Timeout)) throw error;
-        // A turn that never ends must not hold the project's line: it is cancelled, and the session dropped, so the
-        // next request opens a new one rather than queueing behind it.
-        session.stopped = true;
-        if (current.sessions.get(key) === session.made) current.sessions.delete(key);
+        // A turn that never ends must not hold the project's line, nor go on working beside the next request: it is
+        // cancelled, and the project's next request waits until the turn has ended.
         current.agent.notify(acp.methods.agent.session.cancel, { sessionId: session.active.sessionId }).catch(() => {});
-        session.active.dispose();
-        options.say(`${error.message} It was stopped; the next request starts afresh.`);
+        if (await turnEnds(session, pending)) {
+          options.say(`${error.message} It was cancelled.`);
+          return;
+        }
+        // It did not stop when asked: its process is stopped, which ends every request it was working on. Nothing it
+        // was doing goes on once this returns, so the next request cannot overlap it.
+        for (const each of current.all) each.stopped = true;
+        current.sessions.clear();
+        if (child === current.process) {
+          child = null;
+          connection = null;
+        }
+        stoppedHere.add(current.process);
+        options.say(`${error.message} It did not stop when asked, so your agent was stopped, with any other requests it was working on. The next request starts it again.`);
+        await stop(current.process);
         return;
       }
       if (message.kind === 'stop') {
@@ -375,7 +435,7 @@ export function makeAgentLink(options: {
       session.tail = session.tail.then(async () => {
         session.waiting -= 1;
         if (session.stopped) {
-          // The turn before this one ran past its limit and its session was dropped: this request goes to a new one.
+          // The agent's process was stopped under this session: this request goes to a new one.
           const again = await send({ text, project });
           if (again.t !== 'sent') options.say(`Your agent could not take a request on "${key}": ${again.message}`);
           return;
@@ -392,7 +452,7 @@ export function makeAgentLink(options: {
       // An agent that will not open a session is stopped; its exit clears the connection, so the next request starts afresh.
       if (error instanceof Timeout && connection === current) {
         connection = null;
-        stop(child);
+        void stop(child);
       }
       options.log.warn({ err: error }, 'agent could not open a session');
       return { t: 'failed', message: (error as Error).message };
@@ -405,7 +465,7 @@ export function makeAgentLink(options: {
     send,
     close() {
       closed = true;
-      stop(child);
+      void stop(child);
     },
   };
 }

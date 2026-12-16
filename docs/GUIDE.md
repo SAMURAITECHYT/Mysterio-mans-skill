@@ -167,17 +167,20 @@ starts as before and the buttons copy.
 What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
 (reading the project, editing the storyboard and notes, starting a render). Its own tools (files, the terminal, the
 web), your own Claude Code settings and your other MCP servers are switched off. It cannot approve a storyboard,
-finish a video, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
+finish a video, change your themes, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
 
 **With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
 instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
-but its own tools (files, terminal) are limited only by the permission requests it chooses to send, each of which
-ContentSkills refuses; the start-up lines say so. Only use one you trust.
+but its own tools (files, terminal) are limited only by the permission requests it chooses to send. ContentSkills
+refuses those, but it can only go by the name the agent gives each tool: an agent that names a shell command after a
+ContentSkills tool, or runs one without asking, is not stopped. So use only an agent you trust; the start-up lines say
+so too.
 
 - `CONTENTSKILLS_AGENT_NAME="My agent"` sets the name the page and messages use for it.
 - It starts with a short list of settings (your PATH and home folder, and for Claude Code its own sign-in). If it needs
   another, such as an API key, name it: `CONTENTSKILLS_AGENT_ENV=GEMINI_API_KEY`.
-- A request has 30 minutes. One that takes longer is stopped, and the next one starts afresh.
+- A request has 30 minutes. One that takes longer is cancelled. If the agent does not stop when asked, it is stopped
+  itself, with anything else it was working on, and the next request starts it again.
 
 ## Themes and your own themes
 

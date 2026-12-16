@@ -33,14 +33,10 @@ export const UNATTENDED_TOOLS: readonly string[] = [
   'contentskills_read_library_file',
   'contentskills_list_music',
   'contentskills_list_styles',
-  // Pieces run in the render browser's sandbox and shaders on the GPU, as every theme's do.
-  'contentskills_save_piece',
-  'contentskills_save_shader',
-  'contentskills_save_lottie',
 ];
 
-/** Kept for the person's own chat, where they see each call: code that runs in ContentSkills' own process, deleting,
- * settings, and the brand workspace. */
+/** Kept for the person's own chat, where they see each call: code that runs in ContentSkills' own process, a theme's
+ * code, deleting, settings, and the brand workspace. */
 export const ATTENDED_ONLY_TOOLS: readonly string[] = [
   // Runs inside the pipeline's own process (Python effects and transitions, caption styles, a theme's kit).
   'contentskills_save_theme_python',
@@ -49,6 +45,11 @@ export const ATTENDED_ONLY_TOOLS: readonly string[] = [
   'contentskills_save_theme_kit',
   'contentskills_create_theme',
   'contentskills_update_theme',
+  // A theme's pieces, shaders and animations: a theme is shared by every project that uses it, so a note on one
+  // video does not change it unseen.
+  'contentskills_save_piece',
+  'contentskills_save_shader',
+  'contentskills_save_lottie',
   // Deletes what the person made.
   'contentskills_delete_project',
   'contentskills_delete_theme',
