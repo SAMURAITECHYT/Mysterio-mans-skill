@@ -1,7 +1,7 @@
 'use client';
 
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
-import { validateRemoteAccessToken } from '@/lib/api';
+import { remoteTokenKind, validateRemoteAccessToken } from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
@@ -27,6 +27,12 @@ export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
       setError('That access token is not valid for this ContentSkills install.');
       return;
     }
+    const kind = await remoteTokenKind(token);
+    if (kind === 'oauth' || kind === 'api_key') {
+      setChecking(false);
+      setError('That is the agent\'s token (agentToken in .data/mcp.json). Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.');
+      return;
+    }
     try {
       window.sessionStorage.setItem('contentskills_access_token', token);
     } catch {
@@ -45,7 +51,11 @@ export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
           <Stack>
             <div>
               <Title order={2}>Unlock ContentSkills</Title>
-              <Text c="dimmed" size="sm">This public address requires the install access token.</Text>
+              <Text c="dimmed" size="sm">
+                This public address needs the person's install token: userToken in .data/local.json on the computer
+                running ContentSkills. The agent token in .data/mcp.json is a different one and will not unlock this
+                page.
+              </Text>
             </div>
             {error && <Alert color="red">{error}</Alert>}
             <PasswordInput

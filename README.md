@@ -251,7 +251,10 @@ reverse proxy, set the four `*_PUBLIC_URL` origins and optionally `CONTENTSKILLS
 non-loopback public URL hosts are included automatically). The launcher then keeps service-to-service calls on loopback,
 requires a valid bearer on public API/MCP requests, keeps signed preview/storage links separate, and never puts the local
 bearer in the remote web bundle. The web app uses a token entered at `/access` in tab-scoped `sessionStorage`; it is
-sent only as an `Authorization` header and is never placed in a cookie or URL. Do not expose the local mode without an
+sent only as an `Authorization` header and is never placed in a cookie or URL. That token is the person's `userToken` in
+`.data/local.json`; the agent token in `.data/mcp.json` is refused there. Connect an agent to a protected remote install
+with an API key made on the settings page
+(`claude mcp add --transport http contentskills <MCP_PUBLIC_URL>/mcp --header "Authorization: Bearer <API key>"`). Do not expose the local mode without an
 authenticated proxy. The launcher refuses a plain-http origin for any name the internet can reach, because `/access`
 sends the installation bearer there; private-network names (loopback, the private ranges, a tailnet name) may stay on
 http, and `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` is the explicit opt-out for an edge that already encrypts the

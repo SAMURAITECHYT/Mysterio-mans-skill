@@ -317,12 +317,13 @@ const onWeb = (chunk: Buffer) => {
     const connect = remoteAccess
       ? `Connect Claude  from the protected MCP config ${localMcpConfigFile} (it contains the bearer; do not paste a token into a shell).`
       : `Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp`;
+    const unlock = remoteAccess ? `\n  Unlock page     ${url('web')}/access — enter the person's token: userToken in ${identityFile}` : '';
     say(`
 ContentSkills is running.
 
-  Open            ${url('web')}
+  Open            ${url('web')}${unlock}
   ${connect}
-  Other agents    add an MCP server at ${url('mcp')}/mcp${remoteAccess ? ' using the protected generated config or the install access token' : '  (no key needed on this computer)'}
+  Other agents    add an MCP server at ${url('mcp')}/mcp${remoteAccess ? ' using the protected generated config or an API key from Connect and settings' : '  (no key needed on this computer)'}
 
 Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);

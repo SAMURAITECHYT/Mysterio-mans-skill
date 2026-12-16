@@ -138,7 +138,11 @@ When remote access is enabled, protected application mode applies to loopback an
   public request cannot regain tokenless access by forging a loopback `Host` through a proxy;
 - the web app does not receive the local install token in remote mode. It shows `/access`, validates the operator-provided
   bearer against `/v1/me`, and keeps it in tab-scoped `sessionStorage` only. It is never in a cookie, query string or
-  `NEXT_PUBLIC_*` remote build variable;
+  `NEXT_PUBLIC_*` remote build variable. The bearer is the person's `userToken` from `.data/local.json`; `/access`
+  refuses the agent token in `.data/mcp.json` (it cannot approve a storyboard or make API keys). Agents connect to a
+  protected remote install with an API key made on the Connect and settings page:
+  `claude mcp add --transport http contentskills <MCP_PUBLIC_URL>/mcp --header "Authorization: Bearer <API key>"`.
+  This mode has no browser OAuth sign-in for agents;
 - signed project preview links are a separate credential: preview verifies HMAC and expiry, while signed storage links also
   bind the requested method. Tampering or expiry is rejected. The preview is still a separate origin and its public static
   files do not grant project access;

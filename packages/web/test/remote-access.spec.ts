@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.NEXT_PUBLIC_LOCAL_MODE = 'false';
 });
 
-import { api, readRemoteAccessToken, validateRemoteAccessToken } from '../src/lib/api';
+import { api, clearRemoteAccessToken, readRemoteAccessToken, remoteTokenKind, validateRemoteAccessToken } from '../src/lib/api';
 
 const storage = {
   value: null as string | null,
@@ -48,6 +48,24 @@ describe('remote browser access', () => {
     expect(await validateRemoteAccessToken('candidate-key')).toBe(false);
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
     expect(await validateRemoteAccessToken('candidate-key')).toBe(true);
+  });
+
+  it('clears the tab token on sign out', () => {
+    storage.value = 'throwaway-access-key';
+    clearRemoteAccessToken();
+    expect(storage.removeItem).toHaveBeenCalledWith('contentskills_access_token');
+    expect(storage.value).toBeNull();
+  });
+
+  it('tells the person’s token from the agent’s, so /access can refuse the agent one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'session' }), { status: 200 })));
+    expect(await remoteTokenKind('person-key')).toBe('session');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'oauth' }), { status: 200 })));
+    expect(await remoteTokenKind('agent-key')).toBe('oauth');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'api_key' }), { status: 200 })));
+    expect(await remoteTokenKind('api-key')).toBe('api_key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    expect(await remoteTokenKind('wrong-key')).toBeNull();
   });
 
   it('denies an app API call without the session token, then authorizes only after unlock', async () => {

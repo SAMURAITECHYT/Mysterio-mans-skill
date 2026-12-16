@@ -13,6 +13,37 @@ export function readRemoteAccessToken(): string | null {
   }
 }
 
+/** Removes the tab's remote access token; Sign out in remote mode clears it and returns to /access. */
+export function clearRemoteAccessToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  } catch {
+    // Storage can be unavailable; the caller still navigates away.
+  }
+}
+
+export type RemoteTokenKind = 'session' | 'oauth' | 'api_key';
+
+/**
+ * How the server accepted a token: `session` is the person signed in to the web app; in protected
+ * remote mode `oauth` is this install's agent token (from .data/mcp.json), which must not unlock /access.
+ */
+export async function remoteTokenKind(token: string): Promise<RemoteTokenKind | null> {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${env.apiUrl.replace(/\/+$/, '')}/v1/me`, {
+      headers: { accept: 'application/json', authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const body = (await response.json().catch(() => null)) as { via?: unknown } | null;
+    return body?.via === 'session' || body?.via === 'oauth' || body?.via === 'api_key' ? body.via : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Validates the remote install token without persisting it in a cookie or URL. */
 export async function validateRemoteAccessToken(token: string): Promise<boolean> {
   if (!token) return false;

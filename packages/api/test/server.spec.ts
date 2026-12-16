@@ -91,6 +91,15 @@ describe('API remote access', () => {
     expect(unknown.statusCode).toBe(403);
   });
 
+  it('reports how /v1/me was authenticated so /access can refuse the agent token', async () => {
+    const person = await sign(USER_ID);
+    const asPerson = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization: `Bearer ${person}` } });
+    expect(asPerson.json()).toMatchObject({ via: 'session' });
+    const agent = await sign(USER_ID, { clientId: 'local-agent' });
+    const asAgent = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization: `Bearer ${agent}` } });
+    expect(asAgent.json()).toMatchObject({ via: 'oauth' });
+  });
+
   it('accepts valid HMAC-signed storage GET and PUT without a bearer, but rejects forged and expired links', async () => {
     const storage = remote.signedStorage!;
     const getLink = new URL(await storage.createDownloadUrl('asset.txt', 60));
