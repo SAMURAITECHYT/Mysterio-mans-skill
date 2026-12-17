@@ -44,19 +44,11 @@ export async function remoteTokenKind(token: string): Promise<RemoteTokenKind | 
   }
 }
 
-/** Validates the remote install token without persisting it in a cookie or URL. */
-export async function validateRemoteAccessToken(token: string): Promise<boolean> {
-  if (!token) return false;
-  try {
-    const response = await fetch(`${env.apiUrl.replace(/\/+$/, '')}/v1/me`, {
-      headers: { accept: 'application/json', authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
+/**
+ * Only the person's own server session unlocks /access. A network failure, an unexpected answer or
+ * an agent credential all fail closed: an unknown kind must never be treated as an unlock.
+ */
+export const unlocksAccess = (kind: RemoteTokenKind | null): boolean => kind === 'session';
 
 /** The typed API client, sending the signed-in user's access token. */
 export const api = createApiClient(ApiSpec, {

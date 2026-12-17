@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.NEXT_PUBLIC_LOCAL_MODE = 'false';
 });
 
-import { api, clearRemoteAccessToken, readRemoteAccessToken, remoteTokenKind, validateRemoteAccessToken } from '../src/lib/api';
+import { api, clearRemoteAccessToken, readRemoteAccessToken, remoteTokenKind, unlocksAccess } from '../src/lib/api';
 
 const storage = {
   value: null as string | null,
@@ -37,19 +37,6 @@ describe('remote browser access', () => {
     expect(readRemoteAccessToken()).toBeNull();
   });
 
-  it('accepts only a server-authorized unlock and never sends cookies', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = init?.headers as Record<string, string>;
-      expect(headers).toEqual({ accept: 'application/json', authorization: 'Bearer candidate-key' });
-      expect(init?.credentials).toBeUndefined();
-      return new Response(JSON.stringify({ code: 'unauthorized' }), { status: 401 });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await validateRemoteAccessToken('candidate-key')).toBe(false);
-    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
-    expect(await validateRemoteAccessToken('candidate-key')).toBe(true);
-  });
-
   it('clears the tab token on sign out', () => {
     storage.value = 'throwaway-access-key';
     clearRemoteAccessToken();
@@ -66,6 +53,13 @@ describe('remote browser access', () => {
     expect(await remoteTokenKind('api-key')).toBe('api_key');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
     expect(await remoteTokenKind('wrong-key')).toBeNull();
+  });
+
+  it('unlocks only for the person’s session and fails closed on an unknown answer', () => {
+    expect(unlocksAccess('session')).toBe(true);
+    expect(unlocksAccess('oauth')).toBe(false);
+    expect(unlocksAccess('api_key')).toBe(false);
+    expect(unlocksAccess(null)).toBe(false);
   });
 
   it('denies an app API call without the session token, then authorizes only after unlock', async () => {

@@ -85,6 +85,14 @@ try {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'contentskills_whoami', arguments: {} } }),
     });
     if (openProbe.status === 401) {
+      // The install's own agent token goes only to a server on this computer: a stale or untrusted
+      // MCP_URL would otherwise collect it. A remote stack opts in explicitly.
+      const mcpHost = new URL(MCP).hostname.replace(/^\[|\]$/g, '');
+      const onThisComputer = mcpHost === 'localhost' || mcpHost === '127.0.0.1' || mcpHost === '::1';
+      expect(
+        onThisComputer || process.env.CONTENTSKILLS_SMOKE_SEND_AGENT_TOKEN === 'true',
+        `an agent server at ${MCP} is not this computer; set CONTENTSKILLS_SMOKE_SEND_AGENT_TOKEN=true to send the install agent token there`,
+      );
       key = LOCAL.agentToken;
       expect(Boolean((await tool(key, 'contentskills_whoami')).id), 'an agent connects over MCP with the install agent token');
     } else {

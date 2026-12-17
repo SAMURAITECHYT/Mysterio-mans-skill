@@ -1,7 +1,7 @@
 'use client';
 
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
-import { remoteTokenKind, validateRemoteAccessToken } from '@/lib/api';
+import { remoteTokenKind, unlocksAccess } from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
@@ -22,15 +22,14 @@ export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
     }
     setChecking(true);
     setError(null);
-    if (!(await validateRemoteAccessToken(token))) {
-      setChecking(false);
-      setError('That access token is not valid for this ContentSkills install.');
-      return;
-    }
     const kind = await remoteTokenKind(token);
-    if (kind === 'oauth' || kind === 'api_key') {
+    if (!unlocksAccess(kind)) {
       setChecking(false);
-      setError('That is the agent\'s token (agentToken in .data/mcp.json). Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.');
+      setError(
+        kind === 'oauth' || kind === 'api_key'
+          ? 'That is the agent\'s token (agentToken in .data/mcp.json). Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.'
+          : 'That access token is not valid for this ContentSkills install.',
+      );
       return;
     }
     try {
