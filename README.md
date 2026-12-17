@@ -216,8 +216,6 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 | **Your style** | Your colours, fonts and captions, remembered for every next video. |
 | **Automate a platform** | automate-instagram, automate-youtube, automate-linkedin, automate-facebook, automate-twitter: say "automate my Instagram" and be walked through it step by step |
 | **Writing and posting** | content-coach, brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler, personal-brand-os, seo-agent |
-| **Keeping track** | executive-secretary: notes, decisions, tasks, meetings and project revisions, kept privately on your computer |
-| **HR** | hr-specialist: job descriptions, contracts, Saudi compliance, EOSB / overtime / leave calculations and an iqama and contract expiry tracker, kept privately in `hr/` |
 
 Browse it all playing live on the **Library** page of the web app. The **Gallery** page shows finished videos.
 
