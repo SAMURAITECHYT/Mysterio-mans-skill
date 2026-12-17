@@ -210,6 +210,7 @@ Your agent has these skills. You do not install anything; just say something lik
 | personal-brand-os | "Schedule my week." Plans a week of posts from your brand brief, draws the carousels and makes the videos. You watch it in the Brand Studio. |
 | seo-agent | "Make an image and a viral description for X." Designs images from scratch, writes SEO captions, alt text and hashtags, finds what is going viral in your niche, and audits a website against the competitors that rank. |
 | executive-secretary | "Note this", "Meeting with Sara on Tuesday at 3", "Log this revision", "Brief me." Keeps notes, meetings and revisions in `secretary/`. It runs in this folder on your own computer. |
+| hr-specialist | "Work out the end of service for Juan", "Write a job ad for an irrigation technician", "What expires this month?" HR under Saudi Labor Law: hiring, contracts, iqama / GOSI / Qiwa, EOSB, overtime and leave shown step by step, warnings and an expiry tracker. Employee data stays in `hr/` on your own computer. |
 | generate | AI-generated clips through kie.ai (a paid service). This one runs on your own computer with your own key. For videos made free by the service, just ask for a video. |
 
 The **Brand Studio** page shows what your agent planned and lets you choose your defaults. Its buttons that ask for
