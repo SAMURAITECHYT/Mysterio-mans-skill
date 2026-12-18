@@ -54,10 +54,17 @@ export function measureLoudness(file, filters = [], target = '') {
 }
 export const whisperCode = (code = 'en-US') => languages[code]?.whisper ?? code.split('-')[0];
 
-/** True when a cached transcript file exists and was transcribed in `language` (older transcripts without a language field count as 'en'). */
+/** True when a cached transcript file exists and matches `language`.
+ *  A transcript without a `language` field is kept unless it was produced by an English-only Whisper model (`*.en`),
+ *  so user-supplied word files are not overwritten while legacy `small.en` caches re-transcribe for non-English videos. */
 export function transcriptMatchesLanguage(file, language) {
   if (!existsSync(file)) return false;
-  try { return (JSON.parse(readFileSync(file, 'utf8')).language ?? 'en') === whisperCode(language); } catch { return false; }
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof data.language === 'string' && data.language.trim()) return data.language.trim() === whisperCode(language);
+    if (typeof data.transcriber === 'string' && /\.en\b/.test(data.transcriber)) return whisperCode(language) === 'en';
+    return true;
+  } catch { return false; }
 }
 
 /** Transcribe a recording locally into {words: [{text, start, end}]}. */
@@ -160,8 +167,10 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) try {
     copyFileSync(join(draftDir, 'words.json'), rawWords);
     for (const [flag, v] of [['--drop', draft.drop], ['--keep', draft.keep], ['--segments', join(draftDir, 'draft.json')]]) if (v) argv.push(flag, v);
     forPlan.push('--segments');
-  }
-  else if (given) copyFileSync(resolve(given), rawWords); else if (!transcriptMatchesLanguage(rawWords, language)) transcribe(source, rawWords, {language});
+  } else if (given) {
+    const data = JSON.parse(readFileSync(resolve(given), 'utf8'));
+    writeFileSync(rawWords, JSON.stringify({...data, language: whisperCode(language)}, null, 1) + '\n');
+  } else if (!transcriptMatchesLanguage(rawWords, language)) transcribe(source, rawWords, {language});
   if (!given && !draft) refine(source, rawWords, dir, language);
 
   run(effectsPython(), [join(root, 'pipeline/cut.py'), source, rawWords, planFile, ...argv.filter((a, i) => forPlan.includes(a) || forPlan.includes(argv[i - 1]))], 'Planning the cut');
