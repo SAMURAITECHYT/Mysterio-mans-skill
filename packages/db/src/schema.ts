@@ -87,7 +87,7 @@ export interface FilesTable {
   updated_at: Timestamp;
 }
 
-export type JobKind = 'stills' | 'sketch' | 'make' | 'cut' | 'footage' | 'patch' | 'undo' | 'trim' | 'voice' | 'template' | 'clip' | 'style' | 'preview' | 'frames' | 'pace' | 'lean' | 'carousel' | 'transcribe' | 'qa' | 'combine' | 'trial' | 'example';
+export type JobKind = 'stills' | 'sketch' | 'make' | 'cut' | 'footage' | 'patch' | 'undo' | 'trim' | 'voice' | 'template' | 'clip' | 'style' | 'preview' | 'frames' | 'pace' | 'lean' | 'carousel' | 'transcribe' | 'qa' | 'combine' | 'trial' | 'example' | 'draft' | 'graphics';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
 export interface JobsTable {

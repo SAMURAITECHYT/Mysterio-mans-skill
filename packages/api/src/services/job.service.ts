@@ -18,7 +18,8 @@ export type StartJobResult =
 export interface JobService {
   start(userId: string, project: string, input: JobInput): Promise<StartJobResult>;
   list(userId: string, project: string): Promise<Job[] | null>;
-  get(userId: string, id: string): Promise<Job | null>;
+  /** With `waitSeconds`, answers the moment the job ends, or when that time is up. */
+  get(userId: string, id: string, waitSeconds?: number): Promise<Job | null>;
 }
 
 export interface JobInput {
@@ -79,11 +80,24 @@ export interface JobInput {
   reel?: string;
 }
 
-/** A spec may only name files inside the project: no absolute paths, no climbing out. */
-function unsafePath(value: unknown): string | null {
+const WEB_ADDRESS = /^https?:\/\//i;
+/** How many pages one template spec may ask for. */
+const MAX_SPEC_ADDRESSES = 24;
+
+/** The pages a spec asks a template to capture: web addresses, and only under a key named "url". */
+function specAddresses(value: unknown, key?: string): string[] {
+  if (typeof value === 'string') return key === 'url' && WEB_ADDRESS.test(value) ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap((item) => specAddresses(item));
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([name, item]) => specAddresses(item, name));
+  return [];
+}
+
+/** A spec may only name files inside the project: no absolute paths, no climbing out. A page to capture is checked on its own. */
+function unsafePath(value: unknown, key?: string): string | null {
+  if (key === 'url' && typeof value === 'string' && WEB_ADDRESS.test(value)) return null;
   if (typeof value === 'string') return value.startsWith('/') || value.startsWith('~') || value.split(/[\\/]/).includes('..') || /^[a-z]+:/i.test(value) ? value : null;
-  if (Array.isArray(value)) return value.map(unsafePath).find(Boolean) ?? null;
-  if (value && typeof value === 'object') return Object.values(value).map(unsafePath).find(Boolean) ?? null;
+  if (Array.isArray(value)) return value.map((item) => unsafePath(item)).find(Boolean) ?? null;
+  if (value && typeof value === 'object') return Object.entries(value).map(([name, item]) => unsafePath(item, name)).find(Boolean) ?? null;
   return null;
 }
 
@@ -176,6 +190,18 @@ export function makeJobService(deps: {
         if (input.relevel) return (await uploaded(userId, name, 'edit/clean.mp4')) ? null : missing('There is no cut take to re-level yet. Run a "cut" job on the uploaded take first.');
         if (!input.raw) return missing('A cut needs "raw": the uploaded take to clean, for example "raw/take.mp4".');
         return (await uploaded(userId, name, input.raw)) ? null : missing(`There is no uploaded file at ${input.raw}. Upload the take first.`);
+      case 'draft':
+        if (!input.raw) return missing('A draft needs "raw": the uploaded take, for example "raw/take.mp4".');
+        return (await uploaded(userId, name, input.raw)) ? null : missing(`There is no uploaded file at ${input.raw}. Upload the take first.`);
+      case 'graphics': {
+        if (!(await uploaded(userId, name, 'out/draft/draft.json'))) return missing('There is no draft of the cut yet. Start a "draft" job on the uploaded take, and let the user look at it first.');
+        // It writes the whole storyboard: never over one that was written another way.
+        const { template } = project.storyboard as { template?: { id?: unknown } };
+        if (Object.keys(project.storyboard).length > 0 && template?.id !== 'talking-head') return missing('This project already has a storyboard that "graphics" did not write, and it would be replaced. Change that storyboard, or start a new project.');
+        const bad = unsafePath(input.spec);
+        if (bad) return missing(`The spec names a file outside the project: "${bad}". Upload files to the project and refer to them as "assets/<file>".`);
+        return JSON.stringify(input.spec ?? {}).length > 100_000 ? missing('The spec is too large.') : null;
+      }
       case 'footage':
         if (input.uncut) {
           if (!input.video) return missing('Footage from a clip that is already edited needs "video": the uploaded clip, for example "raw/edited.mp4".');
@@ -204,6 +230,10 @@ export function makeJobService(deps: {
         const bad = unsafePath(input.spec);
         if (bad) return missing(`The spec names a file outside the project: "${bad}". Upload files to the project and refer to them as "assets/<file>".`);
         if (JSON.stringify(input.spec).length > 100_000) return missing('The spec is too large.');
+        // A worker opens these pages, as it does for a "clip" job, so each must be a public site.
+        const pages = [...new Set(specAddresses(input.spec))];
+        if (pages.length > MAX_SPEC_ADDRESSES) return missing(`The spec asks for ${pages.length} web pages; at most ${MAX_SPEC_ADDRESSES} per video.`);
+        for (const page of pages) if (!(await (deps.isPublicUrl ?? isPublicUrl)(page))) return missing(`This address in the spec cannot be captured: "${page}". Give the public web address of an article or post.`);
         return null;
       }
       case 'clip':
@@ -324,7 +354,14 @@ export function makeJobService(deps: {
       return Promise.all(rows.map(toJob));
     },
 
-    async get(userId, id) {
+    async get(userId, id, waitSeconds = 0) {
+      // Looks often at first, when a short job is about to end, then once a second.
+      const began = Date.now();
+      while (Date.now() - began < waitSeconds * 1000) {
+        const now = await db.selectFrom('jobs').select('status').where('id', '=', id).where('owner_id', '=', userId).executeTakeFirst();
+        if (!now || (now.status !== 'queued' && now.status !== 'running')) break;
+        await new Promise((resolve) => setTimeout(resolve, Date.now() - began < 10_000 ? 200 : 1000));
+      }
       await reap();
       const row = await select().where('jobs.id', '=', id).where('jobs.owner_id', '=', userId).executeTakeFirst();
       return row ? toJob(row) : null;

@@ -28,7 +28,8 @@ const secs = (seconds: number) => seconds.toFixed(1);
  * the voice, the sound effects and the music, a scrubber, the scenes as a strip, and the app safe zones. The
  * picture and its sound run on the preview origin (static/storyboard-player.html); this draws what is around it.
  */
-export function StoryboardPlayer({ project, fallback, onTime, ref }: { project: Project; fallback: ReactNode; onTime?: (seconds: number, sceneId: string | null) => void; ref?: Ref<PlayerHandle> }) {
+/** `compact`: on the storyboard's stage, where the scenes are a strip of their own: only the picture, play and the time. */
+export function StoryboardPlayer({ project, fallback, onTime, onPlaying, compact, ref }: { project: Project; fallback: ReactNode; onTime?: (seconds: number, sceneId: string | null) => void; onPlaying?: (playing: boolean) => void; compact?: boolean; ref?: Ref<PlayerHandle> }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState<{ duration: number; voice: Voice; shots: { id: string; start: number; end: number }[] } | null>(null);
   const [time, setTime] = useState(0);
@@ -46,6 +47,8 @@ export function StoryboardPlayer({ project, fallback, onTime, ref }: { project: 
   const tell = (message: Record<string, unknown>) => frame.current?.contentWindow?.postMessage(message, origin);
   const notify = useRef(onTime);
   notify.current = onTime;
+  const notifyPlaying = useRef(onPlaying);
+  notifyPlaying.current = onPlaying;
   const shotsNow = useRef<{ id: string; start: number; end: number }[]>([]);
 
   useEffect(() => {
@@ -66,6 +69,7 @@ export function StoryboardPlayer({ project, fallback, onTime, ref }: { project: 
       if (typeof data.t === 'number') {
         setTime(data.t);
         setPlaying(Boolean(data.playing));
+        notifyPlaying.current?.(Boolean(data.playing));
         notify.current?.(data.t, shotsNow.current.find((shot) => data.t! >= shot.start - 0.001 && data.t! < shot.end)?.id ?? null);
       }
     };
@@ -142,7 +146,7 @@ export function StoryboardPlayer({ project, fallback, onTime, ref }: { project: 
         </Button>
         <Slider aria-label="Move through the video" style={{ flex: 1 }} size="sm" min={0} max={Math.max(0.1, duration)} step={0.05} value={Math.min(time, duration)} label={null} disabled={!ready} onChange={(value) => tell({ seek: value })} />
       </Group>
-      {ready && project.sections.length > 1 && (
+      {!compact && ready && project.sections.length > 1 && (
         <div className="cs-strip" role="group" aria-label="The scenes, in order">
           {project.sections.map((section, index) => (
             <button
@@ -169,7 +173,7 @@ export function StoryboardPlayer({ project, fallback, onTime, ref }: { project: 
           </Text>
         )}
       </Group>
-      <Group gap="xs">
+      <Group gap="xs" display={compact ? 'none' : undefined}>
         <Text size="xs" c="dimmed" visibleFrom="sm">
           Space plays · ← → step · click a scene to watch it
         </Text>

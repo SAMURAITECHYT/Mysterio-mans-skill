@@ -1,0 +1,12 @@
+{
+  "title": "I didn't edit this video",
+  "accent": "#38BDF8",
+  "scenes": [
+    {"scene": 1, "says": "Claude", "word": "CLAUDE"},
+    {"scene": 4, "text": ["NO APPS", "NO EDITING"]},
+    {"scene": 5, "prompt": "edit this video"},
+    {"scene": 5, "says": "then", "steps": {"title": "Editing the video", "items": ["Transcribe", ["Cut mistakes", "98s to 48s"], "Add captions"]}},
+    {"scene": 7, "says": "charts", "chart": {"title": "This edit", "unit": "Seconds", "items": [["Raw take", 98], ["Final cut", 48]]}},
+    {"scene": 9, "messages": [["Comment", "EDIT"], ["DM sent", "Here is your link"]]}
+  ]
+}

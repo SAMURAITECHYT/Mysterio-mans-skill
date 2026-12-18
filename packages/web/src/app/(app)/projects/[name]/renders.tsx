@@ -34,6 +34,8 @@ const KIND: Record<JobKind, string> = {
   combine: 'Video (combine only)',
   trial: 'Theme trial',
   example: 'Example copied in',
+  draft: 'First draft of the cut',
+  graphics: 'Graphics added',
 };
 const took = (job: Job) => {
   if (!job.startedAt || !job.finishedAt) return '';
@@ -142,7 +144,7 @@ export function Renders({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const jobs = useQuery(jobsQuery(project.name));
   const start = useMutation({
-    mutationFn: (kind: JobKind) => unwrap(api.jobs.start({ params: { name: project.name }, body: { kind } })),
+    mutationFn: (kind: JobKind) => unwrap(api.jobs.start({ params: { name: project.name }, body: kind === 'make' ? { kind, qaWarn: true } : { kind } })),       // the video is kept and shown even when the quality check has findings
     onSuccess: () => queryClient.invalidateQueries({ queryKey: jobKeys.list(project.name) }),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
     // The first video changes how approval reads ("editing"), so refresh the project when a job is asked for.

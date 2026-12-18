@@ -15,6 +15,7 @@ import { LoadError } from '@/components/query-state';
 import { api, unwrap } from '@/lib/api';
 import { themeHref } from '@/lib/queries/library';
 import { projectKeys, projectQuery, revisionsQuery } from '@/lib/queries/projects';
+import { DraftMode } from './draft-mode';
 import { Notes } from './notes';
 import { Renders } from './renders';
 import { ProjectFiles } from './project-files';
@@ -304,7 +305,14 @@ export function ProjectView({ name }: { name: string }) {
         </>
       )}
 
-      {view === 'storyboard' && <StoryboardMode project={data} />}
+      {/* Before there is a storyboard, the page is the instant draft: the clip, cut, as plain pictures. */}
+      {/* A talking-head video cut from a clip keeps that page as its storyboard, before the video is made and after: the same scenes, player and notes. */}
+      {view === 'storyboard' &&
+        (Object.keys(data.storyboard).length === 0 || (data.kind === 'footage' && (data.storyboard as { template?: { id?: unknown } }).template?.id === 'talking-head') ? (
+          <DraftMode project={data} />
+        ) : (
+          <StoryboardMode project={data} />
+        ))}
       {view === 'review' && <ReviewMode project={data} />}
       {view === 'details' && <Details project={data} />}
 
