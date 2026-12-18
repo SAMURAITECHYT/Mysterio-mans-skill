@@ -20,6 +20,7 @@ import {rmSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
 import {root, readStoryboard} from './check.mjs';
 import {combineFootage} from './combine.mjs';
 import {preview} from './qa.mjs';
+import {sheetArgs} from './sheet.mjs';
 import {clocked} from './timing.mjs';
 import {DEFAULT_FORMAT} from './timeline.js';
 
@@ -81,12 +82,9 @@ try {
     console.log(`Strip for the storyboard page: projects/${project}/out/review/strip/ (${frames.length} frames, one every ${strip.step} s)`);
   }
   if (args.includes('--sheet')) {
-    const cols = Math.min(only.length, flag('--cols', 6)), rows = Math.ceil(only.length / cols), w = flag('--width', 300), parts = [];
-    only.forEach((f, i) => parts.push(`[${i}:v]scale=${w}:-1,drawtext=text='${(f / fps).toFixed(2)}':fontsize=20:fontcolor=yellow:box=1:boxcolor=black@0.7:x=3:y=3[v${i}]`));
-    const layout = only.map((_, i) => `${(i % cols)}*${w}_${Math.floor(i / cols)}*${Math.round(w * 16 / 9)}`.replace(/(\d+)\*(\d+)/g, (m, a, b) => a * b)).join('|');
-    const graph = parts.join(';') + ';' + only.map((_, i) => `[v${i}]`).join('') + (only.length > 1 ? `xstack=inputs=${only.length}:layout=${layout}:fill=black` : 'null');
-    const sheet = join(output, 'sheet.jpg');
-    if (spawnSync('ffmpeg', ['-v', 'error', '-y', ...only.flatMap(f => ['-i', join(output, String(f).padStart(5, '0') + '.jpg')]), '-filter_complex', graph, '-frames:v', '1', sheet], {stdio: 'inherit'}).status !== 0) throw Error('Could not write the sheet');
+    const cols = Math.min(only.length, flag('--cols', 6)), rows = Math.ceil(only.length / cols), sheet = join(output, 'sheet.jpg');
+    const files = only.map(f => join(output, String(f).padStart(5, '0') + '.jpg')), labels = only.map(f => (f / fps).toFixed(2));
+    if (spawnSync('ffmpeg', sheetArgs(files, labels, sheet, {cols, width: flag('--width', 300)}), {stdio: 'inherit'}).status !== 0) throw Error('Could not write the sheet');
     console.log(`Sheet: projects/${project}/out/frames/sheet.jpg (${rows} row(s) of ${cols})`);
   }
   // Catch caption and text problems over the whole clip now, not after the full make (--no-check skips it).
