@@ -1,0 +1,68 @@
+{
+ "id": "text",
+ "title": "Text",
+ "summary": "Keynote title cards: a black stage (or a white one), big tight type that rises out of a soft blur, blue for the words that matter. And two small overlays for footage: a word on a white pill and a phone's status line.",
+ "usage": "A shot's full-frame background: {\"background\": {\"piece\": \"text/statement\", \"props\": {\"statement\": \"…\", \"emphasis\": [\"…\"]}}}. *asterisks* mark blue words. On \"ground\": \"light\" give the shot \"tone\": \"light\" so the captions turn dark.",
+ "groups": [
+  "Title cards",
+  "Overlays"
+ ],
+ "items": [
+  {
+   "id": "headline-slam",
+   "name": "Keynote opener",
+   "group": "Title cards",
+   "piece": "text/headline-slam",
+   "description": "A small line, the headline rising word by word out of a soft blur (*marked* words in blue), a quiet note under it. Props: kicker, lines, note, foot, emphasis, ground (dark|light).",
+   "tall": true
+  },
+  {
+   "id": "statement",
+   "name": "Statement",
+   "group": "Title cards",
+   "piece": "text/statement",
+   "description": "One sentence alone on the stage, its key words in blue; shrinks to fit. Props: statement, emphasis, tag, foot, ground.",
+   "tall": true
+  },
+  {
+   "id": "big-number",
+   "name": "Big number",
+   "group": "Title cards",
+   "piece": "text/big-number",
+   "description": "One figure counts up in a blue to purple gradient over its label. Props: value, kicker, label, note (say where the figure is from), ground.",
+   "tall": true
+  },
+  {
+   "id": "quote-card",
+   "name": "Quote",
+   "group": "Title cards",
+   "piece": "text/quote-card",
+   "description": "Something said, word by word on a white card, then who said it. Props: quote, by, role, emphasis, ground.",
+   "tall": true
+  },
+  {
+   "id": "end-card",
+   "name": "Last card",
+   "group": "Title cards",
+   "piece": "text/end-card",
+   "description": "The closing words, then one blue button that gets pressed. Props: lines, action, handle, pressAt, ground.",
+   "tall": true
+  },
+  {
+   "id": "keyword-slam",
+   "name": "Word pill",
+   "group": "Overlays",
+   "piece": "text/keyword-slam",
+   "description": "The word that matters on one white pill that lands on a spring (*marked* part in blue). Props: word, kicker, x (centre), y (top), width, maxSize.",
+   "over": true
+  },
+  {
+   "id": "corner-labels",
+   "name": "Status line",
+   "group": "Overlays",
+   "piece": "text/corner-labels",
+   "description": "A phone's status line over the picture: the time on the left, a battery or a word on the right, two small labels near the foot if given. Props: topLeft, topRight, battery (0 to 1), bottomLeft, bottomRight, inset, top, bottom.",
+   "over": true
+  }
+ ]
+}
