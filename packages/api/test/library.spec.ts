@@ -7,7 +7,9 @@ let userA: string;
 let userB: string;
 
 beforeAll(async () => {
-  h = await startHarness();
+  // One test opens every theme, kit and category (one request each, about 300 and growing with the library),
+  // so the file needs more than the 300 requests a minute one caller is allowed.
+  h = await startHarness({ rateLimitMax: 2000 });
   api = h.api;
   userA = await sign(USER_A);
   userB = await sign(USER_B);

@@ -378,6 +378,41 @@ export function zoomAt(storyboard, track, t) {
 /** Where a point (0..1) of the footage lands once the zoom at time t is applied. */
 export const zoomed = (zoom, x, y) => ({x: (x - zoom.cx) * zoom.scale + zoom.cx, y: (y - zoom.cy) * zoom.scale + zoom.cy});
 
+/** The tallest punch-in that keeps the face, with its forehead, below the app's top bar for the whole of [a, b]: the
+ *  zoom pushes toward the face's middle, so its top rises as the scale grows. 1 where even no zoom keeps it there. */
+export function zoomRoom(track, a, b, top = 220, margin = 16) {
+  if (!track?.length) return 2;
+  let room = 2;
+  for (let t = a; t <= b + 1e-6; t += 1 / 15) {
+    const face = faceAt(track, t), cy = face.y + face.h / 2, reach = .7 * face.h;      // the face's middle to its top, forehead included (pipeline/qa.py face_box)
+    if (reach > 0) room = Math.min(room, (cy - (top + margin) / 1920) / reach);
+  }
+  return Math.max(1, room);
+}
+/**
+ * Where the face, with its forehead, would sit under the app's top bar in the finished video: in a full-frame layout the
+ * zooms push toward the face, and a close one lifts a high face under the bar. pipeline/qa.py measures the same thing
+ * after the make (face-top-bar); caught here so the storyboard the user approves is the video they get.
+ */
+export function faceHighProblems(storyboard, faces, top = 220) {
+  const track = faces?.track;
+  if (!storyboard?.footage || !track?.length || !(storyboard.zooms ?? []).length) return [];
+  const end = storyboard.footage.duration ?? faces.duration ?? 0, high = [];
+  for (let t = 0; t < end; t += 1 / 15) {
+    if (!layoutAt(storyboard, t).full) continue;
+    const zoom = zoomAt(storyboard, track, t);
+    if (zoom.scale <= 1.001) continue;
+    const face = faceAt(track, t), y = (zoom.cy - .7 * face.h * zoom.scale) * 1920;
+    if (y < top - 6) high.push(t);
+  }
+  // A blip shorter than 0.3 s (leaning in, a nod) is not a fault, as in pipeline/qa.py (BLIP).
+  const spans = []; for (const t of high) { const last = spans.at(-1); if (last && t - last[1] < .2) last[1] = t; else spans.push([t, t]); }
+  const long = spans.filter(([a, b]) => b - a + 1 / 15 >= .3);
+  if (!long.length) return [];
+  const zooms = (storyboard.zooms ?? []).filter(z => long.some(([a, b]) => z.start < b + .05 && z.end > a - .05)).map(z => `${+z.start.toFixed(2)}-${+z.end.toFixed(2)}s (${z.scale})`);
+  return [`The face, with its forehead, would be under the app's top bar (above y ${top}) at ${long.map(([a, b]) => `${a.toFixed(1)}-${(b + 1 / 15).toFixed(1)}s`).join(', ')}: lower the scale of the zoom${zooms.length > 1 ? 's' : ''} ${zooms.join(', ')}, so the quality check after the make does not fail.`];
+}
+
 export function buildFootageTimeline(storyboard, words = [], faces = null) {
   const format = {...DEFAULT_FORMAT, ...storyboard.format}, duration = storyboard.footage.duration;
   // An overlay that ends after the clip does is simply still up on the last frame (it does not play its exit).

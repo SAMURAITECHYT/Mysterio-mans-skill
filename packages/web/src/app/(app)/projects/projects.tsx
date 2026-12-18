@@ -3,9 +3,10 @@
 import { when } from '@/lib/clock';
 import { Anchor, Button, Card, Group, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { LoadError } from '@/components/query-state';
+import { safeName, UploadButton } from '@/components/upload-button';
 import { projectsQuery } from '@/lib/queries/projects';
 import { ago, videoState, type VideoState } from '@/lib/video-state';
 import { api, unwrap } from '@/lib/api';
@@ -30,6 +31,37 @@ export function Projects() {
     onSuccess: (name) => router.push(`/projects/${name}`),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
+  // "Edit a clip": a new project named after the file, the clip sent to it, and its instant draft started.
+  const clip = useRef<{ name: string; raw: string } | null>(null);
+  const editClip = (
+    <UploadButton
+      variant="filled"
+      multiple={false}
+      accept="video/*"
+      maxMegabytes={1500}
+      begin={async (file) => {
+        clip.current = null;
+        const taken = new Set((projects.data ?? []).map((project) => project.name));
+        const stem = file.name.replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'clip';
+        let name = stem;
+        for (let n = 2; taken.has(name); n++) name = `${stem}-${n}`;
+        await unwrap(api.projects.create({ body: { name, storyboard: {} } }));
+        const raw = `raw/${safeName(file.name)}`;
+        const { file: record, upload } = await unwrap(api.files.createUpload({ params: { name }, body: { path: raw, contentType: file.type || 'application/octet-stream' } }));
+        clip.current = { name, raw };
+        return { id: record.id, upload };
+      }}
+      confirm={async (id) => {
+        const { name, raw } = clip.current!;
+        await unwrap(api.files.completeUpload({ params: { name, id } }));
+        await unwrap(api.jobs.start({ params: { name }, body: { kind: 'draft', raw } }));
+      }}
+      // Also after a failure: the project is there, and its page says what to do next.
+      onDone={() => clip.current && router.push(`/projects/${clip.current.name}`)}
+    >
+      Edit a clip of me talking
+    </UploadButton>
+  );
   const [filter, setFilter] = useState<'all' | 'progress' | 'final' | 'archived'>('all');
   // What is put away shows only under "Archived".
   const live = (projects.data ?? []).filter((project) => !project.archivedAt);
@@ -38,10 +70,13 @@ export function Projects() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1}>My videos</Title>
-        <Text c="dimmed">Your agent writes each storyboard; you review and approve it here.</Text>
-      </div>
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Title order={1}>My videos</Title>
+          <Text c="dimmed">Your agent writes each storyboard; you review and approve it here.</Text>
+        </div>
+        {projects.isSuccess && editClip}
+      </Group>
       {projects.isPending ? (
         <SimpleGrid cols={{ base: 1, xs: 2, sm: 3, lg: 4, xl: 5 }}>
           {Array.from({ length: 3 }, (_, index) => (

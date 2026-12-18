@@ -20,7 +20,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
     ctx.fillStyle = borumi.withAlpha(BL.deep, 0.35); ctx.fillRect(0, 0, panelW, H);
     ctx.applyShader(FADE, { a: [0, 0], b: [panelW, 0], soft: 0.55 });
   });
-  blJelly(ctx, blPic(media, params.jellyfishA), W * 0.39, H * 0.3, H * 0.34, time, 3, 0.6 * lift);
+  blMushroom(ctx, blPic(media, params.mushroomA), W * 0.39, H * 0.3, H * 0.34, time, 3, 0.6 * lift);
   blStars(ctx, blPic(media, params.sparkle), 9, { x: W * 0.01, y: H * 0.04, w: W * 0.32, h: H * 0.92 }, time, unit, 9, lift);
   ctx.globalAlpha = 1;
 

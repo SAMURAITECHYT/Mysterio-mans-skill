@@ -18,8 +18,8 @@
     "accent": { "type": "color", "level": 2, "order": 1, "default": "#e6ff3d", "label": "Emphasis color (highlighter)" },
     "rim": { "type": "color", "level": 2, "order": 2, "default": "#19e3ff", "label": "Neon rim color" },
     "background": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Sky art (bg-space)" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Jellyfish left" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Jellyfish right" },
+    "mushroomA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushroom left" },
+    "mushroomB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushroom right" },
     "sparkle": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,7 +28,7 @@
 // Layout top-behind (1 line straight across behind the speaker's head, behind subject on) or
 // side (stacked beside the speaker's head, behind subject off). Never below the chin.
 // Big one-line keyword across the top of talking-head footage, blacklight
-// poster style. Painted sky art fades down from the top, two painted jellyfish
+// poster style. Painted sky art fades down from the top, two painted mushrooms
 // drift at the ends, sparkles twinkle, and the letters are dark blue with a
 // neon rim, an inner contour line and a coloured glow. Sits behind the
 // speaker's head (turn on "behind subject"), never over the mouth.
@@ -177,9 +177,10 @@ function blGround(ctx, pic, x, baseY, height, time, sway, shift, flip) {
   ctx.restore();
 }
 
-// A jellyfish drifting upward with a slow bob, tilt and bell pulse.
-function blJelly(ctx, pic, x, y, height, time, seed, alpha) {
+// A mushroom drifting upward with a slow bob, tilt and cap pulse.
+function blMushroom(ctx, pic, x, y, height, time, seed, alpha) {
   if (!pic) return;
+  height *= 0.62; // a mushroom is wider for its height than the space it fills
   const w = height * pic.width / pic.height;
   const ph = seed * 2.3;
   const bob = Math.sin(time * 0.9 + ph) * height * 0.035;
@@ -246,7 +247,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
   const onLeft = String(params.side || "right").trim().toLowerCase() === "left";
   const num = (v, d) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
   const sky = blPic(media, params.background);
-  const jA = blPic(media, params.jellyfishA), jB = blPic(media, params.jellyfishB);
+  const jA = blPic(media, params.mushroomA), jB = blPic(media, params.mushroomB);
   const words = line.split(" ");
   let track = 0.03;
 
@@ -271,8 +272,8 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
       ctx.applyShader(FADE, { a: [0, 0], b: [0, bandH], soft: 0.35 });
     });
     // 1 line straight across behind the speaker's head
-    blJelly(ctx, jA, W * 0.04, H * 0.02, H * 0.34, time, 1, 0.9 * lift);
-    blJelly(ctx, jB, W * 0.962, H * 0.05, H * 0.3, time, 2, 0.9 * lift);
+    blMushroom(ctx, jA, W * 0.04, H * 0.02, H * 0.34, time, 1, 0.9 * lift);
+    blMushroom(ctx, jB, W * 0.962, H * 0.05, H * 0.3, time, 2, 0.9 * lift);
     blStars(ctx, blPic(media, params.sparkle), 12, { x: W * 0.03, y: H * 0.02, w: W * 0.94, h: H * 0.3 }, time, unit, 3, lift);
     size = H * 0.25;
     let w = runW(words, size);
@@ -291,7 +292,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
       ctx.applyShader(FADE, onLeft ? { a: [0, 0], b: [panelW, 0], soft: 0.55 } : { a: [W, 0], b: [W - panelW, 0], soft: 0.55 });
     });
     const jx = onLeft ? W * 0.05 : W * 0.95;
-    blJelly(ctx, onLeft ? jA : jB, jx, H * 0.62, H * 0.3, time, onLeft ? 1 : 2, 0.9 * lift);
+    blMushroom(ctx, onLeft ? jA : jB, jx, H * 0.62, H * 0.3, time, onLeft ? 1 : 2, 0.9 * lift);
     blStars(ctx, blPic(media, params.sparkle), 8, { x: x0 + panelW * 0.1, y: H * 0.05, w: panelW * 0.8, h: H * 0.7 }, time, unit, 3, lift);
     // stack on up to 3 lines, balanced by width
     const colW = W * 0.29, cx = onLeft ? W * 0.18 : W * 0.82;

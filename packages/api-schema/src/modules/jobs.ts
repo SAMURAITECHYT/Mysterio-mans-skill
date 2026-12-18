@@ -26,6 +26,9 @@ const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T)
  * `trial`: the theme trial: turns `script` (one spoken line per shot) into a storyboard in `theme`. The project must be named `trial-<theme>`.
  * `example`: fills a new, empty project with one of the open-source repo's worked examples (`example`: its storyboard,
  * pictures, voice and footage), to open, change and make.
+ * `draft`: the instant first draft of a raw take (`raw`): mistakes and silences out, and one plain picture per sentence, in
+ * seconds. Nothing is rendered: `out/draft/draft.json` lists the stretches that stay. `drop` and `keep` change the cut.
+ * `graphics`: once the user is happy with that cut: makes exactly it and builds the storyboard with graphics (`spec`).
  * `pace`: measure a video's pacing in numbers (words per second, how often the picture changes).
  * `frames`: review stills of a talking-head project: one per section, a strip of the whole video, or chosen moments.
  */
@@ -52,6 +55,8 @@ export const JobKind = Type.Union([
   Type.Literal('combine'),
   Type.Literal('trial'),
   Type.Literal('example'),
+  Type.Literal('draft'),
+  Type.Literal('graphics'),
 ]);
 export type JobKind = Static<typeof JobKind>;
 
@@ -90,7 +95,7 @@ export const jobs = {
     body: Type.Object(
       {
         kind: JobKind,
-        /** For `cut`: the uploaded raw take, for example `raw/take.mp4`. */
+        /** For `cut` and `draft`: the uploaded raw take, for example `raw/take.mp4`. */
         raw: Type.Optional(Type.String({ pattern: '^raw/[A-Za-z0-9_][A-Za-z0-9_.-]{0,120}$' })),
         /** For `make`: finish successfully when the quality check has findings; they are still reported. The video is kept either way. */
         qaWarn: Type.Optional(Type.Boolean()),
@@ -149,7 +154,7 @@ export const jobs = {
         replaceWords: Type.Optional(Type.Boolean()),
         /** For `qa`: check placement, captions and text before the video is made, instead of the finished video. */
         preview: Type.Optional(Type.Boolean()),
-        /** For `cut`: word numbers from the listed transcript to remove, or to keep although they would be removed: `12-15,40`. */
+        /** For `cut` and `draft`: word numbers from the listed transcript to remove, or to keep although they would be removed: `12-15,40`. */
         drop: Type.Optional(Type.String({ pattern: WORDS })),
         keep: Type.Optional(Type.String({ pattern: WORDS })),
         /** For `cut`: stretches of the recording with no word of their own to remove (a cough, a breath), in seconds: `12.3-12.9,40.1-40.6`. */
@@ -168,7 +173,7 @@ export const jobs = {
         cuts: Type.Optional(Type.Array(Type.Object({ start: Type.Number({ minimum: 0, maximum: 36000 }), end: Type.Number({ minimum: 0, maximum: 36000 }) }), { minItems: 1, maxItems: 20 })),
         /** For `voice`: the uploaded recording, for example `voice/take.mp3`. */
         recording: Type.Optional(Type.String({ pattern: '^voice(/[A-Za-z0-9_][A-Za-z0-9_.-]{0,120}){1,3}$' })),
-        /** For `template`: which template, and its spec. File paths in the spec are relative to the project. */
+        /** For `template`: which template, and its spec. For `graphics`: the spec of the talking-head template. File paths in the spec are relative to the project. */
         template: Type.Optional(Type.String({ pattern: '^[a-z0-9][a-z0-9-]{0,59}$' })),
         spec: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
         /** For `clip`: the public page to capture, a name for the source, and passages to locate in it. */
@@ -200,6 +205,8 @@ export const jobs = {
     summary: 'One job: its status, progress and what it made',
     tags: ['jobs'],
     params: Type.Object({ id: Uuid }),
+    /** `wait`: answer when the job ends, or after this many seconds, whichever comes first. */
+    querystring: Type.Object({ wait: Type.Optional(Type.Integer({ minimum: 0, maximum: 25 })) }),
     response: Job,
   }),
 };

@@ -7,7 +7,7 @@ import { api, unwrap } from '@/lib/api';
 import { isActive, jobKeys, jobsQuery } from '@/lib/queries/jobs';
 import { projectKeys } from '@/lib/queries/projects';
 
-type StartInput = { kind: JobKind; cuts?: { start: number; end: number }[]; mode?: 'scenes' | 'strip'; change?: string; scale?: 0.5 | 1 };
+type StartInput = { kind: JobKind; raw?: string; cuts?: { start: number; end: number }[]; mode?: 'scenes' | 'strip'; change?: string; scale?: 0.5 | 1; qaWarn?: boolean };
 
 /** A project's jobs, the one running now, and a way to start one. Shared by the storyboard and review screens. */
 export function useJobs(name: string) {
@@ -48,6 +48,8 @@ const WORDS: Record<JobKind, string> = {
   combine: 'Combining the video',
   trial: 'Writing a trial storyboard',
   example: 'Copying the example',
+  draft: 'Cutting mistakes and silences',
+  graphics: 'Adding the graphics',
 };
 
 /** What a running job is doing, in a sentence. */

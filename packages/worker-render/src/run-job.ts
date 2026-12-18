@@ -7,8 +7,12 @@ import { copyFile, cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { join } from 'node:path';
 import { runCarouselJob } from './carousel';
 import { commandsFor, STYLE_REFERENCE } from './commands';
+import { runDraftJob } from './draft';
 import type { RunCommand } from './run-command';
 import { badThemeName, changedStoryboard, collectOutputs, disposeWorkspace, prepareWorkspace, sweep, syncReview, type Workspace } from './workspace';
+
+/** Where the cut of a project's latest draft is made ahead of its approval (draft.ts starts it, pipeline/graphics.mjs takes it over). */
+export const precutDir = (cacheDir: string, projectId: string) => join(cacheDir, 'precut', projectId);
 
 export interface JobDeps {
   db: Db;
@@ -18,6 +22,8 @@ export interface JobDeps {
   /** Where frame caches are kept between jobs on this machine. */
   cacheDir: string;
   runCommand: RunCommand;
+  /** On one computer: the file a stored object is kept in, so a recording is read where it lies instead of being copied first. */
+  localFile?: (storageKey: string) => string;
   /** Opens users' own sealed service keys. A key is handed to the pipeline only for its owner's job that uses it. */
   secretsKey?: string;
   /** The theme folders that belong to the pipeline; anything else found there is a leftover. */
@@ -102,6 +108,8 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
   // A carousel is drawn from the brand workspace: no project, no storyboard.
   if (job.kind === 'carousel') return runCarouselJob(deps, job, finish);
   if (!job.project_id) return void (await finish('failed', { error: 'This job has no project.' }));
+  // The instant draft reads the take and writes its pictures: the rest of the project is not fetched for it.
+  if (job.kind === 'draft') return runDraftJob(deps, { ...job, project_id: job.project_id }, finish);
 
   const row = await db.selectFrom('projects').selectAll().where('id', '=', job.project_id).executeTakeFirst();
   if (!row) return void (await finish('failed', { error: 'The project no longer exists.' }));
@@ -150,7 +158,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     workspace = await prepareWorkspace(deps, project, {
       settings: owner?.settings ?? {},
       style: owner?.style ?? null,
-      spec: job.kind === 'template' ? (job.input.spec as Record<string, unknown>) : undefined,
+      spec: job.kind === 'template' || job.kind === 'graphics' ? ((job.input.spec ?? {}) as Record<string, unknown>) : undefined,
       // A theme trial's script is data: written to a file of its own, one line per shot, for the command to read.
       trialScript: job.kind === 'trial' && Array.isArray(job.input.script) ? (job.input.script as unknown[]).filter((line): line is string => typeof line === 'string').map((line) => line.replace(/[\r\n]+/g, ' ')) : undefined,
     });
@@ -183,8 +191,39 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
       await writeFile(storyboardFile, (await readFile(storyboardFile, 'utf8')).split(`projects/${job.input.example}/`).join(`projects/${project.name}/`));
       output += `Copied the "${job.input.example}" example into this project.\n`;
     }
+    // The job's storyboard is saved as the next revision, only when nobody edited it meanwhile; otherwise their edit wins.
+    // Graphics save it twice: once the moment it is written, so the user sees it while the footage and pictures finish.
+    let base = job.revision;
+    const keepStoryboard = async (rewritten: Record<string, unknown>) => {
+      const saved = await db.transaction().execute(async (trx) => {
+        const next = await trx
+          .updateTable('projects')
+          .set({ storyboard: json(rewritten), revision: base + 1, updated_at: new Date() })
+          .where('id', '=', project.id)
+          .where('revision', '=', base)
+          .returning('revision')
+          .executeTakeFirst();
+        if (next) await trx.insertInto('project_revisions').values({ project_id: project.id, revision: next.revision, storyboard: json(rewritten), plan: project.plan ? json(project.plan) : null, source: 'worker' }).execute();
+        return next;
+      });
+      if (saved) base = saved.revision;
+      else deps.log.info({ jobId }, 'storyboard changed during the job; kept the newer one');
+      return Boolean(saved);
+    };
+    let early: Promise<unknown> | null = null;
+    const showEarly = () => {
+      if (early || job.kind !== 'graphics' || !workspace) return;
+      const ws = workspace;
+      early = (async () => {
+        const text = await readFile(join(ws.dir, 'storyboard.json'), 'utf8').catch(() => null);
+        const rewritten = await changedStoryboard(ws);
+        if (text === null || !rewritten || !(await keepStoryboard(rewritten))) return;
+        ws.storyboardText = text; // the end of the job saves it again only if it changed after this
+        lap('Storyboard shown');
+      })().catch((error: unknown) => deps.log.error({ err: error, jobId }, 'could not show the storyboard early'));
+    };
     let exitCode = 0;
-    for (const command of commandsFor(job.kind, { project: project.name, input: job.input, theme: typeof project.storyboard.theme === 'string' ? project.storyboard.theme : null })) {
+    for (const command of commandsFor(job.kind, { project: project.name, input: job.input, theme: typeof project.storyboard.theme === 'string' ? project.storyboard.theme : null, precut: precutDir(deps.cacheDir, job.project_id) })) {
       step = command.label;
       lap(step);
       await flush();
@@ -198,11 +237,13 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
           const stage = /(?:^|\n)— ([^\n]{1,80})\n[^—]*$/.exec(output.slice(-2000));
           if (stage) step = stage[1]!;
           lap(step);
+          if (step === 'Adding the graphics') showEarly();
         },
       });
       if (exitCode !== 0) break;
     }
     clearInterval(ticker);
+    await early;
     lap('Saving what was made');
     // The theme trial reports a theme it cannot write for as "skipped" and still exits cleanly: nothing was made, so say so.
     if (job.kind === 'trial' && exitCode === 0 && /\bskipped:/.test(output)) exitCode = 1;
@@ -231,21 +272,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     await syncReview(deps, project.id, workspace);
 
     const rewritten = await changedStoryboard(workspace);
-    if (rewritten) {
-      // Only when nobody edited it meanwhile; otherwise their edit wins.
-      const saved = await db.transaction().execute(async (trx) => {
-        const next = await trx
-          .updateTable('projects')
-          .set({ storyboard: json(rewritten), revision: job.revision + 1, updated_at: new Date() })
-          .where('id', '=', project.id)
-          .where('revision', '=', job.revision)
-          .returning('revision')
-          .executeTakeFirst();
-        if (next) await trx.insertInto('project_revisions').values({ project_id: project.id, revision: next.revision, storyboard: json(rewritten), plan: project.plan ? json(project.plan) : null, source: 'worker' }).execute();
-        return next;
-      });
-      if (!saved) deps.log.info({ jobId }, 'storyboard changed during the job; kept the newer one');
-    }
+    if (rewritten) await keepStoryboard(rewritten);
 
     // A video exists once a make has written one, whether or not it then passed the
     // quality check: from here on the user's notes are applied without a new approval.

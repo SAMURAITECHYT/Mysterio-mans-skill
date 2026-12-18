@@ -33,8 +33,8 @@ export function jobRoutes(app: FastifyInstance, options: { jobs: JobService }) {
     return { jobs: list };
   });
 
-  route(app, ApiSpec.jobs.get, async ({ user, params }) => {
-    const job = await jobs.get(user.userId, params.id);
+  route(app, ApiSpec.jobs.get, async ({ user, params, query }) => {
+    const job = await jobs.get(user.userId, params.id, query.wait);
     if (!job) throw notFound('That job');
     return job;
   });

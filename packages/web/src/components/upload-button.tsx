@@ -30,6 +30,7 @@ export function UploadButton({
   begin,
   confirm,
   onDone,
+  multiple = true,
   ...button
 }: {
   children: ReactNode;
@@ -39,6 +40,8 @@ export function UploadButton({
   begin: (file: File) => Promise<{ id: string; upload: Target }>;
   confirm: (id: string) => Promise<unknown>;
   onDone?: () => void;
+  /** False where one file is all that makes sense. */
+  multiple?: boolean;
 } & ButtonProps) {
   const send = useMutation({
     mutationFn: async (files: File[]) => {
@@ -61,7 +64,7 @@ export function UploadButton({
     },
   });
   return (
-    <FileButton multiple accept={accept} onChange={(files) => files.length > 0 && send.mutate(files)}>
+    <FileButton multiple={multiple} accept={accept} onChange={(given) => { const files = [given].flat().filter((file): file is File => file !== null); if (files.length > 0) send.mutate(files); }}>
       {(props) => (
         <Button variant="default" loading={send.isPending} {...button} {...props}>
           {children}

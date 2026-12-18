@@ -1,0 +1,24 @@
+{
+  "id": "ui/tiktok",
+  "title": "TikTok font (TikTok text style)",
+  "summary": "The TikTok font and text style for any video: TikTok Sans (the app's own open-source face) in white with a thin solid black outline, sentence case, like the app's \"Classic\" text. An on-screen text overlay (a hook above the head, a call to action) and a caption style in the same look. Use it whenever someone asks for the \"TikTok font\", \"TikTok text\" or \"TikTok-style captions\", over any base theme: an overlay with \"theme\": \"ui/tiktok\", captions with a captionTrack entry naming \"theme\": \"ui/tiktok\".",
+  "categories": [
+    "overlays",
+    "captions",
+    "fonts"
+  ],
+  "pieceFonts": [
+    "500 20px \"TikTok Sans\"",
+    "600 20px \"TikTok Sans\"",
+    "700 20px \"TikTok Sans\""
+  ],
+  "colors": {
+    "text": "#FFFFFF",
+    "outline": "#000000"
+  },
+  "frame": {
+    "background": "#0E0E10",
+    "headingFont": "TikTok Sans",
+    "headingColor": "#FFFFFF"
+  }
+}

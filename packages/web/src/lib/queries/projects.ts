@@ -19,8 +19,9 @@ export const projectQuery = (name: string) =>
   queryOptions({
     queryKey: projectKeys.one(name),
     queryFn: () => unwrap(api.projects.get({ params: { name } })),
-    // An agent edits the storyboard from elsewhere; keep the page current while it is open.
-    refetchInterval: 4000,
+    // An agent edits the storyboard from elsewhere; keep the page current while it is open. While the agent is changing
+    // this video (graphics show their storyboard before the job ends), look every half second.
+    refetchInterval: (query) => (query.state.data?.activity.working ? 500 : 4000),
   });
 
 export const revisionsQuery = (name: string) =>

@@ -143,9 +143,10 @@ function blGround(ctx, pic, x, baseY, height, time, sway, shift, flip) {
   ctx.restore();
 }
 
-// A jellyfish drifting upward with a slow bob, tilt and bell pulse.
-function blJelly(ctx, pic, x, y, height, time, seed, alpha) {
+// A mushroom drifting upward with a slow bob, tilt and cap pulse.
+function blMushroom(ctx, pic, x, y, height, time, seed, alpha) {
   if (!pic) return;
+  height *= 0.62; // a mushroom is wider for its height than the space it fills
   const w = height * pic.width / pic.height;
   const ph = seed * 2.3;
   const bob = Math.sin(time * 0.9 + ph) * height * 0.035;

@@ -117,6 +117,11 @@ before choosing a theme or writing a storyboard. Reading its script or notes is 
   hosted service: restyling the app by editing the kit's `ui.js` (colours, top bar, keyboard, icons); the kit is built
   in, so change only what each piece's props take (`contentskills_list_library_items` `{"slug": "ui/claude",
   "category": "overlays"}`).
+- **The TikTok font** (`ui/tiktok`, a UI kit, not a theme): when the user asks for the "TikTok font", "TikTok text"
+  or "TikTok-style captions", use this kit over any base theme. TikTok Sans in white with a thin black outline, the
+  app's Classic text. On-screen words: `{"piece": "overlays/text", "theme": "ui/tiktok", "props": {"lines": [...],
+  "y": …}}`, kept off the face. Captions: `"captionTrack": [{"start": 0, "end": <duration>, "style": "classic",
+  "theme": "ui/tiktok"}]`.
 
 ## 3. The storyboard standard
 
@@ -176,6 +181,23 @@ kind "make"                                     # check + voice + combine -> out
 2–3 candidates per shot. If none works, write a better one and go round again for that shot.
 
 ## 5. Footage edit, start to finish
+
+**The fast way, and the default for a clip of someone talking.** Show the cut first, graphics second:
+
+1. Upload the take to `raw/<file>`, then at once `contentskills_start_job` `{"name", "kind": "draft", "raw": "raw/<file>"}`.
+   In seconds it takes out mistakes and silences and gives the user one plain picture per sentence on the project page,
+   where a click plays the cut. Plan nothing before this, and read nothing: they see their clip first. If they asked
+   only to see the cut, send them the link and stop.
+2. To change the cut, start `draft` again with `"drop"` / `"keep"` (word numbers are in the job's `log`). It takes a second.
+3. Straight after the draft when the user asked for graphics, otherwise when they say the cut is right:
+   `{"kind": "graphics", "spec": {...}}` (`{"theme", "accent", "effects"}` from their words is enough to start; a colour they
+   name is `accent`, not a new theme; asked for effects or transitions, `"effects": "lots"` or `"some"` places them, so
+   never write effects by hand on the fast way). In seconds it makes exactly that cut and builds
+   the storyboard from the `talking-head` template (`contentskills_list_templates` says what the spec takes: a graphic per
+   scene, on the word it belongs to). Another spec later does not cut again. Then the user approves the storyboard as usual.
+
+The steps below are the careful way, with every dial, for when the fast way is not enough.
+
 
 1. **Cut** a raw take: upload it to `raw/<file>` (section 1), then `contentskills_start_job` `{"name", "kind": "cut",
    "raw": "raw/<file>", "list": true}` and read the numbered transcript in the job's `log`; then the same without

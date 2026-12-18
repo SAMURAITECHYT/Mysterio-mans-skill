@@ -46,4 +46,13 @@ export const storyboardNotesRequest = (project: string) =>
     `Mark each note done with contentskills_update_note and a reply saying what you changed, then stop and wait for my approval.`,
   ].join(' ');
 
+/** The draft page's "Ask my agent for graphics": the user is happy with the cut. */
+export const graphicsRequest = (project: string) =>
+  [
+    `The cut of the ContentSkills project "${project}" is right. Add graphics to it.`,
+    `Read what is said in each scene (out/draft/draft.json, with contentskills_list_files prefix "out/draft/") and what the "talking-head" template takes (contentskills_list_templates).`,
+    `Write its spec: a graphic for most scenes, on the word it belongs to, with real figures only. Start contentskills_start_job with kind "graphics" and that spec.`,
+    `Then stop and wait for my approval on the project page.`,
+  ].join(' ');
+
 export { handToAgent } from '@/lib/hand-to-agent';

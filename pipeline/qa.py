@@ -16,6 +16,7 @@ import numpy as np
 
 ROOT = str(Path(__file__).resolve().parents[1])
 WARN, FAIL = 'WARN', 'FAIL'
+BLIP = 0.3      # seconds: shorter than this, a face under the app's top bar is a blip, not a fault (pipeline/timeline.js faceHighProblems uses the same)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from settings import settings, safe_zone
 # The app safe zone (library/_shared/safe-zone.json, the same numbers library/_shared/placement.js uses), 1080x1920.
@@ -198,7 +199,10 @@ def check_layout(layout, issues, info):
                                     fix='no clear spot inside the safe zone (in a footage video the caption went below it to stay off the face; in a shot video check "captionPlacement"). Make room: end or shrink the graphic above the head then, lower that moment\'s zoom (the face fills the frame), or put the clip in a "top"/"card" layout'))
     if clash: issues.append(dict(check='captions-collide', level=FAIL, msg='captions run into a graphic at ' + fmt(ranges(clash)), at=clash[0],
                                  fix='no clear spot for the caption: end the graphic sooner, start it after the phrase, give it a smaller "region", or hide captions for that span (captionTrack "hide")'))
-    if high: issues.append(dict(check='face-top-bar', level=FAIL, msg='the face is under the app\'s top bar (above y ' + str(SAFE['top']) + ') at ' + fmt(ranges(high)), at=high[0],
+    # A head that rises under the bar for less than BLIP seconds (leaning in, a nod) is not seen as a fault; the user's ruling.
+    frame = 1 / layout.get('fps', 30)
+    long_high = [s for s in ranges(high) if s[1] - s[0] + frame >= BLIP]
+    if long_high: issues.append(dict(check='face-top-bar', level=FAIL, msg='the face is under the app\'s top bar (above y ' + str(SAFE['top']) + ') at ' + fmt(long_high), at=long_high[0][0],
                                 fix='the user never wants the face at the very top: start the clip\'s window lower (layout "y" so the face with forehead stays below y 220, e.g. y 300+ for a small window), lower "face" (fy) in a full layout, or lower that moment\'s zoom'))
     # words drawn by graphics (cutaways too: the app's bars sit over everything) outside the app safe zone are hidden
     # under its search field, caption or buttons. Big words there fail; small print warns .

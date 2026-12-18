@@ -9,18 +9,19 @@
 //                                                    edit shows best, with its graphics and effects drawn in (out/review/NN-<id>.jpg
 //                                                    and board.json, which says when each one is). One frame a section and no quality
 //                                                    check, so a storyboard round takes seconds: the storyboard is a plan, not the edit
+//   --footage-soon   footage.mp4 is still being written: draw the graphics now and wait for it only to put them on it
 // Graphics come from the frame cache where nothing changed (pipeline/cache.mjs), and what is drawn here is kept for the next make.
 // Writes projects/<project>/out/frames/<frame number>.jpg; --sheet also joins them into sheet.jpg, labelled with their times.
 // Then runs the preview quality check over the whole clip (npm run qa <project> --preview); --no-check skips it, and
 // --scenes and --strip on their own never run it (the full check belongs to the make).
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {rmSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
 import {root, readStoryboard} from './check.mjs';
 import {combineFootage} from './combine.mjs';
 import {preview} from './qa.mjs';
 import {sheetArgs} from './sheet.mjs';
-import {clockedSync} from './timing.mjs';
+import {clocked} from './timing.mjs';
 import {DEFAULT_FORMAT} from './timeline.js';
 
 const args = process.argv.slice(2), flag = (name, fallback) => args.includes(name) ? Number(args[args.indexOf(name) + 1]) : fallback;
@@ -30,6 +31,9 @@ const small = (from, width, quality, to, at) => {
   const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', from, '-vf', `scale=${width}:-2`, '-q:v', String(quality), to], {stdio: 'inherit'});
   if (made.status !== 0) throw Error(`The frame at ${at.toFixed(2)} s could not be drawn (ffmpeg could not write ${to}).`);
 };
+// The same, without waiting for one picture before starting the next: a storyboard's scenes are a dozen or more.
+const smallSoon = (from, width, quality, to, at) => new Promise((ok, bad) => spawn('ffmpeg', ['-v', 'error', '-y', '-i', from, '-vf', `scale=${width}:-2`, '-q:v', String(quality), to], {stdio: 'inherit'})
+  .on('error', bad).on('close', status => status === 0 ? ok() : bad(Error(`The frame at ${at.toFixed(2)} s could not be drawn (ffmpeg could not write ${to}).`))));
 try {
   const storyboard = readStoryboard(project);
   if (!storyboard.footage) throw Error('npm run frames is for footage projects. For shot storyboards use: npm run stills <project>');
@@ -54,16 +58,16 @@ try {
   if (!times.length) throw Error('Usage: node pipeline/frames.mjs <project> <seconds> [...]   or   --from <s> --to <s> [--fps 4]');
   const only = [...new Set(times.map(t => Math.max(0, Math.min(total - 1, Math.round(t * fps)))))].sort((a, b) => a - b);
   rmSync(join(root, 'projects', project, 'out', 'frames'), {recursive: true, force: true});
-  const {output} = await combineFootage(project, storyboard, flag('--scale', .5), {only, noCache: args.includes('--no-cache')});
+  const {output} = await combineFootage(project, storyboard, flag('--scale', .5), {only, noCache: args.includes('--no-cache'), footageSoon: args.includes('--footage-soon')});
   console.log(`Wrote ${only.length} frame(s) to projects/${project}/out/frames/`);
   if (scenes) {                       // the storyboard page's scene pictures, 378 px wide like the shot stills
     const dir = join(root, 'projects', project, 'out', 'review'); mkdirSync(dir, {recursive: true});
     for (const f of readdirSync(dir)) if (f.endsWith('.jpg')) rmSync(join(dir, f));
-    const board = clockedSync('making the small scene pictures', () => scenes.map((s, i) => {
+    const board = await clocked('making the small scene pictures', () => Promise.all(scenes.map(async (s, i) => {
       const f = Math.max(0, Math.min(total - 1, Math.round(s.t * fps))), file = `${String(i + 1).padStart(2, '0')}-${s.id}.jpg`;
-      small(join(output, String(f).padStart(5, '0') + '.jpg'), 378, 3, join(dir, file), f / fps);
+      await smallSoon(join(output, String(f).padStart(5, '0') + '.jpg'), 378, 3, join(dir, file), f / fps);
       return {id: s.id, t: +(f / fps).toFixed(2), file};
-    }));
+    })));
     writeFileSync(join(dir, 'board.json'), JSON.stringify({made: Date.now(), duration: storyboard.footage.duration, frames: board}));
     console.log(`Scene pictures: projects/${project}/out/review/ (${scenes.length})`);
   }
