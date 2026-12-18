@@ -10,7 +10,7 @@ import {quoteMarks} from '../../library/_shared/quote-marks.js';
 
 const INK = '#121213';                                        // the ground behind every sheet
 const TAG = {x: 60, y: 222};                                  // "02 | THE PAY", just under the app's top bar
-const HEAD = {x: 60, y: 226, width: 960, max: 340};           // a clipping above the speaker's head
+const HEAD = {x: 60, y: 226, high: 200, width: 960, max: 340, smallest: 54};           // a clipping above the speaker's head, and how small its type may get
 const SPLIT = {x: 60, y: 304, width: 960, height: 358};       // a clipping over the speaker, who fills the bottom half
 const PAGE = {x: 40, y: 330, width: 1000, height: 900};       // a page that takes the whole screen
 const STACK = {                                               // posts fanned out, the last one in front
@@ -18,10 +18,11 @@ const STACK = {                                               // posts fanned ou
   2: [{x: 40, y: 260, width: 620, height: 780, tilt: -4}, {x: 270, y: 470, width: 730, height: 880, tilt: 2}],
   3: [{x: 36, y: 250, width: 560, height: 760, tilt: -4}, {x: 480, y: 320, width: 550, height: 760, tilt: 4}, {x: 190, y: 500, width: 700, height: 870, tilt: -1}],
 };
+const REEL = {fps: 15, split: 430, page: 1060};               // a clip on a sheet: pictures a second, and how tall it may be
 const LABEL = 62;                                             // the source's tab under a sheet
 const WHOLE = {x: 0, y: 0, width: 1080, height: 1920};         // a sheet that takes the screen is laid out on the whole frame
 const LEAD = .08;                                             // a picture arrives two frames before its word
-const FACE = 'library/themes/editorial/fonts/files/Fraunces-Variable.ttf';      // a headline of the user's own: a news site's black serif
+const FACE = 'library/themes/editorial/fonts/files/Newsreader-Variable.ttf';   // a headline of the user's own: a news site's black serif, with a round 3 (a flat-topped one reads as a 5 on a phone)
 const SHOWS = ['clip', 'word', 'bar', 'stack', 'split', 'page', 'stat', 'talk'];
 const HALF = new Set(['split', 'stat']), FULL = new Set(['page', 'stack']);      // the rest show the speaker full frame
 
@@ -78,12 +79,19 @@ export default async function build(ctx) {
     if (!SHOWS.includes(beat.show)) throw Error(`${name}: "show" must be one of ${SHOWS.join(', ')}, not "${beat.show ?? ''}".`);
     if (beat.show === 'stack' && !STACK[cards.length]) throw Error(`${name}: a stack takes one to three "cards", each with a "source".`);
     if (beat.headline) {
-      const said = String(beat.headline), tab = bare(beat.label), named = Object.values(sources).map(source => bare(String(source.label ?? '').split('·')[0])).filter(Boolean);
+      const said = String(beat.headline), tab = bare(beat.label), named = Object.values(sources).filter(source => !source.clip).map(source => bare(String(source.label ?? '').split('·')[0])).filter(Boolean);
       if (beat.show !== 'clip') throw Error(`${name}: "headline" is for "clip", not "${beat.show}".`);
       if (spec.beats[i].source) throw Error(`${name}: give "source" (the article's own headline) or "headline" (words of yours), not both.`);
       if (/\p{Extended_Pictographic}/u.test(said)) throw Error(`${name}: a headline has no emoji. Take it out of "${said}".`);
-      if (tab && named.some(site => tab.startsWith(site))) throw Error(`${name}: "${said}" is your own line, so its tab cannot say "${beat.label}". Use your name or handle, or leave "label" out.`);
+      if (tab && named.some(site => tab.startsWith(site))) throw Error(`${name}: "${said}" is your own line, so its tab cannot say "${beat.label}", the name of a source. Use your name or handle (and credit a page of your own by what it is: "The guide · your name").`);
+      if (!tab) throw Error(`${name}: your own headline needs "label", the name on its tab ("Your Name"). The date is added to it.`);
     } else for (const card of cards) if (!sources[card.source]) throw Error(`${name}: there is no source "${card.source ?? ''}" in "sources" (there is: ${Object.keys(sources).join(', ') || 'none'}).`);
+    for (const card of cards) if (sources[card.source]?.clip) {
+      if (beat.show !== 'split' && beat.show !== 'page') throw Error(`${name}: "${card.source}" is a moving clip. Show it with "split" or "page", not "${beat.show}".`);
+      if (card.marks?.length) throw Error(`${name}: "${card.source}" is a moving clip, so nothing on it can be marked. Leave "marks" out.`);
+    }
+    if (beat.crop && !['x', 'y', 'width', 'height'].every(key => beat.crop[key] === undefined || (beat.crop[key] >= 0 && beat.crop[key] <= 1))) throw Error(`${name}: "crop" is the part of the clip to show, {x, y, width, height} as 0 to 1 of its picture.`);
+    if (beat.start !== undefined && !(beat.start >= 0)) throw Error(`${name}: "start" is the second of the clip to play from.`);
     if ((beat.show === 'word' || beat.show === 'bar') && !beat.text) throw Error(`${name}: "${beat.show}" needs "text", the word or two on screen.`);
     if (beat.show === 'stat' && !beat.value) throw Error(`${name}: "stat" needs "value", the figure as it should read ("$8,000").`);
   });
@@ -94,7 +102,8 @@ export default async function build(ctx) {
   if (Object.keys(sources).length > 12) throw Error(`The spec has ${Object.keys(sources).length} sources. The limit is 12.`);
   for (const [id, source] of Object.entries(sources)) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw Error(`Source "${id}": name it with lowercase letters, digits and dashes.`);
-    if (!source.picture && !/^https?:\/\/\S+$/.test(source.url ?? '')) throw Error(`Source "${id}" needs a "url" to capture (https://…), or a "picture" (a screenshot of yours).`);
+    if (!source.picture && !source.clip && !/^https?:\/\/\S+$/.test(source.url ?? '')) throw Error(`Source "${id}" needs a "url" to capture (https://…), a "picture" (a screenshot of yours) or a "clip" (a video file).`);
+    if (source.clip && !source.label) throw Error(`Source "${id}" needs a "label": whose clip it is stays on screen ("X · @name").`);
     if (source.width !== undefined && !(source.width >= 320 && source.width <= 1600)) throw Error(`Source "${id}": "width" is the width of the page it is captured at, 320 to 1600.`);
   }
 
@@ -121,7 +130,7 @@ export default async function build(ctx) {
   };
   let cursor = 0;
   const starts = beats.map((beat, i) => {
-    if (typeof beat.at === 'number') { const k = words.findIndex(w => w.start >= beat.at); cursor = k < 0 ? words.length : Math.max(cursor, k); return beat.at; }
+    if (typeof beat.at === 'number') { const k = words.findIndex(w => w.start >= beat.at); cursor = k < 0 ? words.length : Math.max(cursor, k); return i === 0 ? 0 : beat.at; }      // the hook is up from 0 s, whatever it says
     if (i === 0 && !beat.says) return 0;
     const found = beat.says ? hear(beat.says, cursor) : null;
     if (!found) throw Error(`Beat ${i + 1} ("${beat.show}"): ${beat.says ? `could not hear "${beat.says}" after the beat before it` : 'it needs "says" (the words it starts on) or "at" (seconds)'}. The words: ${heard()}`);
@@ -137,15 +146,28 @@ export default async function build(ctx) {
   const shownIn = id => new Set(beats.filter(beat => (beat.cards ?? [beat]).some(card => card.source === id)).map(beat => beat.show));
   const asked = id => beats.flatMap(beat => (beat.show === 'stack' ? beat.cards : [beat])).filter(card => card.source === id).flatMap(card => card.marks ?? []).map(mark => mark.text).filter(Boolean);
   const read = file => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
-  const hairline = (faces.bounds.y - faces.bounds.h * .12) * 1920, room = Math.round(clamp(hairline - HEAD.y - LABEL + 40, 200, HEAD.max));      // above the hair
+  const hairline = (faces.bounds.y - faces.bounds.h * .12) * 1920, above = Math.round(clamp(hairline - HEAD.y - LABEL + 40, 200, HEAD.max));      // above the hair
   const sizeOf = file => { const [width, height] = String(spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]).stdout).trim().split(',').map(Number); return {width, height}; };
-  for (const beat of beats.filter(b => b.headline)) {
+  // A headline of the user's own has three lines, so it may lie on the hair and the top of the forehead, never on the brows.
+  const brows = (from, to) => { const seen = (faces.track ?? []).filter(([at]) => at >= from && at < to).map(([, , y, , h]) => y + h * .24); return 1920 * (seen.length ? Math.min(...seen) : faces.bounds.y + faces.bounds.h * .16); };
+  const today = new Date().toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}), space = new Map();
+  beats.forEach((beat, i) => { if (beat.headline) { const foot = brows(starts[i], ends[i]) - LABEL; space.set(beat, {foot, room: Math.round(clamp(foot - HEAD.high, 200, HEAD.max))}); } });      // where its sheet must end, and how tall it may be
+  for (const beat of space.keys()) {
     const image = join(folder, `${beat.source}.png`), notes = join(folder, `${beat.source}.json`), ask = join(folder, `${beat.source}.spec.json`);
-    writeFileSync(ask, JSON.stringify({text: String(beat.headline), font: join(ctx.root, FACE), width: HEAD.width, room}));
+    writeFileSync(ask, JSON.stringify({text: String(beat.headline), font: join(ctx.root, FACE), width: HEAD.width, room: space.get(beat).room}));
     ctx.run(ctx.python(), [join(ctx.templateDir, 'headline.py'), ask, image, notes], 'Setting the headline');
-    captured[beat.source] = {...sizeOf(image), words: read(notes).words, file: image, src: `/projects/${project}/sources/${beat.source}.png`, label: ''};
+    captured[beat.source] = {...sizeOf(image), words: read(notes).words, file: image, src: `/projects/${project}/sources/${beat.source}.png`};
+    if (!/·/.test(beat.label)) beat.label = `${beat.label}${/\p{Extended_Pictographic}\uFE0F?$/u.test(beat.label) ? '\u00A0' : ''} · ${today}`;      // an emoji is wider than its letter space
   }
   for (const [id, source] of Object.entries(sources)) {
+    if (source.clip) {
+      const file = ctx.resolve(source.clip), still = join(folder, `${id}.jpg`);
+      if (!existsSync(file)) throw Error(`Source "${id}": there is no file at ${source.clip}.`);
+      ctx.run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-frames:v', '1', still], `Reading ${source.clip}`);      // as it is seen: turned the way the phone was held
+      const seconds = Number(String(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).stdout).trim());
+      captured[id] = {...sizeOf(still), clip: file, seconds, words: [], label: source.label};
+      continue;
+    }
     let image = join(folder, `${id}.png`); const notes = join(folder, `${id}.json`);
     if (source.picture) {
       image = join(folder, id + (extname(source.picture) || '.png').toLowerCase()); copyFileSync(ctx.resolve(source.picture), image);
@@ -200,19 +222,37 @@ export default async function build(ctx) {
 
     if (beat.show === 'clip') {
       const picture = captured[beat.source], marks = marksOf(beat, i, start, where), title = picture.words.length ? headline(picture) : [];
+      const room = space.get(beat)?.room ?? above;
       const boxes = title.length ? title : marks;
       // The headline sets the sheet's height.
-      let height = room, crop = {x: 0, y: 0, width: picture.width, height: Math.min(picture.height, Math.round(picture.width * room / HEAD.width))};
+      let height = room, across = HEAD.width, crop = {x: 0, y: 0, width: picture.width, height: Math.min(picture.height, Math.round(picture.width * room / HEAD.width))};
       if (boxes.length) {
-        const all = bounds(boxes), type = middle(boxes.map(b => b.height)), width = Math.min(picture.width, Math.max(all.width + type * .8, type * HEAD.width / 100)), k = HEAD.width / width;
-        // All of the headline when it fits above the hair, else as many whole lines as do.
-        const bottoms = linesOf(boxes).map(l => l.y + l.height + type * .12 - (all.y - type * .25)).filter(h => h * k <= room);
-        height = Math.round(bottoms.length ? Math.max(...bottoms) * k : room);
-        crop = {x: Math.round(clamp(all.x - type * .4, 0, picture.width - width)), y: Math.round(Math.max(0, all.y - type * .25)), width: Math.round(width), height: Math.round(height / k)};
+        const all = bounds(boxes), type = middle(boxes.map(b => b.height)), ends = linesOf(boxes).map(l => l.y + l.height + type * .12 - (all.y - type * .25));
+        // All of the headline above the hair: in smaller type, on a narrower sheet, when the head is high in the frame.
+        // Only when that would be too small to read is it as many whole lines as fit.
+        const wide = Math.min(picture.width, Math.max(all.width + type * .8, type * HEAD.width / 100)), whole = Math.max(...ends) * HEAD.width / room;
+        const width = whole > wide && type * HEAD.width / whole >= HEAD.smallest ? whole : wide, k = HEAD.width / width;
+        const bottoms = ends.filter(h => h * k <= room + 1);
+        height = Math.round(bottoms.length ? Math.max(...bottoms) * k : room); across = Math.round(Math.min(width, picture.width) * k);
+        crop = {x: Math.round(clamp(all.x - type * .4, 0, Math.max(0, picture.width - width))), y: Math.round(Math.max(0, all.y - type * .25)), width: Math.round(Math.min(width, picture.width)), height: Math.round(height / k)};
         const lost = marks.find(m => m.y + m.height > crop.y + crop.height + 2 || m.y < crop.y - 2);
-        if (lost) crop = viewOf(picture, marks, HEAD.width, height);
+        if (lost) crop = viewOf(picture, marks, across, height);
       }
-      piece('source-clip', sheet(beat, {x: HEAD.x, y: HEAD.y, width: HEAD.width, height}, marks, {crop, enter: 'drop'}));
+      piece('source-clip', sheet(beat, {x: Math.round(540 - across / 2), y: beat.headline ? Math.round(clamp(space.get(beat).foot - height, HEAD.high, HEAD.y)) : HEAD.y, width: across, height}, marks, {crop, enter: i === 0 ? 'cut' : 'drop'}));      // the hook has no entrance: it is whole on frame 0, the cover
+    } else if (captured[beat.source]?.clip) {
+      // A moving clip: the same sheet and tab as a page, the clip playing on it without its sound.
+      const reel = captured[beat.source], part = {x: 0, y: 0, width: 1, height: 1, ...beat.crop}, from = beat.start ?? 0, most = REEL[beat.show], place = beat.show === 'split' ? SPLIT : PAGE;
+      if (from >= reel.seconds) throw Error(`${where}: "${beat.source}" is ${reel.seconds.toFixed(1)} s long, so it cannot start at ${from}.`);
+      const shape = (reel.width * part.width) / (reel.height * part.height), whole = place.width / shape;
+      // A wide clip fills the sheet's width (a little of its top and bottom may go); a tall one is shown whole.
+      const height = 2 * Math.round(Math.min(whole, most) / 2), width = whole > most * 1.35 ? 2 * Math.round(height * shape / 2) : place.width;
+      const box = {x: Math.round(540 - width / 2), y: beat.show === 'page' ? Math.round(PAGE.y + Math.max(0, (PAGE.height - height) / 2)) : SPLIT.y, width, height};
+      // One picture holds all its frames in a grid (the shared clip-cards piece plays it), so the frame shown is exact.
+      const frames = Math.max(1, Math.floor(Math.min(end - start + .1, reel.seconds - from) * REEL.fps)), cols = Math.min(frames, Math.floor(7800 / width)), rows = Math.ceil(frames / cols), grid = `${beat.source}_${i + 1}.jpg`;
+      ctx.run('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-i', reel.clip, '-an', '-vf',
+        `crop=iw*${part.width}:ih*${part.height}:iw*${part.x}:ih*${part.y},fps=${REEL.fps},scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1,tile=${cols}x${rows}:nb_frames=${frames}`, '-frames:v', '1', '-q:v', '3', join(folder, grid)], `Reading ${beat.source}`);
+      piece('source-clip', {src: '', imgWidth: width, imgHeight: height, ...box, marks: [], label: beat.label ?? reel.label, labelAt: 'bottom', enter: 'cut', exit: 'cut', ...(beat.show === 'page' ? {backdrop: INK} : {})}, beat.show === 'page' ? {cutaway: true, region: WHOLE} : {});
+      piece('clip-cards', {clips: [{src: `/projects/${project}/sources/${grid}`, x: box.x, y: box.y, width}], cols, rows, frames, fps: REEL.fps, shape: r3(width / height), radius: 0, border: 0, pop: 0});
     } else if (beat.show === 'split' || beat.show === 'page') {
       const place = beat.show === 'split' ? SPLIT : PAGE, picture = captured[beat.source], marks = marksOf(beat, i, start, where);
       const boxes = marks.length ? marks : picture.words.length ? headline(picture) : [{x: 0, y: 0, width: picture.width, height: picture.width * place.height / place.width}];

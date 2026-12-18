@@ -14,14 +14,17 @@ npm run make my-news -- --scale 1
 ## The hook
 
 The first thing on screen is always an article's headline above the speaker's head, its key words highlighted as they are
-said. The build refuses a video that opens any other way. There are two ways to give it:
+said. It has no entrance: the whole sheet and its tab are there on the very first frame (0 s), which is also the cover, and
+only the highlighter moves. The build refuses a video that opens any other way. There are two ways to give it:
 
 - **A real headline** (the first choice): `{"show": "clip", "source": "decrypt", "marks": [{"text": "Up to $8K", "says": "$8"}]}`.
   The page is captured, and the tab under the sheet names the site and the date.
 - **Your own hook line**, when no headline says it well: `{"show": "clip", "headline": "ChatGPT will pay you up to $8,000 a
-  month", "marks": [{"text": "up to $8,000", "says": "$8"}]}`. It is set like a news headline, on the same sheet with the
-  same highlighter. Keep it to about 60 characters, without emoji. It is your line, so it has no tab, or one with your name
-  or handle (`label`): the build does not let it name one of the sources.
+  month", "label": "Your Name", "marks": [{"text": "up to $8,000", "says": "$8"}]}`. It is set like a news headline, on the
+  same sheet with the same highlighter: always three lines, each about as long as the others, about 20 characters a line.
+  The build breaks the words into lines itself and refuses a headline that falls into uneven ones; put `\n` between the
+  lines to break them yourself. No emoji in the headline. `label` is the name on the tab (yours or your handle, an emoji
+  after it if you like) and the date is added to it: the build does not let it name one of the sources.
 
 Mark the words that would stop a thumb: the figure, the name, the verdict. One or two marks, not the whole line.
 
@@ -30,7 +33,10 @@ Mark the words that would stop a thumb: the figure, the name, the verdict. One o
 - `video`: the recording, 9:16, the face in the middle with some room above it.
 - `sources`: every article, post on X or page you quote, each under a short name. With a `url` the page is opened at phone
   width and photographed, with the place of every word. With a `picture` (a screenshot of yours, for a page behind a
-  sign-in) each mark needs its box in the picture's pixels: `x`, `y`, `width`, `height`.
+  sign-in) each mark needs its box in the picture's pixels: `x`, `y`, `width`, `height`. With a `clip` (a video file: b-roll,
+  a screen recording, somebody's demo) the sheet moves: `split` and `page` play it, without its sound, from second `start`.
+  `crop` (`{x, y, width, height}`, 0 to 1 of its picture) picks the part worth seeing. Its `label` says whose it is
+  ("X · @name"): footage that is not yours is credited on screen for as long as it plays.
 - `beats`: what is on screen, in order. Each starts on the words in `says` and lasts until the next.
 
 | `show` | Picture | Use it for |
@@ -38,8 +44,8 @@ Mark the words that would stop a thumb: the figure, the name, the verdict. One o
 | `clip` | an article's headline above the head, highlighted | the hook (always), a second article |
 | `word` | one huge word over the speaker | the name of the thing, "5 things" |
 | `stack` | one to three posts piling up, no speaker | "everyone is talking about it", the date |
-| `split` | a passage on top, the speaker in the bottom half | most of the proof |
-| `page` | a passage full screen, no speaker | the one point with two things to read |
+| `split` | a passage or a wide clip on top, the speaker in the bottom half | most of the proof |
+| `page` | a passage or a clip full screen, no speaker | the one point with two things to read, a tall clip |
 | `stat` | a figure counting up over the speaker | money, counts |
 | `talk` | only the speaker | "number two …", a breath between two sources |
 | `bar` | a charcoal bar above the head | the closing ask, a role or a name |
@@ -64,7 +70,7 @@ On a dark page the yellow marker would not show, so the passage gets a yellow un
 
 Taken from a finished 35-second video, measured frame by frame.
 
-- **Open on the speaker, full frame, under a highlighted headline.** It is on screen from the first frames, and its key words
+- **Open on the speaker, full frame, under a highlighted headline.** It is whole on screen from frame 0, and its key words
   are marked as they are said (at 1.3 s there).
 - **Never the speaker in a small box.** Full frame, half the frame, or not there at all.
 - **Every claim has its source on screen**, named on a tab under the sheet, with the date when it is news.
