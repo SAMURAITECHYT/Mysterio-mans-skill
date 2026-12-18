@@ -21,7 +21,7 @@
 // with its whole theme. `--no-cache` ignores the cache altogether and draws everything.
 import {settings} from './settings.mjs';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import {register} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
@@ -32,21 +32,30 @@ import {root, themeFile, themeParent} from './tools.mjs';
 import {COMMON, themePath} from '../library/_shared/themes.js';
 import {captionGroup} from '../library/_shared/style.js';
 
-const VERSION = 1;                                   // bump to throw every cached frame away
-const TEXT = new Set(['.js', '.mjs', '.json', '.css', '.html', '.svg', '.txt', '.py', '.glsl']);
+const VERSION = 2;                                   // bump to throw every cached frame away
 export const sha = value => createHash('sha1').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
 const memo = (store, key, make) => { if (!store.has(key)) store.set(key, make()); return store.get(key); };
 
 // ---------- fingerprints of files ----------
 const stamps = new Map();
-/** One file: its content if it is code or data, its size and modified time if it is a font, picture or clip. */
+const HASHED = 1e9;                                  // a bigger file is told by its size and modified time instead
+function contentOf(file) {                           // read in pieces, so a long clip never has to fit in memory
+  const hash = createHash('sha1'), piece = Buffer.allocUnsafe(1 << 22), handle = openSync(file, 'r');
+  try { for (let n; (n = readSync(handle, piece, 0, piece.length, null)) > 0;) hash.update(n === piece.length ? piece : piece.subarray(0, n)); } finally { closeSync(handle); }
+  return hash.digest('hex');
+}
+/**
+ * One file, by its content. Never by its modified time: the worker writes a project's files and its private theme out again
+ * for every job, so each font, picture and clip looked new each time and every kept frame was drawn again.
+ */
 export function fileStamp(file) {
   return memo(stamps, file, () => {
     let stat; try { stat = statSync(file); } catch { return 'missing'; }
     if (!stat.isFile()) return 'not-a-file';
-    return TEXT.has(extname(file).toLowerCase()) && stat.size < 4e6 ? sha(readFileSync(file)) : `${stat.size}:${Math.round(stat.mtimeMs)}`;
+    return stat.size <= HASHED ? contentOf(file) : sizeStamp(stat);
   });
 }
+const sizeStamp = stat => `${stat.size}:${Math.round(stat.mtimeMs)}`;
 function walk(dir, skip, out = []) {
   let names; try { names = readdirSync(dir).sort(); } catch { return out; }
   for (const name of names) {
@@ -87,7 +96,7 @@ function codeClosure(entries, skip = () => false) {
  */
 const DRAW_ENTRIES = ['pipeline/draft/index.html', 'pipeline/draft/player.js', 'pipeline/draft/footage.js'];
 // pipeline/browser.mjs (how Chrome is opened) counts as one file: what it imports is the local server, which draws nothing
-const baseStamp = browser => memo(lazy, 'base:' + browser, () => sha([VERSION, codeClosure(DRAW_ENTRIES, rel => rel === 'library/_shared/inspect.js'), fileStamp(join(root, 'pipeline/browser.mjs')), browser && fileStamp(browser),
+const baseStamp = browser => memo(lazy, 'base:' + browser, () => sha([VERSION, codeClosure(DRAW_ENTRIES, rel => rel === 'library/_shared/inspect.js'), fileStamp(join(root, 'pipeline/browser.mjs')), browser && sizeStamp(statSync(browser)),
   JSON.stringify(settings().me ?? {})]));   // the user's name, handle, … fill `{me.x}` piece defaults (pipeline/settings.mjs)
 /** A theme without its pieces (each has its own fingerprint), its captions (theirs too) and its effects and transitions (applied later, in Python). */
 const themeStamp = theme => memo(lazy, 'theme:' + theme, () => fingerprint([`library/${themePath(theme)}`], rel => /^library\/(?:themes\/[^/]+|ui\/[^/]+)\/(effects|transitions|captions|[^/]+\/pieces|lottie\/animations)$/.test(rel)));
@@ -185,6 +194,66 @@ export function prune(project, keep = new Set(), maxBytes = (Number(process.env.
 }
 
 // ---------- keys ----------
+/** The graphics of a footage project: each with its times and a fingerprint of everything that can change how it is drawn. */
+function graphicsOf(storyboard, timeline, edl) {
+  const baseTheme = storyboard.theme ?? DEFAULT_THEME;
+  const stats = sha(projectStats(storyboard, edl)), track = sha([storyboard.zooms ?? [], storyboard.layouts ?? [], timeline.track, timeline.format]);
+  const overlays = timeline.overlays.map(o => {
+    const theme = o.theme ?? baseTheme, info = pieceInfo(theme, o.piece), {index, life, end, ...spec} = o;
+    return {start: o.start, end, offset: o.offset ?? 0, behind: o.behind === true, person: o.behind === 'person', cutaway: Boolean(o.cutaway),
+      // an "exit" slice behind the person aims its cut line just above the head, so it depends on the face track too
+      fixed: sha([storyboard.overlays[index], life, theme, info.stamp, themeStamp(theme), filesIn(o.props), info.project ? stats : 0, info.locate ? track : 0, o.cutaway ? 1 : 0, ...(o.exit ? [track] : [])])};
+  });
+  return {overlays, track};
+}
+const onScreen = (overlays, time) => overlays.filter(o => time >= o.start && time < o.end);
+
+/**
+ * Which caption is on screen: `at(time)` -> null, or {stamp, phrase}. `phrase` is null where it cannot be told from here
+ * (a style file Node cannot read, a span that groups the words its own way): then every word is in the stamp.
+ */
+async function captionsOf(storyboard, words) {
+  const baseTheme = storyboard.theme ?? DEFAULT_THEME, look = readStyle(storyboard), spans = storyboard.captionTrack ?? [], sets = new Map();
+  const setFor = async (style, theme, {size, words: count, profile} = {}) => {
+    const own = [size ?? null, count ?? null, profile ?? null], id = JSON.stringify([theme, style, own]); if (sets.has(id)) return sets.get(id);
+    // the style's captions replace the theme's (as in pipeline/draft/footage.js): a one-word track style stays one word
+    const one = style !== storyboard.captions && /word/.test(style), name = [theme + '/' + style, ...(own.some(v => v !== null) ? own : [])];
+    const found = look?.captions ? {group: one ? {...captionGroup(look.captions), maxWords: 1} : captionGroup(look.captions)} : await captionStyle(theme, style);
+    // No such style: nothing is drawn. A grouping this file cannot follow: every word counts, so any change to the words re-draws.
+    const set = !found ? null : found.unreadable || count || profile === false ? {stamp: sha([name, captionStamp(theme), words]), list: null} : {stamp: sha([name, captionStamp(theme)]), list: phrases(words, found.group)};
+    sets.set(id, set); return set;
+  };
+  const main = storyboard.captions ? await setFor(storyboard.captions, baseTheme) : null, spanSets = [];
+  // a span draws its own captions when it names any of these (as in pipeline/draft/footage.js), the video's otherwise
+  for (const s of spans) spanSets.push(s.hide ? null : s.style || s.size || s.words || s.theme || s.profile === false ? await setFor(s.style ?? storyboard.captions, s.theme ?? baseTheme, s) : main);
+  return time => {
+    const at = spans.findIndex(s => time >= s.start && time < s.end), set = at >= 0 ? spanSets[at] : main; if (!set) return null;
+    const phrase = set.list ? set.list.find(p => time >= p.start && time < p.end) : null;
+    return set.list && !phrase ? null : {stamp: set.stamp, phrase};
+  };
+}
+
+/** The samples of the graphics map (out/occupancy.json, `rate` a second, `count` of them) that decide where a caption sits at `time`:
+ *  from the start of its phrase to one frame ahead, as spotAt() in pipeline/draft/footage.js reads them. [first, last] */
+export function mapRange(phrase, time, fps, rate, count) {
+  const at = t => Math.max(0, Math.min(count - 1, Math.round(t * rate)));
+  return phrase ? [at(phrase.start), at(time + 1 / fps)] : [0, count - 1];
+}
+
+/**
+ * The graphics map, sample by sample: {keys, needed}. `keys` has a key of the graphics on screen for each sample (null where
+ * there are none, so nothing to look at); `needed` says which samples a caption on one of `frames` is placed by.
+ */
+export async function mapKeys(project, storyboard, timeline, {rate, count, edl, browser, frames}) {
+  const {width, height, fps} = timeline.format, {overlays} = graphicsOf(storyboard, timeline, edl), head = sha(['map', baseStamp(browser), width, height, readStyle(storyboard)]);
+  const captionAt = await captionsOf(storyboard, timeline.words), needed = new Array(count).fill(false);
+  for (const frame of frames) {
+    const time = Math.max(0, Math.min(timeline.duration, frame / fps)), caption = captionAt(time); if (!caption) continue;
+    const [first, last] = mapRange(caption.phrase, time, fps, rate, count); needed.fill(true, first, last + 1);
+  }
+  return {needed, keys: Array.from({length: count}, (_, i) => { const on = onScreen(overlays, i / rate); return on.length ? sha([head, on.map(o => [o.fixed, i / rate - o.start + o.offset])]) : null; })};
+}
+
 /**
  * Footage projects: one key per frame for its graphics picture, plus whether that frame also has a separate picture
  * of the graphics that go under the clip's windows ("behind": true, with layouts), and whether it has one of the graphics that go
@@ -192,40 +261,29 @@ export function prune(project, keep = new Set(), maxBytes = (Number(process.env.
  * @returns {keys: [string], under: [boolean], person: [boolean]}
  */
 export async function footageFrameKeys(project, storyboard, timeline, {scale, frames, words, edl, browser = null}) {
-  const {width, height, fps} = timeline.format, baseTheme = storyboard.theme ?? DEFAULT_THEME, duration = timeline.duration;
-  const look = readStyle(storyboard), head = sha(['footage', baseStamp(browser), width, height, scale, look]);
-  const stats = sha(projectStats(storyboard, edl)), track = sha([storyboard.zooms ?? [], storyboard.layouts ?? [], timeline.track, timeline.format]);
-  const overlays = timeline.overlays.map(o => {
-    const theme = o.theme ?? baseTheme, info = pieceInfo(theme, o.piece), {index, life, end, ...spec} = o;
-    return {start: o.start, end, offset: o.offset ?? 0, behind: o.behind === true, person: o.behind === 'person',
-      // an "exit" slice behind the person aims its cut line just above the head, so it depends on the face track too
-      fixed: sha([storyboard.overlays[index], life, theme, info.stamp, themeStamp(theme), filesIn(o.props), info.project ? stats : 0, info.locate ? track : 0, o.cutaway ? 1 : 0, ...(o.exit ? [track] : [])])};
-  });
-  const spans = storyboard.captionTrack ?? [], sets = new Map();
-  const setFor = async (style, theme) => {
-    const id = theme + '/' + style; if (sets.has(id)) return sets.get(id);
-    // the style's captions replace the theme's (as in pipeline/draft/footage.js): a one-word track style stays one word
-    const one = style !== storyboard.captions && /word/.test(style);
-    const found = look?.captions ? {group: one ? {...captionGroup(look.captions), maxWords: 1} : captionGroup(look.captions)} : await captionStyle(theme, style);
-    // No such style: nothing is drawn. A style file Node cannot read: every word counts, so any change to the words re-draws.
-    const set = !found ? null : found.unreadable ? {stamp: sha([id, captionStamp(theme), words]), list: null} : {stamp: sha([id, captionStamp(theme)]), list: phrases(words, found.group)};
-    sets.set(id, set); return set;
-  };
-  const main = storyboard.captions ? await setFor(storyboard.captions, baseTheme) : null;
-  const spanSets = []; for (const span of spans) spanSets.push(span.hide ? null : span.style ? await setFor(span.style, span.theme ?? baseTheme) : main);
+  const {width, height, fps} = timeline.format;
+  const head = sha(['footage', baseStamp(browser), width, height, scale, readStyle(storyboard)]);
+  const {overlays, track} = graphicsOf(storyboard, timeline, edl), spans = storyboard.captionTrack ?? [], captionAt = await captionsOf(storyboard, words);
   // Captions place themselves off the face and clear of graphics (library/_shared/placement.js): what decides where they go.
-  const placement = storyboard.captionPlacement === 'fixed' ? 0 : sha([track, fileStamp(join(root, 'library/_shared/placement.js')), fileStamp(join(root, 'projects', project, 'out/occupancy.json'))]);
+  // Of the graphics map only the part this caption reads, so a graphic changed in one scene leaves the captions of the others alone.
+  const fixed = storyboard.captionPlacement === 'fixed', placing = fixed ? 0 : sha([track, fileStamp(join(root, 'library/_shared/placement.js'))]);
+  let map = null; if (!fixed) try { map = JSON.parse(readFileSync(join(root, 'projects', project, 'out/occupancy.json'), 'utf8')); } catch {}
+  const placement = (phrase, time) => {
+    if (fixed) return 0;
+    const from = phrase ? phrase.start : 0, until = time + 1 / fps, cutaways = overlays.filter(o => o.cutaway && !o.person && o.start <= until && o.end > from).map(o => [o.start, o.end]);      // no face to keep off during one
+    if (!map?.frames?.length) return sha([placing, cutaways, 'no map']);
+    const [first, last] = mapRange(phrase, time, fps, map.fps, map.frames.length);
+    return sha([placing, cutaways, map.fps, map.cols, map.rows, map.cell, map.frames.slice(first, last + 1)]);
+  };
   const ramp = (t, a, b, len = .16) => Math.max(0, Math.min(1, (t - a) / len, (b - t) / len));
   const keys = [], under = [], person = [];
   for (let frame = 0; frame < frames; frame++) {
-    const time = Math.max(0, Math.min(duration, frame / fps));
-    const on = overlays.filter(o => time >= o.start && time < o.end).map(o => [o.fixed, time - o.start + o.offset]);
-    const at = spans.findIndex(s => time >= s.start && time < s.end), set = at >= 0 ? spanSets[at] : main;
-    let caption = null;
-    if (set) { const phrase = set.list ? set.list.find(p => time >= p.start && time < p.end) : true; if (phrase) caption = [set.stamp, phrase === true ? null : phrase, time, placement]; }
+    const time = Math.max(0, Math.min(timeline.duration, frame / fps)), shown = onScreen(overlays, time), found = captionAt(time);
+    const on = shown.map(o => [o.fixed, time - o.start + o.offset]);
+    const caption = found ? [found.stamp, found.phrase, time, placement(found.phrase, time)] : null;
     const moved = spans.filter(s => s.dy && ramp(time, s.start, s.end) > 0).map(s => [s.start, s.end, s.dy]);
-    const split = Boolean(timeline.layouts) && overlays.some(o => o.behind && time >= o.start && time < o.end);
-    const cut = overlays.some(o => o.person && time >= o.start && time < o.end);      // a third picture: graphics behind the person
+    const split = Boolean(timeline.layouts) && shown.some(o => o.behind);
+    const cut = shown.some(o => o.person);      // a third picture: graphics behind the person
     under.push(split); person.push(cut);
     // A frame with nothing on it is the same empty picture whenever it happens; otherwise the time is part of what is drawn.
     keys.push(sha([head, on, caption, caption ? moved.map(m => [...m, time]) : [], split, ...(cut ? ['person'] : [])]));

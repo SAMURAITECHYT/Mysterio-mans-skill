@@ -24,7 +24,7 @@ import {sectionsOf, resolveRange, secs} from './sections.js';
 import {root, problemsOf, readStoryboard, readVoice, readProjectJson, sfxDir} from './check.mjs';
 import {effectsPython, browserBinary} from './tools.mjs';
 import {openDraft} from './browser.mjs';
-import {cacheDir, effectStamps, fileStamp, fingerprint, footageFrameKeys, frameStore, passStamp, prune, readStyle, sha, shotFrameKeys} from './cache.mjs';
+import {cacheDir, effectStamps, fileStamp, fingerprint, footageFrameKeys, frameStore, mapKeys, passStamp, prune, readStyle, sha, shotFrameKeys} from './cache.mjs';
 import {requireApproval} from './approve.mjs';
 import {lockProject} from './lock.mjs';
 import {clocked, clockedSync} from './timing.mjs';
@@ -79,27 +79,48 @@ async function drawFrames({wanted, keys, store, open, shoot, layers = () => ['']
 /**
  * First pass for footage projects: screenshot only the graphics captions must avoid, 5 times a second at a small size,
  * and map where they are drawn (out/occupancy.json). The draft reads it so captions keep clear of them (library/_shared/placement.js).
- * Reused until the storyboard, the face track or the words change.
+ *
+ * Only moments that matter are looked at: ones with a graphic on screen and, given `frames` (the frames about to be drawn),
+ * only those a caption on one of them is placed by. With captions hidden there are none, and no browser is opened. What was
+ * seen is kept moment by moment in the project's cache, under a key of the graphics on screen then, so a change to one scene
+ * looks at that scene again. A moment left out is written as it was last seen, or as empty.
  */
-export async function mapOccupancy(project, timeline, outDir) {
+export async function mapOccupancy(project, storyboard, timeline, outDir, {edl = null, frames = null, jobs = DEFAULT_JOBS} = {}) {
   // One scratch folder per run: patches draw side by side and a make may run at the same time (each removed the
   // others' frames when they shared out/.occupancy: "ENOENT … .occupancy/00176.png"). The map is written to a temp file
   // and renamed, so a reader never sees half of it.
-  const {width, height} = timeline.format, shots = join(outDir, `.occupancy-${process.pid}`), rate = 5, map = join(outDir, 'occupancy.json'), dir = join(outDir, '..');
-  if (existsSync(map) && ['storyboard.json', 'faces.json', 'words.json'].every(f => !existsSync(join(dir, f)) || statSync(join(dir, f)).mtimeMs < statSync(map).mtimeMs)) return;
-  mkdirSync(outDir, {recursive: true}); rmSync(shots, {recursive: true, force: true}); mkdirSync(shots, {recursive: true});
-  let draft;
-  try {
-    draft = await openDraft(project, {width, height, scale: .2, transparent: true});
-    await draft.evaluate('window.draft.occupancyMode(true)');
-    for (let i = 0; i / rate < timeline.duration; i++) {
-      await draft.evaluate(`window.draft.seek(${i / rate})`);
-      writeFileSync(join(shots, String(i).padStart(5, '0') + '.png'), await draft.screenshot());
-    }
-  } finally { await draft?.close(); }
-  const part = `${map}.${process.pid}.tmp`;
-  try { run(effectsPython(), [join(root, 'pipeline/occupancy.py'), shots, part, String(rate), String(width), String(height)], 'Mapping the graphics'); renameSync(part, map); }
-  finally { rmSync(shots, {recursive: true, force: true}); rmSync(part, {force: true}); }
+  const {width, height} = timeline.format, shots = join(outDir, `.occupancy-${process.pid}`), rate = 5, map = join(outDir, 'occupancy.json');
+  const CELL = 20, cols = Math.floor(width / CELL), rows = Math.floor(height / CELL), empty = '0'.repeat(Math.ceil(cols * rows / 8) * 2);      // as pipeline/occupancy.py packs them
+  const count = Math.ceil(timeline.duration * rate - 1e-9), read = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+  const {keys, needed} = await mapKeys(project, storyboard, timeline, {rate, count, edl, browser: browserBinary(), frames: frames ?? []});
+  const keptFile = join(cacheDir(project), 'occupancy.json'), kept = read(keptFile) ?? {}, part = `${map}.${process.pid}.tmp`;
+  const todo = keys.flatMap((key, i) => key && !kept[key] && (!frames || needed[i]) ? [i] : []);
+  mkdirSync(outDir, {recursive: true});
+  if (todo.length) {
+    rmSync(shots, {recursive: true, force: true}); mkdirSync(shots, {recursive: true});
+    const workers = Math.max(1, Math.min(jobs, Math.ceil(todo.length / 10))), share = Math.ceil(todo.length / workers);
+    try {
+      await Promise.all(Array.from({length: workers}, async (_, w) => {
+        const mine = todo.slice(w * share, (w + 1) * share); if (!mine.length) return;
+        const draft = await openDraft(project, {width, height, scale: .2, transparent: true, plain: true});
+        try {
+          await draft.evaluate('window.draft.occupancyMode(true)');
+          for (const i of mine) {
+            await draft.evaluate(`window.draft.seek(${i / rate})`);
+            writeFileSync(join(shots, String(i).padStart(5, '0') + '.png'), await draft.screenshot());
+          }
+        } finally { await draft.close(); }
+      }));
+      run(effectsPython(), [join(root, 'pipeline/occupancy.py'), shots, part, String(rate), String(width), String(height)], 'Mapping the graphics');
+      const seen = read(part).frames; todo.forEach((i, n) => { kept[keys[i]] = seen[n]; });
+    } finally { rmSync(shots, {recursive: true, force: true}); rmSync(part, {force: true}); }
+    const now = new Set(keys), all = Object.entries(kept), spare = all.filter(([key]) => !now.has(key)).slice(-2000);      // this video's moments, and the latest of earlier versions of it
+    mkdirSync(cacheDir(project), {recursive: true});
+    writeFileSync(`${keptFile}.${process.pid}.tmp`, JSON.stringify(Object.fromEntries([...spare, ...all.filter(([key]) => now.has(key))]))); renameSync(`${keptFile}.${process.pid}.tmp`, keptFile);
+  }
+  const last = read(map), before = last?.frames?.length === count && last.cols === cols && last.rows === rows ? last.frames : null;
+  const text = JSON.stringify({fps: rate, cols, rows, cell: CELL, frames: keys.map((key, i) => key ? kept[key] ?? before?.[i] ?? empty : empty)});
+  if (!last || JSON.stringify(last) !== text) { writeFileSync(part, text); renameSync(part, map); }
 }
 
 /**
@@ -108,7 +129,7 @@ export async function mapOccupancy(project, timeline, outDir) {
  * so only the chunks that changed are drawn and composited again; the chunks are then joined with the clip's audio,
  * and the transitions and sound-effects passes run over the joined video.
  */
-export async function combineFootage(project, storyboard, scale, {only = null, section = null, patch = null, noCache = false, jobs = DEFAULT_JOBS} = {}) {
+export async function combineFootage(project, storyboard, scale, {only = null, section = null, patch = null, noCache = false, jobs = DEFAULT_JOBS, footageSoon = false} = {}) {
   if (!only && !section) requireApproval(project);   // a full render writes out/cut.mp4: only from an approved storyboard
   checked(storyboard);
   const themeDir = theme => join(root, 'library', themePath(theme ?? storyboard.theme ?? DEFAULT_THEME));
@@ -120,7 +141,10 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
   if (storyboard.captions && storyboard.captionPlacement !== 'fixed') {
     // a patch runs beside other patches: the caption map is shared scratch, so it is made under the project's render lock
     const release = patch ? await lockProject(project) : null;
-    try { await clocked('mapping where graphics sit, for the captions', () => mapOccupancy(project, timeline, outDir)); } finally { release?.(); }
+    const range = section ?? patch?.section ? resolveRange(sectionsOf(storyboard, {words}), section ?? patch.section, timeline.duration) : null;
+    // the frames about to be drawn: a section's chunks reach a little past it, so a second more either side
+    const wanted = only ?? Array.from({length: frames}, (_, i) => i).filter(i => !range || i / fps >= range.start - PAD - 1 && i / fps <= range.end + PAD + 1);
+    try { await clocked('mapping where graphics sit, for the captions', () => mapOccupancy(project, storyboard, timeline, outDir, {edl, jobs, frames: wanted})); } finally { release?.(); }
   }      // where captions must not go; part of the frame keys
   const {keys, under, person} = await clocked('working out which frames changed', () => footageFrameKeys(project, storyboard, timeline, {scale, frames, words: timeline.words, edl, browser: browserBinary()}));
   mkdirSync(outDir, {recursive: true});
@@ -150,6 +174,8 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
 
   if (only) {            // stills for review (pipeline/frames.mjs): the composited picture of single frames, before transitions
     const counts = await clocked(`drawing the graphics of ${only.length} frame(s)`, () => draw(only)), stills = join(outDir, 'frames'), file = planFile({...layersFor(only), only}); mkdirSync(stills, {recursive: true});
+    // footageSoon: the clip is still being written (pipeline/graphics.mjs draws while it encodes); the graphics above did not need it
+    if (footageSoon) await clocked('waiting for the footage', async () => { for (let i = 0; !existsSync(footage); i++) { if (i > 6000) throw Error('The footage never arrived.'); await new Promise(ok => setTimeout(ok, 20)); } });
     try { clockedSync('putting the graphics on the footage', () => run(effectsPython(), [join(root, 'pipeline/composite.py'), file, stills], 'Compositing')); } finally { rmSync(file, {force: true}); }
     return {output: stills, frames: only, ...counts};
   }
@@ -301,8 +327,33 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
     console.log(`${label}: ${since(t)}`);
     return file;
   };
-  let picture = pass('joined', joinedStamp, 'Joining the chunks', tmp => joinChunks(chunks, tmp));
-  if (timeline.cuts.length) picture = pass('transitioned', transitionStamp, 'Transitions', tmp => applyTransitions(cuts, picture, tmp, join(passes, `.transitions-${process.pid}.json`)));
+  /**
+   * Transitions touch a few frames around each cut, so only the chunks they reach are drawn again: each run of touched
+   * chunks is joined, run through the transitions pass on its own (at the compositor's quality, so the stream stays one
+   * encoding), and the whole video is then joined by copy with the untouched chunks around them.
+   */
+  const joinWithTransitions = target => {
+    const reach = cuts.cuts.map(c => [c.frame - Math.ceil(c.frames / 2) - 1, c.frame + Math.ceil(c.frames / 2) + 1]);
+    const touched = chunks.map(c => reach.some(([a, b]) => c.end > a && c.first < b)), runs = [];
+    chunks.forEach((c, i) => { if (!touched[i]) return; const last = runs.at(-1); if (last && last.at(-1).n === c.n - 1) last.push(c); else runs.push([c]); });
+    const scratch = [], list = [...chunks];
+    try {
+      for (const [r, group] of runs.entries()) {
+        const first = group[0].first, end = group.at(-1).end, joined = join(passes, `.run-${process.pid}-${r}.mp4`), done = join(passes, `.run-${process.pid}-${r}-t.mp4`);
+        scratch.push(joined, done);
+        const listFile = `${joined}.txt`; writeFileSync(listFile, group.map(c => `file '${c.file.replaceAll("'", "'\\''")}'\n`).join(''));
+        try { run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-map', '0:v', '-c', 'copy', joined], 'Joining the chunks'); } finally { rmSync(listFile, {force: true}); }
+        const inside = cuts.cuts.filter(c => c.frame > first && c.frame < end).map(c => ({...c, frame: c.frame - first}));
+        applyTransitions({...cuts, crf: 18, cuts: inside}, joined, done, join(passes, `.run-${process.pid}-${r}.json`));
+        list.splice(group[0].n, group.length, ...group.map((c, i) => i === 0 ? {...c, file: done, end} : null));
+      }
+      joinChunks(list.filter(Boolean), target);
+    } finally { for (const file of scratch) rmSync(file, {force: true}); }
+    console.log(`Transitions: ${cuts.cuts.length} across ${runs.reduce((n, r) => n + r.length, 0)} of ${chunks.length} half-second chunks; the rest joined untouched`);
+  };
+  let picture;
+  if (timeline.cuts.length) picture = pass('transitioned', transitionStamp, 'Joining the chunks with the transitions', joinWithTransitions);
+  else picture = pass('joined', joinedStamp, 'Joining the chunks', tmp => joinChunks(chunks, tmp));
   let mixed = '';
   const fresh = join(outDir, `.cut-${process.pid}.mp4`);
   try {
