@@ -46,3 +46,14 @@ next-env.d.ts
 /references/
 /raw-videos/
 /post-ready-to-paste.txt
+
+# Scratch folders tests leave behind when TMPDIR points at the checkout
+/review-store-*/
+/tsx-*/
+/faceless-chrome-*/
+
+# The owner's local media and work in progress, never part of the repository
+/volumereel-clips/
+/video-body-broll
+/library/themes/psychedelic/borumi/anim.js
+/library/themes/psychedelic/borumi/icons.js
