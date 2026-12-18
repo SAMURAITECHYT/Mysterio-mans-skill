@@ -2,7 +2,7 @@
   python pipeline/transcribe.py <video or audio> <words.json> <models dir> [--model small.en] [--language pt] [--clean] [--names "Claude Code, ChatGPT"]
 Writes {"source", "transcriber", "language", "duration", "words": [{"text", "start", "end"}]}, times in seconds.
 Built-in models (small.en for English, multilingual small for other languages) are pinned to immutable Hugging Face
-revisions and verified against SHA-256 checksums on download. By default the transcript is VERBATIM: Whisper is nudged
+revisions and verified against SHA-256 checksums before loading. By default the transcript is VERBATIM: Whisper is nudged
 to write down fillers and restarts (um, uh, repeated words) so the clean-up edit can find and cut them.
 --clean turns that off. A short recording (one line of a voiceover) is only heard reliably without it. --names gives
 the recogniser the spelling of names it could not know. Word times are its estimates, good to a few hundredths of a second.
@@ -64,15 +64,18 @@ def verify_pinned(model_dir, name, *, remove_on_failure=False):
 def load_model(name, models):
     local = models / f'faster-whisper-{name}'
     if (local / 'model.bin').exists():
+        verify_pinned(local, name)
         return WhisperModel(str(local), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)
     spec = PINNED_MODELS.get(name)
     if spec:
+        fresh = False
         try:
             cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=True)
         except Exception:
             print(f'Downloading the pinned {name} speech model ({spec["revision"][:12]}) into {models} (once)…')
             cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
-            verify_pinned(cached, name, remove_on_failure=True)
+            fresh = True
+        verify_pinned(cached, name, remove_on_failure=fresh)
         return WhisperModel(str(cached), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)
     print(f'Downloading the {name} speech model into {models} (once)…')
     return WhisperModel(name, device='cpu', compute_type='int8', cpu_threads=4, download_root=str(models))
