@@ -181,8 +181,17 @@ function voiceProblems(voice) {
     problems.push('"voice.englishVoice" must be a non-empty voice name such as "en-US-AvaNeural".');
   }
   if (englishSpeak !== undefined) {
-    if (!isObject(englishSpeak) || Object.entries(englishSpeak).some(([k, v]) => !k.trim() || typeof v !== 'string' || !v.trim())) {
+    if (!isObject(englishSpeak)) {
       problems.push('"voice.englishSpeak" must be an object mapping terms to non-empty pronunciation strings (e.g. {"MCP": "M C P"}).');
+    } else {
+      const entries = Object.entries(englishSpeak);
+      if (entries.length > 50) problems.push(`"voice.englishSpeak" has ${entries.length} entries (maximum 50).`);
+      if (entries.some(([k, v]) => !k.trim() || typeof v !== 'string' || !v.trim())) {
+        problems.push('"voice.englishSpeak" must be an object mapping terms to non-empty pronunciation strings (e.g. {"MCP": "M C P"}).');
+      } else {
+        if (entries.some(([k]) => k.trim().length > 80)) problems.push('"voice.englishSpeak" keys must be at most 80 characters each.');
+        if (entries.some(([, v]) => v.trim().length > 120)) problems.push('"voice.englishSpeak" pronunciation strings must be at most 120 characters each.');
+      }
     }
   }
   return problems;

@@ -27,8 +27,11 @@ from voice_languages import entry, language_arg
 # Resource limits protecting against excessive external synthesis calls or oversized FFmpeg filter graphs.
 MAX_BILINGUAL_TERMS = 50
 MAX_TERM_CHARS = 80
+MAX_SPEAK_ENTRIES = 50
+MAX_SPEAK_CHARS = 120
 MAX_SEGMENTS_PER_SHOT = 25
 MAX_SYNTHESIS_CALLS = 200
+MAX_SYNTHESIS_CHARS = 25000
 
 
 def fail_config(msg):
@@ -223,12 +226,18 @@ def main():
     english_speak = s.get('englishSpeak') or {}
     if not isinstance(english_speak, dict) or any(not isinstance(k, str) or not isinstance(v, str) or not k.strip() or not v.strip() for k, v in english_speak.items()):
         fail_config('"voice.englishSpeak" must be an object mapping strings to spoken pronunciation strings.')
+    if len(english_speak) > MAX_SPEAK_ENTRIES:
+        fail_config(f'"voice.englishSpeak" has {len(english_speak)} entries (maximum {MAX_SPEAK_ENTRIES}).')
+    if any(len(k.strip()) > MAX_TERM_CHARS for k in english_speak):
+        fail_config(f'"voice.englishSpeak" keys must be at most {MAX_TERM_CHARS} characters each.')
+    if any(len(v.strip()) > MAX_SPEAK_CHARS for v in english_speak.values()):
+        fail_config(f'"voice.englishSpeak" pronunciation strings must be at most {MAX_SPEAK_CHARS} characters each.')
     out = project / 'voice'; out.mkdir(exist_ok=True)
     index_file = out / 'voice.json'
     previous = json.loads(index_file.read_text(encoding='utf-8')) if index_file.exists() else {}
     same_voice = all(previous.get(k) == s.get(k) for k in ('provider', 'voice', 'language', 'englishVoice', 'englishTerms', 'englishSpeak'))
     speed = float(s['speed'])
-    shots, sent, synthesis_calls = {}, 0, 0
+    shots, sent, synthesis_calls, synthesis_chars = {}, 0, 0, 0
     for shot in storyboard['shots']:
         # A shot id becomes a file name here: the same rule as the check (pipeline/timeline.js), so it cannot name a path.
         if not re.fullmatch(r'[a-z0-9-]+', str(shot.get('id') or '')):
@@ -244,15 +253,22 @@ def main():
                 except ValueError as err:
                     fail_config(f"Shot {shot['id']!r}: {err}")
                 needed = len(parts)
+                expanded_chars = sum(len(spoken_english(seg_text, english_speak) if is_en else seg_text) for seg_text, is_en in parts)
                 if synthesis_calls + needed > MAX_SYNTHESIS_CALLS:
                     fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CALLS} synthesis requests.')
+                if synthesis_chars + expanded_chars > MAX_SYNTHESIS_CHARS:
+                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CHARS} expanded characters.')
                 audio, words = asyncio.run(synthesize_bilingual(text, s['voice'], english_voice, english_terms, english_speak, parts=parts))
                 synthesis_calls += needed
+                synthesis_chars += expanded_chars
             else:
                 if synthesis_calls + 1 > MAX_SYNTHESIS_CALLS:
                     fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CALLS} synthesis requests.')
+                if synthesis_chars + len(text) > MAX_SYNTHESIS_CHARS:
+                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CHARS} expanded characters.')
                 audio, words = asyncio.run(synthesize(text, s['voice']))
                 synthesis_calls += 1
+                synthesis_chars += len(text)
             old = {'text': text, 'audio': base64.b64encode(audio).decode(), 'words': words}
             raw.write_text(json.dumps(old), encoding='utf-8'); sent += 1
         file = f"{shot['id']}.wav"
