@@ -15,6 +15,8 @@ export interface McpHttpOptions {
   webUrl: string;
   /** Local mode only: the token used for a request that brings none. Never set on a hosted service. */
   localToken?: string;
+  /** Opens a page in this computer's browser, for tools that show their work. Only for a person sitting at this computer. */
+  show?: (link: string) => void;
   /** Set on the local stack when a public host is enabled: every request to /mcp then needs a token, one that names this computer too. */
   remoteAccess?: boolean;
   /** With `remoteAccess`: how many wrong tokens one address may send (300 a minute) before it is told to wait. */
@@ -163,7 +165,7 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
     }
 
     const log = request.log.child({ userId });
-    const server = createMcpServer(options.tools, { api, webUrl: options.webUrl.replace(/\/+$/, '') }, (error, tool) =>
+    const server = createMcpServer(options.tools, { api, webUrl: options.webUrl.replace(/\/+$/, ''), show: options.show }, (error, tool) =>
       log.error({ err: error, tool }, 'tool failed'),
     );
     const transport = new StreamableHTTPServerTransport({

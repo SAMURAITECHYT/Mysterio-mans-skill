@@ -6,6 +6,21 @@ import { SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildMcpHttpServer } from '../src/server';
 import { tools } from '../src/tools';
+import { defineTool, type Tool } from '../src/tools/tool';
+import { Type } from 'typebox';
+
+/** A tool that shows its work, as the one-step edit of a recording does: it says whether anything was opened. */
+const showsItsWork = defineTool({
+  name: 'test_shows_its_work',
+  title: 'Shows its work',
+  description: 'Opens a page for the person at this computer.',
+  input: Type.Object({}, { additionalProperties: false }),
+  readOnly: true,
+  run: async (_input, context) => {
+    context.show?.(`${context.webUrl}/projects/a-take`);
+    return { opened: context.show !== undefined };
+  },
+}) as unknown as Tool;
 
 const AUTH_URL = 'http://auth.test';
 const SECRET = 'test-secret-that-is-at-least-32-bytes-long';
@@ -101,6 +116,7 @@ describe('MCP server on a person’s own computer', () => {
   let localUrl: string;
   let localToken: string;
   const seen: (string | null)[] = [];
+  const openedHere: string[] = [];
   const whoami = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'contentskills_whoami', arguments: {} } });
   const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
 
@@ -108,11 +124,12 @@ describe('MCP server on a person’s own computer', () => {
     localToken = await sign();
     local = buildMcpHttpServer({
       verifier: createTokenVerifier({ authUrl: AUTH_URL, jwtSecret: SECRET }),
-      tools,
+      tools: [...tools, showsItsWork],
       apiUrl: 'http://api.test',
       publicUrl: 'http://localhost:4100',
       webUrl: 'http://localhost:3000',
       localToken,
+      show: (link) => void openedHere.push(link),
       fetch: async (_input, init) => {
         seen.push(new Headers(init?.headers).get('authorization'));
         return Response.json({ id: USER_ID, email: 'a@example.com', displayName: null, createdAt: '2026-01-01T00:00:00.000Z' });
@@ -133,6 +150,12 @@ describe('MCP server on a person’s own computer', () => {
     // A page served from this computer (an MCP inspector, say) may call it too.
     const fromHere = await fetch(localUrl, { method: 'POST', headers: { ...headers, origin: 'http://localhost:6274' }, body: whoami });
     expect(fromHere.status).toBe(200);
+  });
+
+  it('lets a tool open its page in this computer’s browser, for the person sitting at it', async () => {
+    const response = await fetch(localUrl, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'test_shows_its_work', arguments: {} } }) });
+    expect(JSON.stringify(await response.json())).toContain('\\"opened\\": true');
+    expect(openedHere).toEqual(['http://localhost:3000/projects/a-take']);
   });
 
   it('sends nobody looking for a sign-in service, which this computer does not have', async () => {
@@ -173,7 +196,7 @@ describe('MCP server remote access', () => {
     configureAllowedHosts(['mcp.example.com']);
     remote = buildMcpHttpServer({
       verifier: createTokenVerifier({ authUrl: AUTH_URL, jwtSecret: SECRET }),
-      tools,
+      tools: [...tools, showsItsWork],
       apiUrl: 'http://127.0.0.1:4999',
       publicUrl: 'https://mcp.example.com',
       webUrl: 'https://web.example',
@@ -219,6 +242,13 @@ describe('MCP server remote access', () => {
     expect(foreign.statusCode).toBe(403);
     const preflight = await remote.inject({ method: 'OPTIONS', url: '/mcp', headers: { host: 'mcp.example.com', origin: 'https://web.example' } });
     expect(preflight.statusCode).toBe(401);
+  });
+
+  it('gives a caller from another computer no way to open a window on this one', async () => {
+    const token = await sign();
+    const response = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'mcp.example.com', authorization: `Bearer ${token}` }, payload: body('tools/call', { name: 'test_shows_its_work', arguments: {} }) });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('\\"opened\\": false');
   });
 
   it('accepts the configured public host with the existing bearer and forwards it to localhost API', async () => {

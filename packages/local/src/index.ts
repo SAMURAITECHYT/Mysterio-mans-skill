@@ -14,7 +14,7 @@ import { makeDeps } from '@contentskills/api/deps';
 import { buildServer } from '@contentskills/api/server';
 import { openLocalDatabase } from '@contentskills/db/local';
 import { buildMcpHttpServer } from '@contentskills/mcp-server/server';
-import { localTools, tools } from '@contentskills/mcp-server/tools';
+import { localTools, openInBrowser, tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
 import { localMcpConfig, loadLocalConfig } from './config';
@@ -256,6 +256,9 @@ const mcp = buildMcpHttpServer({
   webUrl: url('web'),
   // No authorizationServer: there is no sign-in service on a person's own computer for a client to be sent to.
   localToken: identity.agentToken,
+  // A recording's page opens in this computer's browser when the person is at it. A caller from another computer
+  // gets the link and opens nothing here.
+  show: remoteAccess ? undefined : openInBrowser,
   remoteAccess,
   logLevel: log.level,
   isDev: true,
