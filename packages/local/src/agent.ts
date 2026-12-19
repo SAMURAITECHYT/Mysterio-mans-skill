@@ -210,14 +210,24 @@ export function isAllowedTool(toolCall: acp.ToolCallUpdate): boolean {
 }
 
 /**
- * A tool call's title as the agent wrote it, made safe to print in the window and the log: no control or direction
- * characters (which could rewrite what the window shows), and no longer than 80 characters.
+ * Words the agent wrote, made safe to show in the window, the log and the browser: no control or direction characters
+ * (which could rewrite what the window shows), and no longer than `max` characters. Empty when there is nothing to show.
  */
-export function shownTitle(title: string | null | undefined): string {
-  const clean = (title ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
-  if (!clean) return 'a tool';
-  return clean.length > 80 ? `${clean.slice(0, 79)}…` : clean;
+export function shown(text: unknown, max = 80): string {
+  const clean = (typeof text === 'string' ? text : '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
+
+/** A tool call's title as the agent wrote it, made safe to print in the window and the log (`shown`). */
+export function shownTitle(title: string | null | undefined): string {
+  return shown(title) || 'a tool';
+}
+
+/**
+ * Why a request could not be handed over, for the browser and the window. The words may be the agent's own (the error
+ * it answered with), so they are shown as `shown` leaves them.
+ */
+const failure = (error: unknown): string => shown((error as Error | null)?.message, 300) || 'Your agent could not take the request.';
 
 /** The answer to a permission request: allow an unattended ContentSkills tool once, refuse anything else. */
 export function answerPermission(request: acp.RequestPermissionRequest): acp.RequestPermissionResponse {
@@ -442,7 +452,8 @@ export function makeAgentLink(options: {
         return;
       }
       if (message.kind === 'stop') {
-        options.say(message.stopReason === 'end_turn' ? `Your agent finished ${where}.` : `Your agent stopped on ${where} (${message.stopReason}).`);
+        // The reason is the agent's own word: it is printed as a tool's title is.
+        options.say(message.stopReason === 'end_turn' ? `Your agent finished ${where}.` : `Your agent stopped on ${where} (${shown(message.stopReason) || 'no reason given'}).`);
         return;
       }
       const { update } = message;
@@ -461,7 +472,7 @@ export function makeAgentLink(options: {
       // connect() has stopped an agent that failed to start, so the next request starts a fresh one.
       if (connection === current) connection = null;
       options.log.warn({ err: error }, 'agent could not be reached');
-      return { t: 'failed', message: (error as Error).message };
+      return { t: 'failed', message: failure(error) };
     }
     try {
       if (!ready.sessions.has(key) && ready.sessions.size >= maxSessions && !closeIdle(ready)) {
@@ -498,7 +509,7 @@ export function makeAgentLink(options: {
         void stop(child);
       }
       options.log.warn({ err: error }, 'agent could not open a session');
-      return { t: 'failed', message: (error as Error).message };
+      return { t: 'failed', message: failure(error) };
     }
   };
 

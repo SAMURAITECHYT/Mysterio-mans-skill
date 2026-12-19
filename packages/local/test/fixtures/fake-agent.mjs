@@ -3,8 +3,9 @@
 // argv[3] is how it behaves: http (a good agent), no-http, silent (never answers), no-session (answers initialize,
 // never session/new), failing-prompt (answers session/prompt with an error), endless (never ends a prompt whose text
 // starts with "stuck" until it is cancelled), deaf (as endless, but ignores the cancel and SIGTERM, and records that it
-// is still working every 50 ms), closable (as http, and it can close a session). Every line it records carries its
-// process id and the time.
+// is still working every 50 ms), closable (as http, and it can close a session), rude (ends a prompt with a stop reason
+// that holds control and direction characters), rude-start (answers initialize with an error that holds them). Every
+// line it records carries its process id and the time.
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -21,6 +22,8 @@ setInterval(() => {}, 60_000);
 if (mode === 'deaf') process.on('SIGTERM', () => note({ ignored: 'SIGTERM' }));
 /** The stuck prompt's id, answered when it is cancelled (endless). */
 let stuck = null;
+/** What a rude agent writes where its own words are shown: it clears the screen, turns the line round and adds a line. */
+const RUDE = '\u001b[2J\u001b[1;1Hmax_tokens\u202e\r\nFAKE LINE';
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const message = JSON.parse(line);
@@ -33,6 +36,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       stuck = null;
       return;
     case 'initialize':
+      if (mode === 'rude-start') return send({ id: message.id, error: { code: -32603, message: RUDE } });
       return send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: mode !== 'no-http' }, ...(mode === 'closable' ? { sessionCapabilities: { close: {} } } : {}) }, authMethods: [] } });
     case 'session/close':
       return send({ id: message.id, result: {} });
@@ -41,6 +45,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       return send({ id: message.id, result: { sessionId: `s${nextId++}` } });
     case 'session/prompt': {
       if (mode === 'failing-prompt') return send({ id: message.id, error: { code: -32603, message: 'the model is not available' } });
+      if (mode === 'rude') return send({ id: message.id, result: { stopReason: RUDE } });
       const { sessionId } = message.params;
       if ((mode === 'endless' || mode === 'deaf') && message.params.prompt?.[0]?.text?.startsWith('stuck')) {
         stuck = message.id;

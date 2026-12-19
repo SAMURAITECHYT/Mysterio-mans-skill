@@ -195,6 +195,15 @@ describe('the agent link', () => {
     expect(said.filter((line) => line.startsWith('Your agent could not finish'))).toHaveLength(2);
   });
 
+  it('shows the agent’s own stop reason and its own error without control or direction characters', async () => {
+    const rude = start('rude');
+    await rude.link.send({ text: 'hello', project: 'a' });
+    await rude.until(() => rude.said.some((line) => line.startsWith('Your agent stopped on')));
+    expect(rude.said).toContain('Your agent stopped on "a" ([2J [1;1Hmax_tokens FAKE LINE).');
+    // What the route answers the browser with, and the window prints for a request that is sent again.
+    expect(await start('rude-start').link.send({ text: 'hello' })).toEqual({ t: 'failed', message: '[2J [1;1Hmax_tokens FAKE LINE' });
+  });
+
   it('says so when the agent cannot reach an MCP server over HTTP', async () => {
     const { link } = start('no-http');
     const result = await link.send({ text: 'hello' });
