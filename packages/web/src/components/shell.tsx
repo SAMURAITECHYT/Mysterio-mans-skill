@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { meQuery } from '@/lib/queries/me';
 import { ago, videoState } from '@/lib/video-state';
 import { projectsQuery } from '@/lib/queries/projects';
+import { blotatoLink } from '@/lib/blotato-link';
 import { env } from '@/lib/env';
 import { clearRemoteAccessToken } from '@/lib/api';
 import { authClient } from '@/lib/supabase/browser';
@@ -22,6 +23,8 @@ const LINKS = [
   { href: '/gallery', label: 'Gallery', icon: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15 9h.01' },
   { href: '/settings', label: 'Connect and settings', icon: 'M5 7h9M18 7h1M5 17h1M10 17h9M16 5v4M8 15v4' },
 ];
+
+const BLOTATO = blotatoLink({ signUpUrl: env.signUpUrl, ownInstall: env.localMode || env.remoteAccess });
 
 function NavIcon({ path, size = 18 }: { path: string; size?: number }) {
   return (
@@ -119,6 +122,13 @@ export function Shell({ children }: { children: ReactNode }) {
               </span>
             </Link>
           ))}
+          <a href={BLOTATO.href} target="_blank" rel="noopener" onClick={close}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              <NavIcon path="M20 4L10.5 13.5M20 4l-6 16-3.5-6.5L4 10z" />
+              {BLOTATO.label}
+            </span>
+            <NavIcon path="M8 16L16 8M9 8h7v7" size={14} />
+          </a>
           {env.oldVideoCreatorUrl && (
             <a href={env.oldVideoCreatorUrl} target="_blank" rel="noopener" onClick={close}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>

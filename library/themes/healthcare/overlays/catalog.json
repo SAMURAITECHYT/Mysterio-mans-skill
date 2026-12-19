@@ -104,6 +104,36 @@
    "piece": "overlays/cta-consult",
    "over": true,
    "description": "Calm closing card with educational disclaimer. Props: title, sub, y."
+  },
+  {
+   "id": "hydration-tracker",
+   "name": "Hydration tracker",
+   "file": "pieces/hydration-tracker.js",
+   "group": "Clinical",
+   "duration": 3.2,
+   "description": "Segmented daily goal bar for calm patient-education trackers (cups, steps, or sessions).",
+   "props": {
+    "label": "Daily goal",
+    "title": "Hydration log",
+    "current": 6,
+    "target": 8,
+    "unit": "cups",
+    "note": "Example tracker \u2014 adjust to your needs"
+   }
+  },
+  {
+   "id": "appointment-summary",
+   "name": "Appointment summary",
+   "file": "pieces/appointment-summary.js",
+   "group": "Clinical",
+   "duration": 3.2,
+   "description": "Compact clinical visit summary card showing specialty, example date, and next step.",
+   "props": {
+    "label": "Visit summary",
+    "specialty": "Primary care follow-up",
+    "date": "Example date",
+    "nextStep": "Bring your updated question list"
+   }
   }
  ]
 }

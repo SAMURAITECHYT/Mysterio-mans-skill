@@ -238,7 +238,7 @@ def check_layout(layout, issues, info):
 
 
 # ---------- captions against the words ----------
-FILLERS = {'um', 'uh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'mm', 'mhm', 'okay', 'ok'}
+FILLERS = {'um', 'uh', 'uhm', 'erm', 'er', 'ah', 'hmm', 'mm', 'mhm', 'okay', 'ok', 'εε', 'εεε', 'εμ', 'εμμ', 'μμ', 'μμμ', 'χμ'}   # Greek hesitations too: the cut takes them out
 # A number can be said one way and written another ("eight" in the caption, "8" from the listener): compare them as the same word.
 NUMBER_WORDS = {w: str(i) for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split())}
 NUMBER_WORDS.update(thirty='30', forty='40', fifty='50', sixty='60', seventy='70', eighty='80', ninety='90', hundred='100', thousand='1000')

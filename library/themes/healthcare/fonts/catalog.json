@@ -1,8 +1,8 @@
 {
  "id": "fonts",
  "title": "Fonts",
- "summary": "One neutral sans for everything and a mono for typed prompts, both bundled with open licences. On a Mac the cards and captions use the system's own San Francisco, which is never shipped with the theme; everywhere else they use Inter, drawn to the same proportions.",
- "usage": "In a piece: SF (the system face, Inter elsewhere) and MONO from kit.js; F.head and F.mono are the bundled faces by name.",
+ "summary": "One neutral sans (Inter) for cards, headings, and captions, and one monospace (JetBrains Mono) for clinical values, labels, and badges \u2014 both bundled under OFL-1.1.",
+ "usage": "In a piece: BODY (Inter) and MONO (JetBrains Mono) from kit.js; F.body and F.mono are the bundled faces by name.",
  "groups": [
   "Sans",
   "Mono"
@@ -17,7 +17,7 @@
     100,
     900
    ],
-   "note": "Cards, title cards and captions wherever San Francisco is not installed.",
+   "note": "Cards, title cards, body copy, and captions.",
    "license": "OFL-1.1"
   },
   {
@@ -29,7 +29,7 @@
     100,
     800
    ],
-   "note": "Typed prompts in the desktop window.",
+   "note": "Numeric readings, reference labels, badges, and pills.",
    "license": "OFL-1.1"
   }
  ]

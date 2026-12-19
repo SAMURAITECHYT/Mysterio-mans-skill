@@ -85,7 +85,7 @@ video then gets that look. Without a reference your agent uses the default theme
 - *Make a 30-second video about 5 ways creators make money* — no camera: your agent writes the script, adds a free voice
   and a visual for every line.
 - *Make a video from ~/Downloads/take1.mov in the gta6 theme* — pick a whole look. Themes: editorial (the default), modern,
-  minimal, cupertino, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
+  minimal, cupertino, healthcare, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
   psychedelic and chalkboard. The **Library** page shows every one, playing.
 
 **Add something specific** (names are under each card in the **Library**: open a theme and look through its tabs)
@@ -112,6 +112,12 @@ video then gets that look. Without a reference your agent uses the default theme
 
 - *Make an effects showcase: me typing /effect text-behind-slice, /effect reel-flythrough … and the result of each*
 - *Put my raw clip and the edited video side by side*
+
+**After the video is made**
+
+- *Pick thumbnail frames for this video* — the sharpest, steadiest, best-lit moments (with your face in them, when
+  you are on screen) on one numbered sheet. Your agent says which numbers it would pick and why; you choose, and the
+  frame is ready at full size.
 
 ## Reviewing, notes and approval
 
@@ -143,7 +149,8 @@ video then gets that look. Without a reference your agent uses the default theme
 - For a talking video, **Changes made** lists each change with an **Undo** button.
 - After **Finish video ✓** the video is kept as it is. **Reopen video** lets you change it again.
 
-**On the Details tab**: **What was made** (every result, with **Download the video** and **Open the quality sheet**),
+**On the Details tab**: **What was made** (every result, with **Download the video** and **Open the quality sheet**;
+once there is a video, **Pick thumbnail frames** puts its best frames there, numbered on one sheet and each at full size),
 **Your files** (add a recording of you talking, pictures or clips, or a voiceover yourself, then tell your agent what
 they are), **All notes**, **Scene by scene**, **Storyboard file**, and **Earlier storyboards**, where **Restore** brings an older
 storyboard back.

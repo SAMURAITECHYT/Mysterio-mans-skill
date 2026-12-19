@@ -113,6 +113,37 @@ describe('rendering through MCP', () => {
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('Only the user can have the video made');
   });
+
+  it('shortlists thumbnail frames once there is a video, and leaves the pick to the user', async () => {
+    const refused = await call('contentskills_start_job', { name: 'unapproved', kind: 'thumbnails' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('there is none yet. Make the video first.');
+
+    // What a job leaves behind: a file, stored and ready.
+    const project = await harness.db.selectFrom('projects').select('id').where('name', '=', 'unapproved').executeTakeFirstOrThrow();
+    const store = async (path: string, contentType: string) => {
+      const key = `users/${USER_A}/projects/${project.id}/${path}`;
+      harness.storage.put(key, 'bytes');
+      await harness.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path, role: 'output', storage_key: key, content_type: contentType, bytes: 5, status: 'ready' }).execute();
+    };
+    await store('out/cut.mp4', 'video/mp4');
+    const started = (await call('contentskills_start_job', { name: 'unapproved', kind: 'thumbnails', count: 8 })).json();
+    expect(started).toMatchObject({ kind: 'thumbnails', status: 'queued' });
+    expect((await call('contentskills_start_job', { name: 'unapproved', kind: 'thumbnails', count: 99 })).isError).toBe(true);
+
+    // The worker's part: the pictures, and the job's own list of them.
+    const made = ['out/thumbnails/07.jpg', 'out/thumbnails/sheet.jpg'];
+    for (const path of made) await store(path, 'image/jpeg');
+    await harness.db.updateTable('jobs').set({ status: 'succeeded', finished_at: new Date(), log: '  07     12.40 s   score 0.91   sharp, steady, face in frame', result: JSON.stringify({ files: made }) }).where('id', '=', started.jobId).execute();
+
+    const done = (await call('contentskills_get_job', { jobId: started.jobId })).json();
+    expect(done.outputs.map((file: { path: string }) => file.path)).toEqual(made);
+    expect(done.outputs.every((file: { url: string | null }) => file.url?.includes('out/thumbnails/'))).toBe(true);
+    expect(done.log).toContain('sharp, steady, face in frame');
+    expect(done.next).toContain('out/thumbnails/sheet.jpg');
+    expect(done.next).toContain('Number N is the file out/thumbnails/NN.jpg');
+    expect(done.next).toContain('the pick is a judgment, and it is theirs');
+  });
 });
 
 describe('writing skills through MCP', () => {

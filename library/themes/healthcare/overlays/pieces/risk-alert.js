@@ -1,6 +1,6 @@
 import {timed, ui, card, h, txt, pill, rawSvg, animateCard, icon, C} from '../../kit.js';
 export const meta = {duration: 3.2, live: true};
-export const defaults = {at: 0, severity: 'Warning sign', title: 'Seek care if symptoms worsen', detail: 'Fever above 39°C, shortness of breath, or sudden pain', y: 230};
+export const defaults = {at: 0, severity: 'Warning sign', title: 'Seek care if symptoms worsen', detail: 'Example warning signs — use clinician-reviewed copy', y: 230};
 export function mount(el, props) {
   const p = timed(defaults, props), root = ui(el);
   const c = card(root, 64, p.y, 952, 224, {background: C.coralSoft, border: `2px solid ${C.coral}`});

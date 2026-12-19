@@ -8,13 +8,13 @@ export function mount(el, props) {
   txt(c, 34, 72, p.metric, 38, {fontWeight: 700, color: C.ink, maxWidth: 600, overflow: 'hidden', textOverflow: 'ellipsis'});
   txt(c, 650, 74, p.value, 36, {fontWeight: 700, color: C.emerald, fontFamily: MONO, width: 268, textAlign: 'right'});
   const bar = h(c, {left: 34, top: 142, width: 884, height: 28, borderRadius: 14, overflow: 'hidden', display: 'flex'});
-  h(bar, {position: 'relative', width: 230, height: 28, background: C.amber});
-  h(bar, {position: 'relative', left: 230, width: 424, height: 28, background: C.emerald});
-  h(bar, {position: 'relative', left: 654, width: 230, height: 28, background: C.coral});
+  h(bar, {position: 'relative', flexShrink: 0, width: 230, height: 28, background: C.amber});
+  h(bar, {position: 'relative', flexShrink: 0, width: 424, height: 28, background: C.emerald});
+  h(bar, {position: 'relative', flexShrink: 0, width: 230, height: 28, background: C.coral});
   const marker = h(c, {left: 34, top: 132, width: 14, height: 48, borderRadius: 7, background: C.ink, border: '3px solid #FFFFFF', boxSizing: 'border-box'});
-  txt(c, 34, 186, 'LOW', 20, {color: C.amber, fontFamily: MONO, fontWeight: 700});
-  txt(c, 412, 186, 'OPTIMAL', 20, {color: C.emerald, fontFamily: MONO, fontWeight: 700});
-  txt(c, 858, 186, 'HIGH', 20, {color: C.coral, fontFamily: MONO, fontWeight: 700});
+  txt(c, 34, 186, 'LOW', 22, {color: C.amber, fontFamily: MONO, fontWeight: 700});
+  txt(c, 412, 186, 'OPTIMAL', 22, {color: C.emerald, fontFamily: MONO, fontWeight: 700});
+  txt(c, 850, 186, 'HIGH', 22, {color: C.coral, fontFamily: MONO, fontWeight: 700});
   txt(c, 520, 26, p.note, 22, {color: C.dim, width: 398, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis'});
   return {seek(t0) {
     const T = p.at + t0;

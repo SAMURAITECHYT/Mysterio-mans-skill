@@ -47,6 +47,7 @@ export interface JobInput {
   example?: 'faceless-ai-voice' | 'talking-head';
   cols?: number;
   density?: number;
+  count?: number;
   styleName?: string;
   partial?: boolean;
   all?: boolean;
@@ -270,6 +271,9 @@ export function makeJobService(deps: {
       case 'qa':
         if (!input.preview && !project.madeAt) return missing('The quality check looks at the finished video, and there is none yet. Make the video first, or pass "preview": true to check the storyboard’s placement, captions and text.');
         return valid();
+      case 'thumbnails':
+        // It only reads the finished video, so it needs no approval and no valid storyboard: only the video itself.
+        return (await uploaded(userId, name, 'out/cut.mp4')) ? null : missing('Thumbnail frames are picked from the finished video, and there is none yet. Make the video first.');
       case 'lean':
         // A draft for looking at, not the video: like stills, it needs a valid storyboard but no approval.
         if (project.kind !== 'footage') return missing('A lean draft is for talking-head videos. Start a "make" for this one.');

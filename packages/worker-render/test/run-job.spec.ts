@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PipelineCommand } from '../src/commands';
 import { pipelineEnv, type RunCommand } from '../src/run-command';
-import { commandsFor } from '../src/commands';
-import { runJob, timingsReport, type JobDeps } from '../src/run-job';
+import { commandsFor, isQuickKind } from '../src/commands';
+import { runJob, timingsReport, type FirstVideoReport, type JobDeps } from '../src/run-job';
 
 const USER = '7b0b6a7e-5d1c-4a0e-9a53-0d6c3a1f2b10';
 let db: Db;
@@ -47,7 +47,7 @@ const runCommand: RunCommand = async (command, { pipelineDir: root, onOutput, en
 
 const deps = (): JobDeps => ({ db, storage, pipelineDir, cacheDir: join(pipelineDir, '.worker-cache'), runCommand, builtinThemes: new Set(['glass']), log: { info: () => {}, error: () => {} } });
 
-async function queueJob(kind: 'make' | 'stills' | 'footage' | 'trim' | 'patch' | 'template' | 'clip' | 'style' | 'graphics' | 'preview', input: Record<string, unknown> = {}) {
+async function queueJob(kind: 'make' | 'stills' | 'footage' | 'trim' | 'patch' | 'template' | 'clip' | 'style' | 'graphics' | 'preview' | 'thumbnails', input: Record<string, unknown> = {}) {
   await db.updateTable('jobs').set({ status: 'failed' }).where('status', 'in', ['queued', 'running']).execute();
   const project = await db.selectFrom('projects').select(['revision', 'storyboard', 'plan']).where('id', '=', projectId).executeTakeFirstOrThrow();
   // As the API does on every save: the storyboard of this revision, kept for the job to run.
@@ -271,6 +271,45 @@ describe('a render job', () => {
     expect(ran[0]!.command).toMatchObject({ script: 'template.mjs', args: ['watchlist', 'projects/video/template-spec.json', 'video'] });
     expect(JSON.parse(ran[0]!.seen.spec!)).toEqual({ title: 'Five videos', items: [] });
     expect(storage.keys().some((key) => key.endsWith('template-spec.json'))).toBe(false);
+  });
+
+  it('keeps a shortlist of thumbnail frames, and no frame of the longer one it replaces', async () => {
+    /** Stands in for thumbnails.mjs: a new folder in place of the old one, with this many frames. */
+    const shortlist = (frames: number) => (dir: string) => {
+      rmSync(join(dir, 'out/thumbnails'), { recursive: true, force: true });
+      mkdirSync(join(dir, 'out/thumbnails'), { recursive: true });
+      for (let n = 1; n <= frames; n++) writeFileSync(join(dir, `out/thumbnails/0${n}.jpg`), `frame ${n} of ${frames}`);
+      writeFileSync(join(dir, 'out/thumbnails/sheet.jpg'), `sheet of ${frames}`);
+      writeFileSync(join(dir, 'out/thumbnails/thumbnails.json'), JSON.stringify({ frames }));
+      return 0;
+    };
+    const stored = async () => (await db.selectFrom('files').select('path').where('project_id', '=', projectId).where('path', 'like', 'out/thumbnails/%').orderBy('path').execute()).map((file) => file.path.slice('out/thumbnails/'.length));
+    const inStorage = () => storage.keys().filter((key) => key.includes('/out/thumbnails/')).map((key) => key.split('/').pop()).sort();
+    const others = async () => (await db.selectFrom('files').select('path').where('project_id', '=', projectId).where('path', 'not like', 'out/thumbnails/%').orderBy('path').execute()).map((file) => file.path);
+
+    behaviour = shortlist(3);
+    const first = await queueJob('thumbnails', { count: 12 });
+    await runJob(deps(), first);
+    expect(ran.map((entry) => `${entry.command.script} ${entry.command.args.join(' ')}`)).toEqual(['thumbnails.mjs video --count 12']);
+    expect(await jobRow(first)).toMatchObject({ status: 'succeeded', result: { files: ['01.jpg', '02.jpg', '03.jpg', 'sheet.jpg', 'thumbnails.json'].map((name) => `out/thumbnails/${name}`) } });
+    expect(await stored()).toEqual(['01.jpg', '02.jpg', '03.jpg', 'sheet.jpg', 'thumbnails.json']);
+    const before = await others();
+
+    // Fewer frames the second time: number 3 of the first run must not be offered as a frame of this one.
+    behaviour = shortlist(2);
+    const second = await queueJob('thumbnails', { count: 4 });
+    await runJob(deps(), second);
+    expect((await jobRow(second)).result).toEqual({ files: ['01.jpg', '02.jpg', 'sheet.jpg', 'thumbnails.json'].map((name) => `out/thumbnails/${name}`) });
+    expect(await stored()).toEqual(['01.jpg', '02.jpg', 'sheet.jpg', 'thumbnails.json']);
+    expect(inStorage()).toEqual(['01.jpg', '02.jpg', 'sheet.jpg', 'thumbnails.json']);
+    expect(await storage.readText(storageKey(USER, projectId, 'out/thumbnails/01.jpg'))).toBe('frame 1 of 2');
+    // Nothing else of the project goes with it.
+    expect(await others()).toEqual(before);
+
+    // A run that fails, whatever it left of the folder, leaves the stored shortlist alone.
+    behaviour = (dir) => (rmSync(join(dir, 'out/thumbnails'), { recursive: true, force: true }), 1);
+    await runJob(deps(), await queueJob('thumbnails'));
+    expect(await stored()).toEqual(['01.jpg', '02.jpg', 'sheet.jpg', 'thumbnails.json']);
   });
 
   it('captures a page and measures a reel, keeping the measured style in the project', async () => {
@@ -518,6 +557,34 @@ describe('a render job', () => {
     expect(job.status).toBe('failed');
     expect(job.error).not.toContain('secret');
   });
+
+  it('reports a project’s first video once, as made or failed, and no other job', async () => {
+    const reports: FirstVideoReport[] = [];
+    const reporting = { ...deps(), reportFirstVideo: async (report: FirstVideoReport) => void reports.push(report) };
+    const run = async (kind: 'make' | 'stills', exitCode: number | 'crash', video: string | null, input = {}) => {
+      behaviour = (dir) => {
+        if (video) writeFileSync(join(dir, 'out/cut.mp4'), video);
+        if (exitCode === 'crash') throw new Error('crashed');
+        return exitCode;
+      };
+      await runJob(reporting, await queueJob(kind, input));
+      return reports.splice(0);
+    };
+    const report = (outcome: FirstVideoReport['outcome'], isDraft = false) => [{ outcome, ownerId: USER, projectId, isDraft }];
+    const forgetVideo = () => db.updateTable('projects').set({ made_at: null }).where('id', '=', projectId).execute();
+
+    await forgetVideo();
+    expect(await run('stills', 1, null)).toEqual([]);
+    expect(await run('make', 1, null)).toEqual(report('failed'));
+    expect(await run('make', 'crash', null)).toEqual(report('failed'));
+    expect(await run('make', 0, 'first video', { scale: 0.5 })).toEqual(report('created', true));
+    expect(await run('make', 0, 'made again')).toEqual([]);
+    expect(await run('make', 1, null)).toEqual([]);
+
+    // A video that fails its quality check is still a video the user can watch.
+    await forgetVideo();
+    expect(await run('make', 1, 'not good enough')).toEqual(report('created'));
+  });
 });
 
 describe('several jobs asked of one video', () => {
@@ -578,6 +645,16 @@ describe('what each job runs', () => {
     // A value that is not what the flag takes is left out, never passed on.
     expect(run('voice', { recording: 'voice/take.wav', shots: ['a', '--list'] })).toEqual(['voice.mjs video --from projects/video/voice/take.wav']);
     expect(run('cut', { raw: 'raw/take.mp4', gap: '--list' })).toEqual(['cut.mjs video projects/video/raw/take.mp4']);
+  });
+
+  it('picks thumbnail frames with the pipeline’s own command, in the line for short jobs', () => {
+    expect(run('thumbnails', {})).toEqual(['thumbnails.mjs video']);
+    expect(run('thumbnails', { count: 8 })).toEqual(['thumbnails.mjs video --count 8']);
+    // Only a whole number the command takes is passed on.
+    for (const count of [3, 25, 8.5, '8', '--count', null]) expect(run('thumbnails', { count }), String(count)).toEqual(['thumbnails.mjs video']);
+    // Seconds of work on a video that is already made: it does not wait behind another project's long job.
+    expect(isQuickKind('thumbnails')).toBe(true);
+    expect(isQuickKind('make')).toBe(false);
   });
 });
 

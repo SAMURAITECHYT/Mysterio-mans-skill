@@ -14,7 +14,16 @@
    "group": "Title cards",
    "piece": "text/headline-slam",
    "tall": true,
-   "description": "Kicker, bold headline, and supporting note. Props: kicker, headline, note, ground."
+   "description": "Kicker, bold headline, and supporting note. Props: kicker, headline, note, ground.",
+   "props": {
+    "kicker": "Health Brief",
+    "lines": [
+     "Clear steps for",
+     "*better sleep.*"
+    ],
+    "note": "Example explainer \u2014 general information only",
+    "ground": "dark"
+   }
   },
   {
    "id": "statement",
@@ -22,7 +31,13 @@
    "group": "Title cards",
    "piece": "text/statement",
    "tall": true,
-   "description": "Single calm clinical statement with teal rule. Props: text, ground."
+   "description": "Single calm clinical statement with teal rule. Props: text, ground.",
+   "props": {
+    "statement": "Prevention starts long before symptoms appear.",
+    "tag": "",
+    "foot": "",
+    "ground": "dark"
+   }
   },
   {
    "id": "big-number",
@@ -30,7 +45,13 @@
    "group": "Title cards",
    "piece": "text/big-number",
    "tall": true,
-   "description": "Animated count-up figure with label and source note. Props: value, label, note, ground."
+   "description": "Animated count-up figure with label and source note. Props: value, label, note, ground.",
+   "props": {
+    "value": "42",
+    "label": "example daily target (minutes)",
+    "note": "Example figure \u2014 illustrative only",
+    "ground": "dark"
+   }
   },
   {
    "id": "quote-card",
@@ -46,7 +67,16 @@
    "group": "Title cards",
    "piece": "text/end-card",
    "tall": true,
-   "description": "Closing card with educational tag. Props: title, sub, tag, ground."
+   "description": "Closing card with educational tag. Props: title, sub, tag, ground.",
+   "props": {
+    "lines": [
+     "Stay",
+     "*informed.*"
+    ],
+    "action": "Follow for clear, science-first explainers.",
+    "tag": "Educational content",
+    "ground": "dark"
+   }
   },
   {
    "id": "keyword-slam",
@@ -62,7 +92,13 @@
    "group": "Overlays",
    "piece": "text/corner-labels",
    "over": true,
-   "description": "Two quiet context pills in the top corners. Props: left, right, y."
+   "description": "Two quiet context pills in the top corners. Props: left, right, y.",
+   "props": {
+    "topLeft": "Health",
+    "topRight": "Example",
+    "bottomLeft": "",
+    "bottomRight": ""
+   }
   }
  ]
 }

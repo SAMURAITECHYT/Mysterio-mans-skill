@@ -58,7 +58,9 @@ which the rough draft fills in.
   `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
   `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
   multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
-  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  `.tools/transcribe-models`) for other languages. A language whose row names a `"transcriber"` is heard by that model
+  instead: Greek (`"el-GR"`) by the pinned, verified `Systran/faster-whisper-large-v3` (about 3 GB, downloaded once, and
+  several times slower than `small` on the CPU), with a Greek prompt that keeps hesitations, which the cut then takes out. The first draft of a clip (`draft`, before there is a storyboard to
   say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
   the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
@@ -589,6 +591,29 @@ The transcript is reused when the finished audio is identical (a fingerprint of 
 `out/heard-audio.txt`), so a picture-only note does not listen to the whole video again. The format, loudness and
 black/frozen-picture checks still run over the whole file (seconds). Measuring happens in the worker's browser; the checks are the pipeline's own.
 
+## Thumbnail frames
+
+After the video is made, job kind `thumbnails` (optional `"count"`, 4 to 24, default 12) shortlists its best frames for
+a thumbnail; it needs no approval and takes seconds. It reads `out/cut.mp4` and writes `out/thumbnails/`: `sheet.jpg`,
+a contact sheet where every frame has its number and its time, the frames themselves at the video's full size as
+`01.jpg`, `02.jpg` … (number 7 is `07.jpg`), and `thumbnails.json` (per number: the time, the scores and a short
+reason). A second run replaces the first. On the pipeline itself: `node pipeline/thumbnails.mjs <project> [--count N]`.
+
+The shortlist is measured, the pick is not. Up to 240 moments spread over the whole video are scored from 0 to 1 on
+four things, and the best are kept, at least a second apart (further on a long video) and shared out between scenes,
+so one good scene cannot take every place:
+
+| Measured | Weight | What scores well |
+|---|---|---|
+| Sharp | 0.30 | Fine detail, against the sharpest frames of this video |
+| Steady | 0.30 | The picture hardly moves between the frames just before and after, so nothing is mid-motion or mid-transition |
+| Face | 0.25 | A face in the frame, more the larger it is (full marks from 5% of the picture) |
+| Light | 0.15 | Good contrast, with little of the picture crushed to black or blown out to white |
+
+A blank frame (near black, near white, one flat colour) is never offered. Which of the frames makes the best thumbnail
+(the expression, the text on it, what it promises) is a judgment: the agent looks at the sheet, says which numbers it
+would pick and why, and the user chooses. A short video gives fewer frames than asked for.
+
 
 ## Split-screen avatar videos (recipe)
 
@@ -704,6 +729,7 @@ names its theme (`"theme": "gta6"`).
 | `gta6` | Comic-panel coastal sunset, inspired by GTA VI cover art: angled panels with pale gutters, pink-violet-orange skies, ink outlines, chunky gradient lettering. |
 | `minimal` | Quiet product-launch explainer: one hero object on near-black (or warm light grey), the caption is one line at the top revealed word by word (bold, italic-serif or blue-highlight emphasis), Apple-like cards, chips, gauges and ticking numbers. Full-frame `scenes/` timed to the voice. |
 | `cupertino` | Quiet phone and desktop look: white system cards (a note, an alert, a chat, notifications, widgets, a dock, a profile grid) that drop in on a spring above the speaker, small white captions, a blurred backdrop; keynote title cards when there is no speaker. |
+| `healthcare` | Calm clinical look for medical and science explainers: crisp white cards with semantic status colours (vitals strip, lab result, reference-range meter, care pathway, symptom checklist, medication card, hydration log, appointment summary), Inter and JetBrains Mono type, and high-contrast captions. |
 | `editorial` | Magazine page: colours measured on the footage (daylight paper, aubergine ink, wine, blush), a condensed high-contrast serif with an italic accent word, Didone numerals, small tracked labels, hairline rules and folios; text rises behind a rule, cards glide, soft focus pulls and glides between pictures. Nothing bounces or flashes. |
 | `glass` | Polished frosted glass for fast, professional talking-head edits: milky or smoked glass cards with big rounded corners. Extends `fashion`, so it shares that theme's pieces. |
 | `fashion` | Footage-first and restrained: one white word at a time, letter-by-letter reveals, soft zoom-blur transitions, framed insets. Also the theme for fast edits: operated mock-UI cards, kinetic type, charts read from the project, hard-hitting cuts. |

@@ -193,7 +193,7 @@ not read `.env` (the web app does, when the file is there).
 | API | `SUPABASE_AUTH_URL`, `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `SUPABASE_AUTH_JWT_SECRET`, `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `WEB_URL`, `PREVIEW_URL`, `PREVIEW_SECRET`, `SECRETS_KEY`, `LIBRARY_ASSETS_URL`, `ALLOW_CUSTOM_CODE`, `ALLOW_THEME_PYTHON`, `API_PORT`, `API_HOST`, `TRUST_PROXY`, `LOG_LEVEL`, `NODE_ENV` |
 | MCP server | `SUPABASE_AUTH_URL` | `SUPABASE_AUTH_JWT_SECRET`, `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT`, `MCP_HOST`, `LOG_LEVEL`, `NODE_ENV` |
 | Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `PIPELINE_DIR`, `WEB_URL`, `PREVIEW_PORT`, `PREVIEW_HOST`, `LOG_LEVEL`, `NODE_ENV` |
-| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `PIPELINE_DIR`, `WORKER_CACHE_DIR`, `ALLOW_THEME_PYTHON`, `JOB_TIMINGS`, `LOG_LEVEL`, `NODE_ENV` |
+| Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `PIPELINE_DIR`, `WORKER_CACHE_DIR`, `ALLOW_THEME_PYTHON`, `JOB_TIMINGS`, `POSTHOG_KEY`, `POSTHOG_HOST`, `LOG_LEVEL`, `NODE_ENV` |
 | Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `WEB_PUBLIC_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD`, `NEXT_PUBLIC_LOCAL_MODE`, `NEXT_PUBLIC_REMOTE_ACCESS` |
 
 `env.example` is the complete setting reference, including defaults, local-only overrides and secret-handling notes. Values
@@ -206,10 +206,16 @@ service environment or a checked-in file.
 - `PREVIEW_SECRET` (any long random string) is shared by the API and the preview. `SECRETS_KEY` (32 random bytes,
   base64) is shared by the API and the workers: it seals the keys users store, such as their ElevenLabs key. Losing it
   loses those keys.
+- `POSTHOG_KEY` is for a service that wants to know whether its users get to a video. Set it on the workers to the
+  project key of your own PostHog project, and they send `video/created` when a project's first video is made and
+  `video/failed` when making it did not work. Each carries the user's id, the project's id and whether it was a draft,
+  and nothing the user wrote or made. `POSTHOG_HOST` is only for a project outside PostHog's US cloud. Left empty, which
+  is the default, nothing is sent anywhere; `npm start` never sends anything. If you set it, say so in your privacy policy.
 - `TRUST_PROXY=true` only when the API sits behind a proxy that sets `X-Forwarded-For`.
 - Set `NEXT_PUBLIC_SIGN_UP_URL` only when sign-in uses a login project that belongs to another product, where accounts
   have to be created through that product's own sign-up: "Create an account" on the sign-in page then links to that
-  address. Left empty, people create their account on the sign-in page.
+  address. Left empty, people create their account on the sign-in page. When it is on `my.blotato.com`, the accounts are
+  Blotato's, so the sidebar's link to Blotato opens its app; everywhere else it opens www.blotato.com.
 - Set `NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL` only when this service replaces an older video creator people still need: the
   sidebar then links to it as "Old Video Creator". Left empty, there is no link.
 - Set `NEXT_PUBLIC_SIGN_IN_METHOD=code` only when that login project signs people in with a code sent by email, so its

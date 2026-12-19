@@ -1,11 +1,13 @@
-import {slide, h, set, span, ease, mix} from '../../kit.js';
+import {slide, h, set, span, ease, mix, fit} from '../../kit.js';
 export const meta = {duration: 3.2, live: true};
-export const defaults = {quote: 'Good medicine explains clearly before it prescribes.', by: 'Clinical principle', ground: 'light'};
+export const defaults = {quote: 'Clear explanations help people ask better questions.', by: 'Example note', role: '', ground: 'dark'};
 export function mount(el, props) {
   const p = {...defaults, ...props}, s = slide(el, p);
-  h(s.root, {left: 84, top: s.mid - 250, fontSize: 180, fontWeight: 800, color: s.accent, lineHeight: 1, opacity: .35}, '\u201C');
-  const q = h(s.root, {left: 90, top: s.mid - 140, width: s.w - 180, fontSize: 66, fontWeight: 650, lineHeight: 1.24, color: s.ink}, p.quote);
-  const by = h(s.root, {left: 90, top: s.mid + 170, fontSize: 34, fontWeight: 600, color: s.dim}, `— ${p.by}`);
+  const col = h(s.root, {left: 90, right: 90, top: s.mid, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: 20});
+  h(col, {position: 'relative', fontSize: 150, fontWeight: 800, color: s.accent, lineHeight: .75, opacity: .45}, '\u201C');
+  const qSize = fit('x'.repeat(Math.min(30, Math.max(14, String(p.quote).length / 2.6))), s.w - 180, 62, 42, 0.56);
+  const q = h(col, {position: 'relative', fontSize: qSize, fontWeight: 650, lineHeight: 1.24, color: s.ink, overflowWrap: 'break-word'}, p.quote);
+  const by = h(col, {position: 'relative', fontSize: 34, fontWeight: 600, color: s.dim}, `— ${p.by}${p.role ? ` · ${p.role}` : ''}`);
   return {seek(t) {
     const a = ease(span(t, .1, .5));
     set(q, {opacity: a, transform: `translateY(${mix(18, 0, a)}px)`});

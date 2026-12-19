@@ -25,7 +25,7 @@ export const TRIAL_SCRIPT = 'trial-script.txt';
  * The jobs that take seconds and little of the machine: pictures of a storyboard, a look at a page, a small change to
  * what is already made. On one computer they have a line of their own, so they never wait behind a video being made.
  */
-const QUICK_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(['stills', 'sketch', 'frames', 'footage', 'pace', 'undo', 'trim', 'clip', 'example', 'template', 'carousel', 'graphics']);
+const QUICK_KINDS: ReadonlySet<JobKind> = new Set<JobKind>(['stills', 'sketch', 'frames', 'footage', 'pace', 'undo', 'trim', 'clip', 'example', 'template', 'carousel', 'graphics', 'thumbnails']);
 /** The instant first draft touches no run folder at all, so it can run beside anything: it has a line to itself. */
 export const isInstantKind = (kind: JobKind) => kind === 'draft';
 export const isQuickKind = (kind: JobKind) => QUICK_KINDS.has(kind);
@@ -69,6 +69,11 @@ export function commandsFor(kind: JobKind, context: { project: string; input: Re
       return [{ label: 'Transcribing', script: 'transcribe.mjs', args: [inProject(String(context.input.file)), inProject(context.input.replaceWords === true ? 'words.json' : `transcript-${String(context.input.file).split('/').pop()!.replace(/\.[^.]+$/, '')}.json`)] }];
     case 'qa':
       return [{ label: context.input.preview === true ? 'Quality check (preview)' : 'Quality check', script: 'qa.mjs', args: [project, ...(context.input.preview === true ? ['--preview'] : [])] }];
+    case 'thumbnails': {
+      // Reads the finished video once at a small size and writes a dozen pictures: seconds, like the other quick kinds.
+      const { count } = context.input;
+      return [{ label: 'Picking thumbnail frames', script: 'thumbnails.mjs', args: [project, ...(Number.isInteger(count) && Number(count) >= 4 && Number(count) <= 24 ? ['--count', String(count)] : [])] }];
+    }
     case 'pace':
       // py.mjs runs a pipeline Python script in the pipeline's own environment.
       return [{ label: 'Measuring the pacing', script: 'py.mjs', args: ['pipeline/pace.py', inProject(String(context.input.file))] }];
