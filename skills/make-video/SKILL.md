@@ -45,6 +45,30 @@ no frame sheets for every beat. Edit the storyboard, save it (the save runs the 
 frames at the top of the project page), `"kind": "sketch"` if needed, send the link. One still only for a face-placement question. Python picture effects
 (cut-outs, poster, fly-through, 3D behind the speaker, grades) are rendered by `make`, after approval.
 
+## 0. Language first (every new video)
+
+A video has **one language**: its narration, titles, captions and every word drawn on screen are written in it, and the
+speech transcriber and quality checks follow it. Decide it before you write a single line.
+
+**A clip of someone talking is the exception: nothing comes before `contentskills_edit_clip` (or the "draft" job), and
+that includes this question.** The clip is heard in `settings.me.language` as it is saved (English when it is empty), and
+the graphics you add are written in the language of the transcript you get back. If that transcript is plainly another
+language heard as English (words that make no sentence), say so in one line, offer to save their language
+(`settings.me.language`), and start the draft again: it is heard again in the new language.
+
+1. **Find it.** In this order: what the user said for this video ("in Spanish", "em português"); the language of the script
+   or footage they gave you; `settings.me.language` from `contentskills_get_settings`; the language they are writing to
+   you in.
+2. **Do not ask.** One of those always settles it, and never guess from the user's name or country. When the language is
+   not English and `settings.me.language` is empty, offer once, after the storyboard is saved, to keep it for every
+   video and, on a yes, set `settings.me.language` (pass `me`, `audio`, `captions` and `voice` from `settings` as `own`
+   to `contentskills_update_settings`, so their other preferences stay).
+3. **Write it into the storyboard**: `"language": "pt-BR"` at the top, next to `"title"`, on every new storyboard, even when it
+   equals the user's default, so the project does not change if the default does. Codes: `en-US`, `en-GB`, `pt-BR`, `pt-PT`,
+   `es-ES`, `es-MX`, `fr-FR`, `it-IT`, `de-DE`, `ja-JP`, `zh-CN`, `hi-IN` (`pipeline/languages.json`).
+4. **Write everything in that language**: narration, `title`, piece `props` text, captions. Numbers, names and brands stay as the user
+   writes them.
+
 ## 1. Pick the workflow
 
 | You are given | Workflow | Storyboard has |

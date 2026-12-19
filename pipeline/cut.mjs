@@ -24,7 +24,25 @@ import {join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {root} from './check.mjs';
 import {effectsPython, transcribePython, transcribeModels} from './tools.mjs';
-import {houseLufs} from './settings.mjs';
+import {houseLufs, settings} from './settings.mjs';
+import {languageOf, languageProblem} from './timeline.js';
+
+const languages = JSON.parse(readFileSync(join(root, 'pipeline/languages.json'), 'utf8'));
+
+/** The video's language for a project: its storyboard's "language", else CONTENTSKILLS_LANGUAGE, else settings me.language, else en-US.
+ *  A code that is not one stops the command here, in a sentence. */
+export function projectLanguage(project) {
+  let storyboard = null;
+  if (project) {
+    const file = join(root, 'projects', project, 'storyboard.json');
+    if (existsSync(file)) try { storyboard = JSON.parse(readFileSync(file, 'utf8')); } catch { /* broken or partial storyboard: fall back */ }
+  }
+  const fromStoryboard = typeof storyboard?.language === 'string' && storyboard.language.trim() ? storyboard.language.trim() : null;
+  const fromEnv = typeof process.env.CONTENTSKILLS_LANGUAGE === 'string' && process.env.CONTENTSKILLS_LANGUAGE.trim() ? process.env.CONTENTSKILLS_LANGUAGE.trim() : null;
+  const code = fromStoryboard ?? fromEnv ?? languageOf(null, settings());
+  spokenCode(code, fromStoryboard ? 'language' : fromEnv ? 'CONTENTSKILLS_LANGUAGE' : 'me.language');
+  return code;
+}
 
 const FADE = .008, HIGHPASS = 'highpass=f=80', CEILING = -1.5, CEILING_MARGIN = 1;
 // The house level: the user's voice loudness from settings (audio.voiceLufs; default -14, the social-video level), with
@@ -36,9 +54,36 @@ export function measureLoudness(file, filters = [], target = '') {
   const {stderr} = run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', [...filters, `loudnorm=${target}print_format=json`].join(','), '-f', 'null', '-'], 'Measuring loudness');
   return JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1));
 }
+export const whisperCode = (code = 'en-US') => languages[code]?.whisper ?? code.split('-')[0];
+/** The transcriber's code for a language someone asked for (a flag, CONTENTSKILLS_LANGUAGE, a storyboard, the settings).
+ *  A code that is not one ("pt_br", "zz-ZZ", "../x") is refused here, in a sentence, before a speech model is loaded or
+ *  anything of it reaches a command line. */
+export function spokenCode(code, field = 'language') {
+  const problem = languageProblem(code, field);
+  if (problem) throw Error(problem);
+  return whisperCode(code);
+}
+
+/** True when a cached transcript file exists and matches `language`.
+ *  A transcript without a `language` field is kept unless it was produced by an English-only model (Whisper `*.en`, or
+ *  the Parakeet of the instant draft), so user-supplied word files are not overwritten while words heard as English
+ *  before a video had a language are heard again for a video in another one. */
+export function transcriptMatchesLanguage(file, language) {
+  if (!existsSync(file)) return false;
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof data.language === 'string' && data.language.trim()) return data.language.trim() === whisperCode(language);
+    if (typeof data.transcriber === 'string' && /\.en\b|\bparakeet-tdt-0\.6b-v2\b/.test(data.transcriber)) return whisperCode(language) === 'en';
+    return true;
+  } catch { return false; }
+}
+
 /** Transcribe a recording locally into {words: [{text, start, end}]}. */
-export function transcribe(video, output, {flags = [], quiet = false} = {}) {
-  const r = spawnSync(transcribePython(), [join(root, 'pipeline/transcribe.py'), video, output, transcribeModels(), ...flags], {stdio: ['ignore', quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit']});
+export function transcribe(video, output, {flags = [], quiet = false, language} = {}) {
+  const code = language || process.env.CONTENTSKILLS_LANGUAGE || settings().me?.language || 'en-US';
+  const whisper = spokenCode(code);
+  const langFlags = flags.includes('--language') ? [] : ['--language', whisper];
+  const r = spawnSync(transcribePython(), [join(root, 'pipeline/transcribe.py'), video, output, transcribeModels(), ...flags, ...langFlags], {stdio: ['ignore', quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit']});
   if (r.status !== 0) throw Error('Transcribing failed.');
 }
 
@@ -47,14 +92,14 @@ export function transcribe(video, output, {flags = [], quiet = false} = {}) {
  * and the lost words, so the repeated-take and pause rules never see them. Every word longer than 0.7 s gets its
  * stretch (2 s either side) transcribed again on its own; when that hears more words, they replace the old ones.
  * Then cut.py's repeated-take rule can find the false start. Marks the file so it is done once. */
-function refine(source, wordsFile, dir) {
+function refine(source, wordsFile, dir, language) {
   const data = JSON.parse(readFileSync(wordsFile, 'utf8')); if (data.refined) return;
   let words = data.words; const long = words.filter(w => w.end - w.start > .7), wav = join(dir, '.span.wav'), out = join(dir, '.span.json');
   let fixed = 0;
   for (const w of long) {
     const from = Math.max(0, w.start - 2), to = w.end + 2;
     run('ffmpeg', ['-v', 'error', '-y', '-ss', String(from), '-to', String(to), '-i', source, '-vn', '-ac', '1', '-ar', '16000', wav], 'Cutting a stretch to re-check');
-    try { transcribe(wav, out); } catch { continue; }
+    try { transcribe(wav, out, {language}); } catch { continue; }
     const heard = JSON.parse(readFileSync(out, 'utf8')).words.map(x => ({...x, start: +(x.start + from).toFixed(3), end: +(x.end + from).toFixed(3)}))
       .filter(x => x.start >= from + .3 && x.end <= to - .3);      // the edges of a stretch are heard badly
     if (!heard.length) continue;
@@ -126,15 +171,18 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) try {
   if (!/^[a-z0-9-]+$/.test(project || '') || !video) throw Error('Usage: node pipeline/cut.mjs <project> <video file> [words.json] [--list] [--gap 0.15] [--drop 12-15,40] [--keep 3-4] [--sounds 12.3-12.9]');
   const source = resolve(video), dir = join(root, 'projects', project, 'edit'), target = Number(argv[argv.indexOf('--lufs') + 1]) || HOUSE();
   mkdirSync(dir, {recursive: true});
+  const language = projectLanguage(project);
   const rawWords = join(dir, 'raw-words.json'), planFile = join(dir, '.plan.json'), rough = join(dir, '.rough.mov'), clean = join(dir, 'clean.mp4');
   const draftDir = argv.includes('--draft') ? resolve(argv[argv.indexOf('--draft') + 1]) : null, draft = draftDir && JSON.parse(readFileSync(join(draftDir, 'draft.json'), 'utf8'));
   if (draft) {
     copyFileSync(join(draftDir, 'words.json'), rawWords);
     for (const [flag, v] of [['--drop', draft.drop], ['--keep', draft.keep], ['--segments', join(draftDir, 'draft.json')]]) if (v) argv.push(flag, v);
     forPlan.push('--segments');
-  }
-  else if (given) copyFileSync(resolve(given), rawWords); else if (!existsSync(rawWords)) transcribe(source, rawWords);
-  if (!given && !draft) refine(source, rawWords, dir);
+  } else if (given) {
+    const data = JSON.parse(readFileSync(resolve(given), 'utf8'));
+    writeFileSync(rawWords, JSON.stringify({...data, language: whisperCode(language)}, null, 1) + '\n');
+  } else if (!transcriptMatchesLanguage(rawWords, language)) transcribe(source, rawWords, {language});
+  if (!given && !draft) refine(source, rawWords, dir, language);
 
   run(effectsPython(), [join(root, 'pipeline/cut.py'), source, rawWords, planFile, ...argv.filter((a, i) => forPlan.includes(a) || forPlan.includes(argv[i - 1]))], 'Planning the cut');
   const plan = JSON.parse(readFileSync(planFile, 'utf8')); rmSync(planFile);
