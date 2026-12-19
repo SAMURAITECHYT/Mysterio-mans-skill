@@ -1,5 +1,6 @@
 // Tests for what pipeline/transcribe.py checks before it loads a speech model — run with:
-//   node --test pipeline/transcribe.test.mjs   (needs ffmpeg and the installed transcriber: run it from the run folder, .pipeline/)
+//   node --test pipeline/transcribe.test.mjs   (needs ffmpeg and the installed transcriber: run it from the run folder, .pipeline/;
+//   where it is not installed, the tests are skipped)
 // Nothing is downloaded: the transcriber runs offline, and the tests that need the English model are skipped without it.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -9,6 +10,7 @@ import {join} from 'node:path';
 import {after, test} from 'node:test';
 import {root, transcribeModels, transcribePython} from './tools.mjs';
 
+let skip = false; try { transcribePython(); transcribeModels(); } catch (error) { skip = error.message; }
 const dir = mkdtempSync(join(tmpdir(), 'transcribe-test-')), sound = join(dir, 'tone.wav');
 after(() => rmSync(dir, {recursive: true, force: true}));
 spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=1', '-ar', '16000', '-ac', '1', sound]);
@@ -30,7 +32,7 @@ function installed(name) {
   return made;
 }
 
-test('a model folder whose files are not the pinned ones is refused before anything is loaded', () => {
+test('a model folder whose files are not the pinned ones is refused before anything is loaded', {skip}, () => {
   const {models, to} = folder('small');
   for (const file of ['config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt']) writeFileSync(join(to, file), 'not the model');
   const changed = hear(models, '--language', 'pt');
@@ -44,7 +46,7 @@ test('a model folder whose files are not the pinned ones is refused before anyth
   assert.match(missing.said, /^Whisper model "small" is missing expected file "config\.json"/m);
 });
 
-test('a file the loader would read in place of a verified one is refused, though every pinned file is right', t => {
+test('a file the loader would read in place of a verified one is refused, though every pinned file is right', {skip}, t => {
   const made = installed('small.en');
   if (!made) return t.skip('the English speech model is not installed');
   assert.equal(hear(made.models).status, 0, 'the installed model itself passes the check and loads');
@@ -60,7 +62,7 @@ test('a file the loader would read in place of a verified one is refused, though
   assert.equal(hear(made.models).status, 0);
 });
 
-test('a model that is not on this computer and cannot be fetched says so in a sentence', () => {
+test('a model that is not on this computer and cannot be fetched says so in a sentence', {skip}, () => {
   const r = hear(mkdtempSync(join(dir, 'empty-')), '--language', 'pt');
   assert.equal(r.status, 1);
   assert.match(r.said, /^The speech model for languages other than English \("small", about 480 MB\) is not on this computer yet and could not be downloaded from huggingface\.co/m);
