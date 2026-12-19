@@ -36,6 +36,10 @@ export async function fonts() {
   })();
 }
 const declared = new Set();
+/** Greek letters in every font: a face of Noto Sans covering only the Greek ranges, declared under the font's own name
+ *  BEFORE the font itself. The font is tried first, so one that has Greek keeps its own letters; for a letter it lacks,
+ *  Chrome falls through to this face instead of a system font. */
+export const greekFallback = family => `@font-face{font-family:"${family}";src:url("/library/_shared/fonts/NotoSans-Variable.ttf");font-weight:100 900;unicode-range:U+0370-03FF,U+1F00-1FFF;font-display:block}`;
 /** Declare and load the style's fonts (display, text, captions), wherever they are bundled. */
 export async function loadStyleFonts(style) {
   if (!style) return;
@@ -45,7 +49,7 @@ export async function loadStyleFonts(style) {
     const f = index[family]; if (!f) { console.warn(`Style font "${family}" is not bundled in any theme; the theme's own font is kept.`); continue; }
     if (!declared.has(family)) {
       declared.add(family); const tag = document.createElement('style');
-      tag.textContent = `@font-face{font-family:"${family}";src:url("/library/themes/${f.theme}/fonts/${f.file}");font-weight:${f.file.includes('Variable') ? '100 900' : f.weight ?? 400};font-display:block}`;
+      tag.textContent = greekFallback(family) + `\n@font-face{font-family:"${family}";src:url("/library/themes/${f.theme}/fonts/${f.file}");font-weight:${f.file.includes('Variable') ? '100 900' : f.weight ?? 400};font-display:block}`;
       document.head.append(tag);
     }
     await document.fonts.load(`400 20px "${family}"`); await document.fonts.load(`800 20px "${family}"`);

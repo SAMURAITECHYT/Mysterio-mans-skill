@@ -41,6 +41,8 @@ export function mountCaptions(el, style, words) {
   ensure('cap-base', base); ensure('cap-css-' + style.id, style.css);
   el.classList.add('cap-host');
   const box = document.createElement('div'); box.className = `cap cap-${style.id}`; el.append(box);
+  // Greek words are marked as Greek, so that capitals drop their accents as Greek is written (ΑΤΟΝΙΑ, not ΑΤΟΝΊΑ).
+  if (words?.some(w => /[\u0370-\u03ff\u1f00-\u1fff]/.test(w.text))) box.lang = 'el';
   const list = phrases(words, style.group);
   let shown = null;
   return {
