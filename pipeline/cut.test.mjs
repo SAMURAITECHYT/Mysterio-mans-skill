@@ -41,3 +41,8 @@ test('words of another language are told apart by their own letters, and a stutt
   assert.deepEqual(dropped('Isso é é muito bom.', 'pt'), ['é: stutter']);      // and "é" was no word at all
   assert.deepEqual(dropped('これ これ は 本 です。', 'ja'), ['これ: stutter']);
 });
+
+test('a Greek recording loses its own hesitations and keeps its words', {skip}, () => {
+  assert.deepEqual(dropped('Λοιπόν εεε, πίνε νερό, εμ, κάθε μέρα.', 'el'), ['εεε,: filler', 'εμ,: filler']);
+  assert.deepEqual(dropped('Λοιπόν εεε, πίνε νερό, εμ, κάθε μέρα.', 'pt'), []);      // the Greek list is for Greek only
+});

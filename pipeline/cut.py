@@ -38,7 +38,8 @@ heard = json.loads(Path(words_file).read_text(encoding='utf-8'))
 words = heard['words']
 # The language the words were heard in, as the transcriber names it ("pt"; pipeline/transcribe.py and listen.py write it).
 # A file without one is English, as every transcript was before a video had a language.
-ENGLISH = (heard.get('language') or 'en') == 'en'
+LANGUAGE = heard.get('language') or 'en'
+ENGLISH = LANGUAGE == 'en'
 def plain(text):
     """A word as it is compared with another. English: letters a-z, digits and the apostrophe, as always. Any other
     language keeps its own letters and accents: stripped to a-z, "é" would be no word at all and "avó" and "avô" one word."""
@@ -49,15 +50,19 @@ n = len(words)
 reason = [None] * n
 
 # ---- what to drop
-# The filler words, and the small words of the repeated-take rule below, are English. In a recording in another language
-# no word is dropped for being a filler: "um" is Portuguese for "a", "er" German for "he", "ah" and "mm" words elsewhere.
-FILLERS = {'um', 'umm', 'uh', 'uhh', 'uhm', 'er', 'erm', 'ah', 'hmm', 'mm', 'mhm'} if ENGLISH else set()
+# The filler words are those of the recording's language, and the small words of the repeated-take rule below are
+# English. A language with no list here has no word dropped for being a filler: "um" is Portuguese for "a", "er" German
+# for "he", "ah" and "mm" words elsewhere. Greek hesitations are written as a drawn-out "ε" or "μ".
+FILLERS = {
+    'en': {'um', 'umm', 'uh', 'uhh', 'uhm', 'er', 'erm', 'ah', 'hmm', 'mm', 'mhm'},
+    'el': {'εε', 'εεε', 'εμ', 'εμμ', 'μμ', 'μμμ', 'χμ'},
+}.get(LANGUAGE, set())
 SMALL = set("a an the of to in on at by for from with as and or but so if than then that this these those it its it's i you we they he she "
             "my your our their is are was were be been am do does did have has had will would can could not no all some any each every".split())
 comma = lambda i: 0 <= i < n and words[i]['text'].rstrip().endswith((',', '…', '...'))
 for i in range(n):
-    if not ENGLISH: break
     if norm[i] in FILLERS: reason[i] = 'filler'
+    elif not ENGLISH: continue
     elif norm[i] == 'like' and comma(i) and (i == 0 or comma(i - 1)): reason[i] = 'filler'          # ", like, "
     elif norm[i] == 'you' and i + 1 < n and norm[i + 1] == 'know' and comma(i + 1) and (i == 0 or comma(i - 1)): reason[i] = reason[i + 1] = 'filler'
 live = [i for i in range(n) if not reason[i]]
