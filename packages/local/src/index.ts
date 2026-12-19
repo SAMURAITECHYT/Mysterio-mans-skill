@@ -17,8 +17,8 @@ import { buildMcpHttpServer } from '@contentskills/mcp-server/server';
 import { localTools, tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
-import type { TokenVerifier } from '@contentskills/shared';
 import { localMcpConfig, loadLocalConfig } from './config';
+import { loadIdentity, localVerifier } from './identity';
 import { writePrivateJson } from './private-config';
 import { createFileStorage } from '@contentskills/storage';
 import { isInstantKind, isQuickKind } from '@contentskills/worker-render/commands';
@@ -27,7 +27,6 @@ import { runPipelineCommand } from '@contentskills/worker-render/run-command';
 import { runJob } from '@contentskills/worker-render/run-job';
 import { builtinThemesOf, writeThemeFolder } from '@contentskills/worker-render/workspace';
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -76,34 +75,13 @@ if (process.env.PIPELINE_DIR === undefined) {
 }
 
 // --- What makes this install this install: made once, kept in .data/local.json
-interface Identity {
-  userId: string;
-  /** What the web app sends: the person. */
-  userToken: string;
-  /** What an agent that sends nothing is given: it can do everything but what only the person may (approve, finish). */
-  agentToken: string;
-  storageSecret: string;
-  previewSecret: string;
-  secretsKey: string;
-}
 mkdirSync(dataDir, { recursive: true });
 const identityFile = join(dataDir, 'local.json');
-const secret = () => randomBytes(32).toString('base64url');
-const identity: Identity = existsSync(identityFile)
-  ? (JSON.parse(readFileSync(identityFile, 'utf8')) as Identity)
-  : { userId: randomUUID(), userToken: secret(), agentToken: secret(), storageSecret: secret(), previewSecret: secret(), secretsKey: randomBytes(32).toString('base64') };
-if (!existsSync(identityFile)) writeFileSync(identityFile, `${JSON.stringify(identity, null, 2)}\n`, { mode: 0o600 });
+const identity = loadIdentity(identityFile);
 const localMcpConfigFile = join(dataDir, 'mcp.json');
 writePrivateJson(localMcpConfigFile, localMcpConfig(config, identity.agentToken));
 
-/** No accounts here: the two tokens of this install stand for its one user, as themselves or through their agent. */
-const verifier: TokenVerifier = {
-  async verify(token) {
-    const who = token === identity.userToken ? null : token === identity.agentToken ? 'local-agent' : undefined;
-    if (who === undefined) return { t: 'invalid', reason: 'This is not a token of this install.' };
-    return { t: 'ok', identity: { userId: identity.userId, email: 'you@this-computer', expiresAt: Math.floor(Date.now() / 1000) + 3600, clientId: who } };
-  },
-};
+const verifier = localVerifier(identity);
 
 say('Starting ContentSkills on this computer…');
 const database = await openLocalDatabase(join(dataDir, 'db'));
@@ -177,7 +155,7 @@ const TYPES: Record<string, string> = {
 // here; `npm run theme:export -- <name>` calls it.
 api.post('/local/themes/:slug/export', async (request, reply) => {
   const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
-  if (token !== identity.userToken && token !== identity.agentToken) return reply.status(401).send({ message: 'This is only for this computer’s own user.' });
+  if (!token || (await verifier.verify(token)).t !== 'ok') return reply.status(401).send({ message: 'This is only for this computer’s own user.' });
   const { slug } = request.params as { slug: string };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) return reply.status(400).send({ message: 'A theme name uses lowercase letters, digits and hyphens.' });
   const row = await db.selectFrom('themes').select(['id', 'slug', 'title', 'extends', 'manifest']).where('owner_id', '=', identity.userId).where('slug', '=', slug).executeTakeFirst();
