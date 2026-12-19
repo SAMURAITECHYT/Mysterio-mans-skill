@@ -1,5 +1,5 @@
 import { ApiSpec, createApiClient } from '@contentskills/api-schema';
-import { isAllowedHost, isLocalHost, isLocalOrigin, isLoopbackHost, requestToken, type TokenVerifier } from '@contentskills/shared';
+import { bearerToken, isAllowedHost, isLocalHost, isLocalOrigin, isLoopbackHost, type TokenVerifier } from '@contentskills/shared';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createMcpServer } from './mcp';
@@ -64,7 +64,7 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
         });
       }
       // Remote mode never falls back to localToken, including when a proxy rewrites Host to loopback.
-      if (request.url.split('?')[0] === '/mcp' && !requestToken(request.headers.authorization, request.headers.cookie)) {
+      if (request.url.split('?')[0] === '/mcp' && !bearerToken(request.headers.authorization)) {
         return reply.status(401).header('www-authenticate', `Bearer resource_metadata="${options.publicUrl}${METADATA_PATH}/mcp"`).send({
           jsonrpc: '2.0',
           error: { code: -32001, message: 'Sign in to ContentSkills to use this server.' },
@@ -98,7 +98,7 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
 
   app.post('/mcp', async (request, reply) => {
     // Running on the user's own machine there are no accounts: an agent that sends no token is their agent.
-    const token = requestToken(request.headers.authorization, request.headers.cookie) ?? (!options.remoteAccess && isLoopbackHost(request.headers.host) ? options.localToken ?? null : null);
+    const token = bearerToken(request.headers.authorization) ?? (!options.remoteAccess && isLoopbackHost(request.headers.host) ? options.localToken ?? null : null);
     const api = createApiClient(ApiSpec, { baseUrl: options.apiUrl, getToken: () => token, fetch: options.fetch });
 
     // Two ways in: an OAuth access token from the auth project, verified here; or

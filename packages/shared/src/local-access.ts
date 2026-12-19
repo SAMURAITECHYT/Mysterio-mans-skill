@@ -1,10 +1,4 @@
 import { isIP } from 'node:net';
-import { bearerToken } from './token-verifier';
-
-/** Extracts only an explicit bearer token. Hostnames and cookies are never treated as identity. */
-export function requestToken(authorization: string | undefined, _cookie?: string | undefined): string | null {
-  return bearerToken(authorization);
-}
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i;
 

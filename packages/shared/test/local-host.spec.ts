@@ -9,8 +9,8 @@ import {
   isTrustedHost,
   parseAllowedHosts,
   parsePublicOrigin,
-  requestToken,
 } from '../src/local-host';
+import { bearerToken } from '../src/token-verifier';
 
 afterEach(() => configureAllowedHosts([]));
 
@@ -179,9 +179,11 @@ describe('public origin parser', () => {
     }
   });
 
-  it('extracts only bearer authorization and never a cookie', () => {
-    expect(requestToken('Bearer install-token', 'cs_preview=forged')).toBe('install-token');
-    expect(requestToken(undefined, 'Bearer cookie-token')).toBeNull();
-    expect(requestToken('Basic credentials', 'Bearer cookie-token')).toBeNull();
+  it('reads a token from a Bearer authorization and from nothing else', () => {
+    expect(bearerToken('Bearer install-token')).toBe('install-token');
+    expect(bearerToken('bearer   install-token  ')).toBe('install-token');
+    expect(bearerToken(undefined)).toBeNull();
+    expect(bearerToken('Basic credentials')).toBeNull();
+    expect(bearerToken('Bearer two tokens')).toBeNull();
   });
 });

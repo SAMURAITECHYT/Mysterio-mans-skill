@@ -1,5 +1,5 @@
 import type { ErrorResponse } from '@contentskills/api-schema';
-import { isAllowedHost, isLoopbackHost, isLocalHost, requestToken, type TokenVerifier } from '@contentskills/shared';
+import { bearerToken, isAllowedHost, isLoopbackHost, isLocalHost, type TokenVerifier } from '@contentskills/shared';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -132,7 +132,7 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
       if ((request.routeOptions.config as { signedStorage?: boolean } | undefined)?.signedStorage === true) return;
       // Remote mode never falls back to the local install identity. This remains true when a reverse proxy rewrites
       // the public Host to localhost, so the proxy cannot turn a public request into a tokenless local request.
-      if (!requestToken(request.headers.authorization, request.headers.cookie)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
+      if (!bearerToken(request.headers.authorization)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
     });
   } else if (options.localOnly) {
     app.addHook('onRequest', async (request) => {

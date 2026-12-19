@@ -8,5 +8,4 @@ export {
   isTrustedHost,
   parseAllowedHosts,
   parsePublicOrigin,
-  requestToken,
 } from './local-access';

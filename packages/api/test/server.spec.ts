@@ -103,6 +103,14 @@ describe('API remote access', () => {
     expect(unknown.statusCode).toBe(403);
   });
 
+  it('takes a token from the Authorization header alone: a cookie is never a credential', async () => {
+    const valid = await sign(USER_ID);
+    for (const cookie of [`Bearer ${valid}`, `token=${valid}`, `authorization=Bearer ${valid}`, `contentskills_access_token=${valid}`]) {
+      const response = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', cookie } });
+      expect(response.statusCode, cookie).toBe(401);
+    }
+  });
+
   it('reports how /v1/me was authenticated so /access can refuse the agent token', async () => {
     const person = await sign(USER_ID);
     const asPerson = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization: `Bearer ${person}` } });
