@@ -1,0 +1,68 @@
+{
+ "id": "text",
+ "title": "Text",
+ "summary": "Calm title cards and text overlays built for healthcare and science storytelling.",
+ "usage": "Title cards work from square (1000\u00d71000) to vertical (1080\u00d71920). Overlays sit in the safe top lane.",
+ "groups": [
+  "Title cards",
+  "Overlays"
+ ],
+ "items": [
+  {
+   "id": "headline-slam",
+   "name": "Headline slam",
+   "group": "Title cards",
+   "piece": "text/headline-slam",
+   "tall": true,
+   "description": "Kicker, bold headline, and supporting note. Props: kicker, headline, note, ground."
+  },
+  {
+   "id": "statement",
+   "name": "Statement",
+   "group": "Title cards",
+   "piece": "text/statement",
+   "tall": true,
+   "description": "Single calm clinical statement with teal rule. Props: text, ground."
+  },
+  {
+   "id": "big-number",
+   "name": "Big number",
+   "group": "Title cards",
+   "piece": "text/big-number",
+   "tall": true,
+   "description": "Animated count-up figure with label and source note. Props: value, label, note, ground."
+  },
+  {
+   "id": "quote-card",
+   "name": "Quote card",
+   "group": "Title cards",
+   "piece": "text/quote-card",
+   "tall": true,
+   "description": "Clean quote with attribution. Props: quote, by, ground."
+  },
+  {
+   "id": "end-card",
+   "name": "End card",
+   "group": "Title cards",
+   "piece": "text/end-card",
+   "tall": true,
+   "description": "Closing card with educational tag. Props: title, sub, tag, ground."
+  },
+  {
+   "id": "keyword-slam",
+   "name": "Keyword slam",
+   "group": "Overlays",
+   "piece": "text/keyword-slam",
+   "over": true,
+   "description": "Bold clinical teal pill highlighting one word. Props: word, y."
+  },
+  {
+   "id": "corner-labels",
+   "name": "Corner labels",
+   "group": "Overlays",
+   "piece": "text/corner-labels",
+   "over": true,
+   "description": "Two quiet context pills in the top corners. Props: left, right, y."
+  }
+ ]
+}

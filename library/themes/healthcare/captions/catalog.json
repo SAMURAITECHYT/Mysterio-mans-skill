@@ -1,0 +1,13 @@
+{
+ "id": "captions",
+ "title": "Captions",
+ "summary": "Accessible, high-contrast captions tailored for clinical and science videos: clean white text, a deep teal-navy pill for bright backgrounds, spoken-word emphasis with teal pills, and bold two-word hooks.",
+ "usage": "In a storyboard: {\"captions\": \"clinical-clean\"}. Over bright screens use clinical-pill or set \"tone\": \"light\". Styles: library/themes/healthcare/captions/styles.js.",
+ "groups": ["Phrase", "Word"],
+ "items": [
+  {"id": "clinical-clean", "name": "Clinical clean", "group": "Phrase", "piece": "captions/clinical-clean", "description": "Default white Inter with subtle shadow. Dark navy ink on tone \"light\"."},
+  {"id": "clinical-pill", "name": "Clinical pill", "group": "Phrase", "piece": "captions/clinical-pill", "backed": true, "description": "Deep teal-navy pill with teal accent bar for bright footage and slides."},
+  {"id": "key-term", "name": "Key term", "group": "Word", "piece": "captions/key-term", "description": "Spoken word brightens; emphasized terms get a clinical teal pill."},
+  {"id": "big-stat", "name": "Big stat", "group": "Word", "piece": "captions/big-stat", "description": "One or two larger words at a time for a calm, high-impact hook."}
+ ]
+}

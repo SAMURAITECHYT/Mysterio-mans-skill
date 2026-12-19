@@ -1,0 +1,66 @@
+{
+  "id": "healthcare",
+  "title": "Healthcare",
+  "summary": "Calm, high-trust clinical look for medical explainers, public health, biotech, and digital health videos: crisp white cards with clinical teal and medical blue accents, ECG vital strips, symptom checklists, reference-range meters, evidence citations, and gentle motion. 12 overlays, 5 title cards, 2 text overlays, 4 caption styles, 4 calm transitions.",
+  "categories": [
+    "overlays",
+    "text",
+    "transitions",
+    "fonts",
+    "captions",
+    "voiceover"
+  ],
+  "pieceFonts": [
+    "400 20px Inter",
+    "500 20px Inter",
+    "600 20px Inter",
+    "700 20px Inter",
+    "800 20px Inter",
+    "600 20px \"JetBrains Mono\""
+  ],
+  "look": {
+    "surface": "#F7FAFC",
+    "ink": "#0F1F2E",
+    "dim": "#4D6274",
+    "line": "#D5E0E8",
+    "accent": "#0E7C7B",
+    "accent2": "#1D6FD8",
+    "head": "Inter",
+    "headWeight": 700,
+    "body": "Inter",
+    "mono": "JetBrains Mono",
+    "card": "flat",
+    "radius": 28
+  },
+  "colors": {
+    "white": "#FFFFFF",
+    "surface": "#F7FAFC",
+    "tint": "#EDF4F7",
+    "ink": "#0F1F2E",
+    "dim": "#4D6274",
+    "line": "#D5E0E8",
+    "teal": "#0E7C7B",
+    "tealSoft": "#E0F4F3",
+    "blue": "#1D6FD8",
+    "blueSoft": "#E5F0FC",
+    "emerald": "#148554",
+    "emeraldSoft": "#E3F6EC",
+    "amber": "#C27A0A",
+    "amberSoft": "#FDF2DC",
+    "coral": "#D93D4A",
+    "coralSoft": "#FDE8EA",
+    "lavender": "#6A5ACD",
+    "night": "#0B1620"
+  },
+  "fonts": {
+    "head": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "frame": {
+    "background": "#0B1620",
+    "headingFont": "Inter",
+    "headingColor": "#F7FAFC"
+  },
+  "reel": true
+}
