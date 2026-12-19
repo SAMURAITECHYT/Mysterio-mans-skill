@@ -4,8 +4,9 @@ import { blotatoLink } from '../src/lib/blotato-link';
 const TAGS = 'utm_source=contentskills&utm_medium=app&utm_campaign=contentskills';
 
 describe("the sidebar's link to Blotato", () => {
-  it("takes someone running it on their own computer to Blotato's site, counted as a local install", () => {
-    expect(blotatoLink({ signUpUrl: '', ownInstall: true })).toEqual({
+  // `npm start` keeps a sign-up address it finds in the shell or .env, but has no accounts.
+  it.each(['', 'https://my.blotato.com/signup'])("takes someone running it on their own computer to Blotato's site, counted as a local install (sign-up address %j)", (signUpUrl) => {
+    expect(blotatoLink({ signUpUrl, ownInstall: true })).toEqual({
       label: 'Post with Blotato',
       href: `https://www.blotato.com/?${TAGS}&utm_content=sidebar-local`,
     });

@@ -10,7 +10,8 @@ const SITE = 'https://www.blotato.com';
  * `signUpUrl` is where this service's accounts are made (NEXT_PUBLIC_SIGN_UP_URL); `ownInstall` is true for `npm start`.
  */
 export function blotatoLink({ signUpUrl, ownInstall }: { signUpUrl: string; ownInstall: boolean }): { label: string; href: string } {
-  const customer = URL.canParse(signUpUrl) && new URL(signUpUrl).origin === APP;
+  // `npm start` has no accounts, whatever sign-up address is set around it.
+  const customer = !ownInstall && URL.canParse(signUpUrl) && new URL(signUpUrl).origin === APP;
   const tags = new URLSearchParams({
     utm_source: 'contentskills',
     utm_medium: 'app',
