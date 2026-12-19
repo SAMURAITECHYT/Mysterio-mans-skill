@@ -157,6 +157,7 @@ npm run theme:check -- my-theme                 # what a base theme must have (k
 npm run theme:test -- my-theme --stills         # a trial video from a five-line script: look at its frames
 npm run library:build && npm test               # the catalog, and the fixture tests
 npm start                                       # see it on the Library page and make a real video in it
+npm run dashboard                               # the library's own pages on :4600: the piece stage, the galleries, the draft player
 ```
 
 Open a pull request with the folder. Videos and audio go through Git LFS (`.gitattributes`). Everything in a theme

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type CSSProperties, type RefObject } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { projectKeys } from '@/lib/queries/projects';
-import { handToAgent, storyboardNotesRequest } from './agent-request';
+import { handToAgent, sendingTo, storyboardNotesRequest } from './agent-request';
 import { marksQuery } from './notes';
 import { FeedbackBox } from './scene-plan';
 import { jobWords, type useJobs } from './use-jobs';
@@ -73,6 +73,7 @@ export function useStoryboardNotes(name: string, enabled = true) {
  */
 export function MakeBar({ project, jobs, failure, end, quick, blocked }: { project: Project; jobs: ReturnType<typeof useJobs>; failure: string | null; end: number; quick?: boolean; blocked?: boolean }) {
   const { name } = project;
+  const agent = sendingTo();
   const queryClient = useQueryClient();
   const { problems } = project.check;
   const { waiting } = useStoryboardNotes(name);
@@ -118,7 +119,7 @@ export function MakeBar({ project, jobs, failure, end, quick, blocked }: { proje
         </div>
         <Group gap="xs" wrap="nowrap" w={{ base: '100%', sm: 'auto' }} style={{ flex: 'none' }}>
           {waiting > 0 && (
-            <Button size="sm" variant="default" title="Copies a request: paste it into your agent’s chat" rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(storyboardNotesRequest(name), 'Send my notes')}>
+            <Button size="sm" variant="default" title={agent ? `Sends the request to ${agent}: it starts at once` : 'Copies a request: paste it into your agent’s chat'} rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(storyboardNotesRequest(name), 'Send my notes', undefined, { project: name })}>
               Send {waiting} note{waiting === 1 ? '' : 's'} to my agent
             </Button>
           )}

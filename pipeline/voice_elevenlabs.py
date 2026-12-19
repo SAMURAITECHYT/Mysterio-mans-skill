@@ -78,7 +78,7 @@ def main():
         if not (same_voice and old and old.get('text') == text):
             body = {'text': text, 'model_id': s['model'],
                     'voice_settings': {'stability': s['stability'], 'similarity_boost': s['similarity'], 'style': s['style'], 'use_speaker_boost': True}}
-            r = call(f"/text-to-speech/{s['voice']}/with-timestamps?output_format=mp3_44100_192", body)
+            r = call(f"/text-to-speech/{s['voice']}/with-timestamps?output_format=mp3_44100_128", body)
             old = {'text': text, 'audio': r['audio_base64'], 'words': words_from_alignment(r.get('alignment') or r['normalized_alignment'])}
             raw.write_text(json.dumps(old)); paid += len(text)
         # speed up (pitch kept), trim leading/trailing silence lightly, write wav
