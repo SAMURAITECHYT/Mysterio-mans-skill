@@ -1,4 +1,5 @@
 import defaults from '../vendor/settings-defaults.json' with { type: 'json' };
+import { LANGUAGE_PATTERN, WHISPER_LANGUAGES } from '../vendor/timeline.js';
 
 type Obj = Record<string, unknown>;
 const isObject = (value: unknown): value is Obj => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -14,7 +15,7 @@ export function mergeSettings(base: unknown, over: unknown): unknown {
 
 const NUMBERS = ['audio.voiceLufs', 'audio.truePeak', 'audio.music.gain', 'audio.music.max', 'audio.music.duck', 'audio.effects.gain', 'audio.effects.offset', 'audio.effects.max', 'audio.effects.duck', 'captions.bottom'];
 const OBJECTS = ['me', 'audio', 'audio.music', 'audio.effects', 'captions', 'voice'];
-const TEXTS = ['me.name', 'me.handle', 'me.role', 'me.brand', 'me.keyword', 'me.avatar', 'voice.provider'];
+const TEXTS = ['me.name', 'me.handle', 'me.role', 'me.brand', 'me.keyword', 'me.avatar', 'me.language', 'voice.provider'];
 // "style" upstream only holds which browser's cookies to borrow for downloads, which a hosted service never does.
 const TOP_LEVEL = ['me', 'audio', 'captions', 'voice'];
 const at = (object: unknown, path: string) => path.split('.').reduce<unknown>((value, key) => (isObject(value) ? value[key] : undefined), object);
@@ -34,6 +35,13 @@ export function settingsProblems(settings: unknown): string[] {
   ];
   const lufs = at(settings, 'audio.voiceLufs');
   if (typeof lufs === 'number' && (lufs > -5 || lufs < -30)) problems.push('"audio.voiceLufs" is a loudness between -30 and -5 LUFS.');
+  const language = at(settings, 'me.language');
+  if (typeof language === 'string' && language !== '') {
+    if (!LANGUAGE_PATTERN.test(language)) problems.push('"me.language" is a locale code such as "en-US" or "pt-BR" (or empty: English).');
+    else if (!WHISPER_LANGUAGES.has(language.split('-')[0] ?? '')) {
+      problems.push(`"me.language" (${JSON.stringify(language)}) is not in pipeline/languages.json or supported by Whisper (try a code such as "en-US", "pt-BR", "es-ES", "fr-FR", "de-DE", "ja-JP").`);
+    }
+  }
   const provider = at(settings, 'voice.provider');
   if (typeof provider === 'string' && !['kokoro', 'elevenlabs', 'recorded'].includes(provider)) problems.push('"voice.provider" is one of kokoro, elevenlabs, recorded.');
   return problems;

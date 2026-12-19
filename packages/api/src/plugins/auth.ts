@@ -31,6 +31,8 @@ export const authPlugin = fp<{ verifier: TokenVerifier; apiKeys: ApiKeyService }
   app.decorateRequest('user', undefined);
 
   const authenticate = async (request: FastifyRequest) => {
+    // Already known: an install reached from other computers checks the token before any route is chosen.
+    if (request.user) return;
     const token = bearerToken(request.headers.authorization);
     if (!token) throw unauthorized();
 

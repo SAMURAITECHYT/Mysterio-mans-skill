@@ -12,24 +12,20 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { env } from '@/lib/env';
 import { authClient } from '@/lib/supabase/browser';
+import { destinationAfterUnlock } from '@/lib/unlock';
 import { CodeSignIn } from './code-sign-in';
 
 type Mode = 'sign-in' | 'sign-up';
 
-/** Only follow same-site paths, so a crafted link cannot redirect elsewhere. */
-const safeNext = (next: string | null) => (next && /^\/(?![/\\])[^\\]*$/.test(next) ? next : '/');
-
 export function LoginForm() {
-  const next = safeNext(useSearchParams().get('next'));
   // Fixed when the app is built: a deployment shows one of the two forms, never both.
-  return env.signInMethod === 'code' ? <CodeSignIn next={next} /> : <PasswordForm next={next} />;
+  return env.signInMethod === 'code' ? <CodeSignIn /> : <PasswordForm />;
 }
 
-function PasswordForm({ next }: { next: string }) {
+function PasswordForm() {
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,8 +47,9 @@ function PasswordForm({ next }: { next: string }) {
 
     if (failure) return setError(failure.message);
     if (!data.session) return setNotice('Check your email to confirm your account, then sign in.');
-    // A full navigation, so the next page is served with the new session cookie.
-    window.location.assign(next);
+    // A full navigation, so the next page is served with the new session cookie. Only ever to a page of this site:
+    // a crafted link to this page must not be able to send the person somewhere else once they are signed in.
+    window.location.assign(destinationAfterUnlock(window.location.href));
   }
 
   const signingIn = mode === 'sign-in';

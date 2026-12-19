@@ -168,7 +168,7 @@ const SKILLS = [
   ['viral-hooks', 'writing'], ['repurpose', 'writing'], ['post-scheduler', 'writing'],
   ['make-video', 'video'], ['quality-check', 'video'], ['reverse-engineer', 'video'],
   ['reaction-video', 'video'],
-  ['generate', 'local'], ['personal-brand-os', 'local'], ['setup', 'writing'],
+  ['generate', 'local'], ['personal-brand-os', 'local'], ['seo-agent', 'local'], ['setup', 'writing'],
   // One walkthrough per platform for a beginner, each running the skills above in order.
   ['automate-instagram', 'writing'], ['automate-youtube', 'writing'], ['automate-linkedin', 'writing'], ['automate-facebook', 'writing'], ['automate-twitter', 'writing'],
 ];

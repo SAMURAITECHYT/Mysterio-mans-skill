@@ -1,4 +1,5 @@
 import type { JobsTable } from '@contentskills/db';
+import { languageProblem } from '@contentskills/engine/language';
 import { storageKey } from '@contentskills/storage';
 import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -66,9 +67,22 @@ export async function runDraftJob(
     };
     const reuse = heard && earlier && new Date(heard.updated_at) > new Date(take.updated_at) && (await sameTake()) ? ['--words', await fetched(heard, 'heard.json')] : [];
 
+    // The language the take is spoken in, when one was chosen: the storyboard's "language" (of the revision the job was
+    // started on), else the one the owner saved in their settings (me.language). A draft has no run folder and so no
+    // settings file of its own: the language goes along as an argument, and only a code the checker accepts becomes one.
+    // Nothing chosen: no argument, and the take is heard as English, exactly as before.
+    const [revision, owner] = await Promise.all([
+      db.selectFrom('project_revisions').select('storyboard').where('project_id', '=', job.project_id).where('revision', '=', job.revision).executeTakeFirst(),
+      db.selectFrom('users').select('settings').where('id', '=', job.owner_id).executeTakeFirst(),
+    ]);
+    const chosen = [(revision?.storyboard as { language?: unknown } | undefined)?.language, (owner?.settings as { me?: { language?: unknown } } | undefined)?.me?.language]
+      .map((code) => (typeof code === 'string' ? code.trim() : ''))
+      .find((code) => code !== '' && languageProblem(code) === null);
+    const spoken = chosen ? ['--language', chosen] : [];
+
     const out = join(scratch, 'out');
     const exitCode = await deps.runCommand(
-      { label: 'Cutting mistakes and silences', script: 'instant.mjs', args: [video, out, ...reuse, ...flags, ...ahead] },
+      { label: 'Cutting mistakes and silences', script: 'instant.mjs', args: [video, out, ...reuse, ...spoken, ...flags, ...ahead] },
       { pipelineDir: deps.pipelineDir, timeoutMs: deps.commandTimeoutMs, onOutput: (chunk) => (output += chunk) },
     );
     const log = output.split(`${scratch}/`).join('').split(`${deps.pipelineDir}/`).join('').split(video).join(raw).slice(-8000);

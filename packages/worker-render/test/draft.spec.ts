@@ -92,6 +92,35 @@ describe('a draft job', () => {
     expect(seen!.args[0]).toBe(file);
   });
 
+  it('hears the take as English, with no language argument, when none was chosen', async () => {
+    await draft();
+    expect(seen!.args).not.toContain('--language');
+  });
+
+  it('hears the take in the language saved in the owner’s settings', async () => {
+    await db.updateTable('users').set({ settings: JSON.stringify({ me: { name: 'Ana', language: 'pt-BR' } }) }).where('id', '=', USER).execute();
+    await draft();
+    expect(seen!.args).toEqual(expect.arrayContaining(['--language', 'pt-BR']));
+    expect(seen!.args[seen!.args.indexOf('--language') + 1]).toBe('pt-BR');
+  });
+
+  it('lets the storyboard’s own language come before the saved one', async () => {
+    await db.insertInto('project_revisions').values({ project_id: projectId, revision: 1, storyboard: JSON.stringify({ title: 'Clip', language: 'es-MX' }), source: 'api' }).execute();
+    await draft();
+    expect(seen!.args[seen!.args.indexOf('--language') + 1]).toBe('es-MX');
+    await db.deleteFrom('project_revisions').where('project_id', '=', projectId).execute();
+  });
+
+  it('never passes on a language that is not a code: no flag, no path, no word', async () => {
+    for (const language of ['--precut', '../../etc', 'pt_br', 'portuguese', 'zz-ZZ', '-x', 'pt-BR\n--words', 7]) {
+      await db.updateTable('users').set({ settings: JSON.stringify({ me: { language } }) }).where('id', '=', USER).execute();
+      await draft();
+      expect(seen!.args).not.toContain('--language');
+      expect(seen!.args.filter((arg) => typeof arg !== 'string' || arg === String(language))).toEqual([]);
+    }
+    await db.updateTable('users').set({ settings: '{}' }).where('id', '=', USER).execute();
+  });
+
   it('fails in the pipeline’s own words, and keeps the draft there was', async () => {
     pictures = 0;
     expect(await draft()).toMatchObject({ status: 'failed', error: 'No speech was heard in this recording.' });

@@ -3,8 +3,10 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { ApiError } from '@/lib/api';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { AccessForm } from '@/app/access/access-form';
+import { ApiError, readRemoteAccessToken } from '@/lib/api';
+import { env } from '@/lib/env';
 import { theme } from './theme';
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -21,10 +23,29 @@ export function Providers({ children }: { children: ReactNode }) {
         },
       }),
   );
+  const [remoteUnlocked, setRemoteUnlocked] = useState(!env.remoteAccess);
+
+  useEffect(() => {
+    if (!env.remoteAccess) return;
+    const sync = () => setRemoteUnlocked(Boolean(readRemoteAccessToken()));
+    sync();
+    window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, []);
+
+  const content = env.remoteAccess && !remoteUnlocked ? (
+    <Suspense fallback={<div>Unlocking ContentSkills…</div>}>
+      <AccessForm onUnlocked={() => setRemoteUnlocked(true)} />
+    </Suspense>
+  ) : children;
   return (
     <MantineProvider theme={theme} forceColorScheme="light">
       <Notifications position="top-right" />
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>
     </MantineProvider>
   );
 }
