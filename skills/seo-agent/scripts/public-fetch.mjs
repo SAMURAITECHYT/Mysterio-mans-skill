@@ -68,12 +68,15 @@ function request(url, rules) {
 
 /**
  * GET a public page: { status, finalUrl, type, text }. Throws when any hop is not public, after too many redirects, past
- * the size limit, or when the whole thing takes too long. The options other than headers are there for the tests.
+ * the size limit, or when the whole thing takes too long. `allow(url)` is one more rule for every hop, the first
+ * included: a caller reading one site's sitemaps uses it to stay on that site. The options other than headers and
+ * allow are there for the tests.
  */
-export async function publicGet(address, { headers = {}, isPublic = isPublicAddress, resolve = dnsLookup, ports = ['80', '443'], maxBytes = MAX_BYTES, timeout = TIMEOUT_MS } = {}) {
+export async function publicGet(address, { headers = {}, allow = () => true, isPublic = isPublicAddress, resolve = dnsLookup, ports = ['80', '443'], maxBytes = MAX_BYTES, timeout = TIMEOUT_MS } = {}) {
   const signal = AbortSignal.timeout(timeout);
   let url = new URL(address);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!allow(url)) throw Error(`refused: ${url.hostname} is another site`);
     const { location, ...page } = await request(url, { headers, isPublic, resolve, ports, maxBytes, signal });
     if (!location) return { ...page, finalUrl: url.href };
     url = new URL(location, url);

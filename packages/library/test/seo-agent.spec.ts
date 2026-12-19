@@ -32,7 +32,7 @@ describe('seo-agent: reading other people\'s sites', () => {
   describe('against a hostile site', () => {
     let server: Server, port: string, hits: string[] = [];
     const PUBLIC = '127.0.0.1', PRIVATE = '127.0.0.2';
-    const names: Record<string, string[]> = { 'site.test': [PUBLIC], 'inside.test': [PRIVATE], 'both.test': [PUBLIC, PRIVATE] };
+    const names: Record<string, string[]> = { 'site.test': [PUBLIC], 'www.site.test': [PUBLIC], 'other.test': [PUBLIC], 'inside.test': [PRIVATE], 'both.test': [PUBLIC, PRIVATE] };
     const resolve = (host: string, _options: unknown, done: (error: Error | null, addresses: object[]) => void) =>
       done(null, (names[host] ?? []).map((address) => ({ address, family: 4 })));
     const get = (path: string, extra = {}, host = 'site.test') =>
@@ -45,6 +45,8 @@ describe('seo-agent: reading other people\'s sites', () => {
         if (request.url === '/ok') return to('/page');
         if (request.url === '/to-name') return to(`http://inside.test:${port}/secret`);
         if (request.url === '/to-ip') return to(`http://${PRIVATE}:${port}/secret`);
+        if (request.url === '/to-www') return to(`http://www.site.test:${port}/page`);
+        if (request.url === '/to-other') return to(`http://other.test:${port}/page`);
         if (request.url === '/loop') return to('/loop');
         if (request.url === '/slow') return void response.write('<html>');
         if (request.url === '/big') return void response.end('x'.repeat(5000));
@@ -66,6 +68,16 @@ describe('seo-agent: reading other people\'s sites', () => {
       await expect(get('/to-ip')).rejects.toThrow(`refused: ${PRIVATE}`);
       await expect(get('/', {}, 'both.test')).rejects.toThrow('refused: both.test');
       expect(hits).toEqual(['site.test/to-name', 'site.test/to-ip']);
+    });
+
+    it('stays on one site when its caller says so, at every redirect', async () => {
+      const allow = (url: URL) => url.hostname.endsWith('site.test');
+      expect((await get('/to-www', { allow })).finalUrl).toBe(`http://www.site.test:${port}/page`);
+      await expect(get('/to-other', { allow })).rejects.toThrow('refused: other.test is another site');
+      await expect(get('/page', { allow }, 'other.test')).rejects.toThrow('refused: other.test is another site');
+      expect(hits).toEqual(['site.test/to-www', 'www.site.test/page', 'site.test/to-other']);
+      // Without the rule a redirect to another public site is followed, as a browser would.
+      expect((await get('/to-other')).finalUrl).toBe(`http://other.test:${port}/page`);
     });
 
     it('connects to the address it checked, not to a second answer', async () => {
@@ -277,6 +289,40 @@ describe('seo-agent: auditing a page', () => {
       lang: 'en', dir: '31mrtl', title: 'Hi[2J]0;owned there[31m31m gnp.exe', description: 'line one https://forged.example  [200] and more',
       og: { title: 'og&#0;title' }, canonical: 'https://example.com/[2J', hreflang: ['en /en/'], h1: ['AB C'], h2: ['[1mBold[0m'], schema: ['Thing[2J X'],
     });
+  });
+
+  // robots.txt and the sitemaps are the site's own writing, and a site can name any address in them.
+  it('opens no sitemap and keeps no page on someone else\'s site, whoever names it', async () => {
+    const { sitemapUrls, snapshot } = await import(new URL('site-snapshot.mjs', scripts).href);
+    const site: Record<string, string> = {
+      'https://shop.example/robots.txt': 'User-agent: *\nSitemap: https://shop.example/maps/index.xml\nSitemap: https://elsewhere.example/sitemap.xml\nsitemap: http://169.254.169.254/latest/meta-data/\nSitemap: /relative.xml',
+      'https://shop.example/maps/index.xml': `<sitemapindex><sitemap><loc>https://www.shop.example/maps/pages.xml</loc></sitemap><sitemap><loc>https://elsewhere.example/more.xml</loc></sitemap>
+        <sitemap><loc>https://shop.example.elsewhere.example/lookalike.xml</loc></sitemap><sitemap><loc>https://shop.example/maps/index.xml</loc></sitemap></sitemapindex>`,
+      'https://www.shop.example/maps/pages.xml': `<urlset><url><loc>https://shop.example/a?x=1&amp;y=2</loc></url><url><loc> https://blog.shop.example/b </loc></url><url><loc>https://elsewhere.example/c</loc></url>
+        <url><loc>https://shop.example/d\u001b[2J\u202e</loc></url><url><loc>/relative</loc></url><url><loc>https://shop.example/a?x=1&amp;y=2</loc></url></urlset>`,
+    };
+    type Rule = ((url: URL) => boolean) | undefined;
+    const opened: string[] = [], rules = new Map<string, Rule>();
+    const read = async (url: string, { allow }: { allow?: Rule } = {}) => { opened.push(url); rules.set(url, allow); return { status: url in site ? 200 : 404, finalUrl: url, ms: 1, text: site[url] ?? '' }; };
+
+    const pages = await sitemapUrls('https://shop.example', 25, read);
+    expect(pages.slice(0, 2)).toEqual(['https://shop.example/a?x=1&y=2', 'https://blog.shop.example/b']);
+    expect(pages).toHaveLength(3);
+    expect(pages[2]).toMatch(/^https:\/\/shop\.example\/d[\x21-\x7e]+$/);      // a sitemap's control characters are not printed either
+    expect(opened).toEqual(['https://shop.example/robots.txt', 'https://shop.example/maps/index.xml', 'https://shop.example/sitemap.xml', 'https://shop.example/sitemap_index.xml', 'https://www.shop.example/maps/pages.xml']);
+    for (const url of opened) {      // and no redirect leads away from the site while they are read
+      expect(rules.get(url)?.(new URL('https://www.shop.example/sitemap.xml')), url).toBe(true);
+      for (const away of ['https://elsewhere.example/sitemap.xml', 'https://shop.example.elsewhere.example/', 'http://169.254.169.254/']) expect(rules.get(url)?.(new URL(away)), `${url} to ${away}`).toBe(false);
+    }
+
+    opened.length = 0;
+    const results = await snapshot(['https://shop.example/'], { sitemap: true, max: 3 }, read);
+    expect(results.map((result: { url: string }) => result.url)).toEqual(['https://shop.example/', 'https://shop.example/a?x=1&y=2', 'https://blog.shop.example/b']);
+    expect(opened.filter((url) => new URL(url).hostname.endsWith('elsewhere.example') || url.includes('169.254'))).toEqual([]);
+    // The address the user gave is followed wherever it leads. A page taken from a sitemap must stay on the site.
+    expect(rules.get('https://shop.example/')).toBeUndefined();
+    expect(rules.get('https://blog.shop.example/b')?.(new URL('https://shop.example/b'))).toBe(true);
+    expect(rules.get('https://blog.shop.example/b')?.(new URL('https://elsewhere.example/b'))).toBe(false);
   });
 
   it('refuses a private address from the command line', () => {

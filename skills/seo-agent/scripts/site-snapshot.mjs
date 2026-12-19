@@ -5,7 +5,8 @@
  *   node skills/seo-agent/scripts/site-snapshot.mjs <url> [url …] [--sitemap] [--max 25] [--out file.json]
  *
  * --sitemap  also reads <origin>/sitemap.xml (and nested sitemaps, up to 50 files) and snapshots up to --max pages of
- *            that site (200 at most). Pages a sitemap lists on someone else's site are left out.
+ *            that site (200 at most). Sitemaps and pages on someone else's site are left out, whether robots.txt, a
+ *            sitemap or a redirect names them.
  * Only public http(s) addresses are opened, redirects included (public-fetch.mjs).
  * Prints a short table and writes the full JSON (title, meta description, headings, canonical, hreflang, lang/dir,
  * JSON-LD types, Open Graph, word count, images without alt, internal/external links, robots meta, status).
@@ -22,10 +23,10 @@ const MAX_SITEMAPS = 50;
 const MAX_HTML = 2 * 1024 * 1024;
 const UA = 'Mozilla/5.0 (compatible; seo-snapshot/1.0)';
 
-async function get(url) {
+async function get(url, rules = {}) {
   const t0 = Date.now();
   try {
-    const r = await publicGet(url, { headers: { 'user-agent': UA, 'accept-language': 'en,ar;q=0.8' } });
+    const r = await publicGet(url, { ...rules, headers: { 'user-agent': UA, 'accept-language': 'en,ar;q=0.8' } });
     return { ...r, ms: Date.now() - t0 };
   } catch (e) { return { status: 0, error: clean(String(e.message || e)), ms: Date.now() - t0, text: '' }; }
 }
@@ -126,19 +127,43 @@ export function analyse(url, res) {
 const bare = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
 const sameSite = (a, b) => { const [x, y] = [bare(a), bare(b)]; return !!x && !!y && (x === y || x.endsWith('.' + y) || y.endsWith('.' + x)); };
 
-async function sitemapUrls(origin, max) {
-  const seen = new Set(); const pages = []; const queue = [origin + '/sitemap.xml', origin + '/sitemap_index.xml'];
-  const robots = await get(origin + '/robots.txt');
-  for (const m of robots.text.matchAll(/^sitemap:\s*(\S+)/gim)) queue.unshift(m[1]);
-  while (queue.length && pages.length < max && seen.size < MAX_SITEMAPS) {
-    const sm = queue.shift(); if (seen.has(sm)) continue; seen.add(sm);
-    const r = await get(sm); if (r.status !== 200) continue;
+/**
+ * The pages a site's sitemaps list, `max` at most. robots.txt and the sitemaps are someone else's writing: an address
+ * read from them is opened or kept only when it is on the site itself, and so is every redirect on the way to it.
+ */
+export async function sitemapUrls(origin, max, read = get) {
+  const onSite = (address) => sameSite(address, origin);
+  const queue = [], pages = [];
+  const full = (address) => { try { return new URL(address).href; } catch { return null; } };
+  const add = (address) => { const url = full(address); if (url && onSite(url) && !queue.includes(url) && queue.length < MAX_SITEMAPS) queue.push(url); };
+  const robots = await read(origin + '/robots.txt', { allow: onSite });
+  for (const m of robots.text.matchAll(/^sitemap:\s*(\S+)/gim)) add(m[1]);
+  add(origin + '/sitemap.xml'); add(origin + '/sitemap_index.xml');
+  for (let next = 0; next < queue.length && pages.length < max; next++) {      // the queue only grows, and never past MAX_SITEMAPS
+    const r = await read(queue[next], { allow: onSite }); if (r.status !== 200) continue;
     for (const m of r.text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
       const u = m[1].replace(/&amp;/g, '&');
-      if (/\.xml(\?|$)/i.test(u)) queue.push(u); else if (pages.length < max && sameSite(u, origin) && !pages.includes(u)) pages.push(u);
+      if (/\.xml(\?|$)/i.test(u)) { add(u); continue; }
+      const page = full(u);
+      if (page && pages.length < max && onSite(page) && !pages.includes(page)) pages.push(page);
     }
   }
   return pages;
+}
+
+/**
+ * The snapshot of each address, and with `sitemap` of the pages its site lists. The address the user gave is followed
+ * wherever it leads on the public web, and `finalUrl` says where that was; a page taken from a sitemap must stay on the site.
+ */
+export async function snapshot(urls, { sitemap = false, max = 25 } = {}, read = get) {
+  const results = [];
+  for (const url of urls) {
+    results.push(analyse(url, await read(url)));
+    if (!sitemap) continue;
+    const origin = new URL(url).origin, listed = (await sitemapUrls(origin, max, read)).filter(u => u !== url);
+    for (const page of listed.slice(0, max - 1)) results.push(analyse(page, await read(page, { allow: (address) => sameSite(address, origin) })));
+  }
+  return results;
 }
 
 async function main() {
@@ -151,12 +176,7 @@ async function main() {
   const max = Number(opt('--max', 25));
   if (!Number.isInteger(max) || max < 1 || max > 200) { console.error('--max must be a whole number from 1 to 200'); process.exit(1); }
 
-  const results = [];
-  for (const url of urls) {
-    const targets = [url];
-    if (flag('--sitemap')) for (const u of await sitemapUrls(new URL(url).origin, max)) if (!targets.includes(u)) targets.push(u);
-    for (const t of targets.slice(0, flag('--sitemap') ? max : 1)) results.push(analyse(t, await get(t)));
-  }
+  const results = await snapshot(urls, { sitemap: flag('--sitemap'), max });
 
   const cut = (s, n) => (s || '—').length > n ? s.slice(0, n - 1) + '…' : (s || '—');
   for (const r of results) {

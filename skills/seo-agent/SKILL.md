@@ -214,8 +214,9 @@ local signals), never their text, images or design. Below, `<site>` is the user'
    node skills/seo-agent/scripts/site-snapshot.mjs <site> --sitemap --max 40 --out output/seo/<site>/site.json
    ```
    It reports per page: title and meta description length, H1/H2s, canonical, hreflang, `lang`/`dir`, JSON-LD schema
-   types, Open Graph, word count, images without alt, internal links. It opens public web addresses only: a page it
-   reports as `refused` points somewhere private, so leave it and never fetch it another way. It does not
+   types, Open Graph, word count, images without alt, internal links. It opens public web addresses only, and with
+   `--sitemap` only the sitemaps and pages of the site itself: a page it reports as `refused` points somewhere private
+   or leads to another site, so leave it and never fetch it another way. It does not
    measure speed (Core Web Vitals): say so instead of guessing.
 2. **Find the competitors that actually rank.** WebSearch the money keywords (service + city, "best … in …", "cost of
    …") in every language the site is written in. Note the top 3–5 organic results that are real companies (skip
