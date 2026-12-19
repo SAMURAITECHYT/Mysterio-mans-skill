@@ -13,7 +13,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {renderBusy} from './lock.mjs';
+import {lockProject} from './lock.mjs';
 import {sheetArgs} from './sheet.mjs';
 import {effectsPython, root} from './tools.mjs';
 
@@ -69,8 +69,9 @@ export function scoreFrames(frames) {
 /**
  * The shortlist: the `count` best of the scored moments, spread over the video, in the order they come in it.
  * - Two picks are at least a gap apart: one second, or for a long video the time `count` picks would need to cover half of it.
- * - Every scene gets a fair share of the places first (its best frames), so one scene cannot take them all; places still
- *   empty after that go to the best frames left, whatever their scene.
+ * - The places are given out in rounds, and a round gives each scene one more place (its best frame left): every scene
+ *   has its first place before any scene has a second, so one scene cannot take them all and none is passed over
+ *   while there are places for it. A scene with no frame left to give sits a round out.
  * Fewer than `count` come back when the video has fewer moments that far apart.
  * Blank moments are left out; when every moment is blank, the ones that are not a single tone stand in for them.
  */
@@ -78,14 +79,14 @@ export function pickFrames(scored, count, duration = 0) {
   const clear = scored.filter(f => !f.blank);
   const usable = (clear.length ? clear : scored.filter(f => f.contrast >= ONE_TONE)).sort((a, b) => b.score - a.score || a.t - b.t);
   const gap = Math.max(MIN_GAP, duration / (2 * count));
-  const share = Math.max(1, Math.ceil(count / Math.max(1, new Set(usable.map(f => f.scene)).size)));
   const chosen = [], taken = new Map();
-  for (const fair of [true, false]) {
+  // In round n a scene may hold n places. A round that adds nothing means no frame left is far enough from the picks.
+  for (let places = 1, added = true; added && chosen.length < count; places++) {
+    added = false;
     for (const f of usable) {
       if (chosen.length >= count) break;
-      if (chosen.includes(f) || chosen.some(c => Math.abs(c.t - f.t) < gap)) continue;
-      if (fair && (taken.get(f.scene) ?? 0) >= share) continue;
-      chosen.push(f); taken.set(f.scene, (taken.get(f.scene) ?? 0) + 1);
+      if ((taken.get(f.scene) ?? 0) >= places || chosen.some(c => Math.abs(c.t - f.t) < gap)) continue;
+      chosen.push(f); taken.set(f.scene, (taken.get(f.scene) ?? 0) + 1); added = true;
     }
   }
   return chosen.sort((a, b) => a.t - b.t);
@@ -123,12 +124,15 @@ export async function thumbnails(project, count = DEFAULT_COUNT) {
   const dir = join(root, 'projects', project), out = join(dir, 'out'), video = join(out, 'cut.mp4');
   if (!existsSync(dir)) throw Error(`No project "${project}" in projects/.`);
   if (!existsSync(video)) throw Error(`The video of "${project}" must be made first: there is no projects/${project}/out/cut.mp4 to pick frames from yet.`);
-  if (renderBusy(project)) throw Error(`The video of "${project}" is being made right now. Pick its thumbnail frames when that has finished.`);
+  // The project's render lock is held from here to the end, as make and trim hold it. While a make (or another run of this
+  // command) holds it, this stops at once and says who does; a make that starts meanwhile waits for this to finish. So
+  // nothing else writes in out/ while the frames are taken, and two runs never share the folder they are written to.
+  const release = await lockProject(project, {wait: false});
 
   // Everything is written beside the folder and moved in at the end: a run that fails leaves an earlier shortlist whole.
   const fresh = join(out, '.thumbnails-new'), final = join(out, 'thumbnails');
-  rmSync(fresh, {recursive: true, force: true}); mkdirSync(fresh, {recursive: true});
   try {
+    rmSync(fresh, {recursive: true, force: true}); mkdirSync(fresh, {recursive: true});
     const measured = join(fresh, 'measured.json');
     const measure = spawnSync(effectsPython(), [join(root, 'pipeline/thumbnails.py'), video, measured, FACE_MODEL, '--samples', String(SAMPLES)], {stdio: 'inherit'});
     if (measure.error) throw Error(`Could not start measuring the video: ${measure.error.message}`);
@@ -158,7 +162,7 @@ export async function thumbnails(project, count = DEFAULT_COUNT) {
     rmSync(final, {recursive: true, force: true});
     renameSync(fresh, final);
     return result;
-  } finally { rmSync(fresh, {recursive: true, force: true}); }
+  } finally { rmSync(fresh, {recursive: true, force: true}); release(); }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

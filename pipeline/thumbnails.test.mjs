@@ -3,7 +3,7 @@
 // makes itself (needs ffmpeg and the effects tools that setup installs; skipped without them).
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {after, test} from 'node:test';
 import {effectsPython, root} from './tools.mjs';
@@ -59,6 +59,9 @@ test('one scene cannot take every place while other scenes have frames', () => {
   const picks = pickFrames(short, 6, 30);
   assert.equal(picks.length, 6);
   assert.deepEqual(picks.map(f => f.scene), [0, 0, 0, 0, 0, 1]);
+  // Four places and three scenes, each scoring below the one before: every scene has its first place before any has a second.
+  const three = scoreFrames(video(30, .5, t => ({...(t > 0 && t % 10 === 0 ? {change: .4} : {}), sharpness: t < 10 ? 1500 : t < 20 ? 700 : 300})));
+  assert.deepEqual(pickFrames(three, 4, 30).map(f => f.scene), [0, 0, 1, 2]);
 });
 
 test('a video with fewer usable moments than asked for gives what it has', () => {
@@ -86,7 +89,7 @@ test('the arguments are a project name and a count from 4 to 24, and nothing els
 });
 
 let skip = false; try { effectsPython(); } catch (error) { skip = error.message; }
-const name = `thumbnails-test-${process.pid}`, dir = join(root, 'projects', name), folder = join(dir, 'out', 'thumbnails');
+const name = `thumbnails-test-${process.pid}`, dir = join(root, 'projects', name), folder = join(dir, 'out', 'thumbnails'), lock = join(dir, 'out', '.make.lock');
 after(() => rmSync(dir, {recursive: true, force: true}));
 const size = file => spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], {encoding: 'utf8'}).stdout.trim();
 
@@ -116,4 +119,15 @@ test('the command writes the numbered frames, the sheet and the list, and a seco
   assert.equal(second.frames.length, 4);
   assert.deepEqual(readdirSync(folder).sort(), files(second), 'the first run’s higher numbers are gone');
   assert.ok(!existsSync(join(dir, 'out', '.thumbnails-new')));
+  assert.ok(!existsSync(lock), 'the render lock is given back when a run ends');
+
+  // While another run holds the project's render lock (here: this test's parent process, which is alive), a run stops
+  // at once, says who holds it, and touches neither the lock nor the shortlist that is there.
+  const held = JSON.stringify({pid: process.ppid, command: `make ${name}`, started: new Date().toISOString()}) + '\n';
+  writeFileSync(lock, held);
+  await assert.rejects(thumbnails(name, 8), new RegExp(`another render of ${name} is running \\(pid ${process.ppid}: make ${name}`));
+  assert.equal(readFileSync(lock, 'utf8'), held);
+  assert.deepEqual(readdirSync(folder).sort(), files(second));
+  assert.ok(!existsSync(join(dir, 'out', '.thumbnails-new')));
+  rmSync(lock);
 });
