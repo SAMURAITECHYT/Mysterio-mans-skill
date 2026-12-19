@@ -205,9 +205,10 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
             </Menu.Target>
             <Menu.Dropdown>
               {state !== 'ready' && <Menu.Item onClick={() => setEditing(mark.note)}>Edit the text</Menu.Item>}
-              {state !== 'ready' && mark.kind !== 'keep' && (
-                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, footage), 'This note', undefined, { project, copyOnly: true })}>
-                  Copy request
+              {/* The same request "Fix now" hands over, only copied: for an agent other than the one that is connected. */}
+              {state !== 'ready' && mark.kind !== 'keep' && !locked && (
+                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, footage, scene), 'This note', undefined, { project, copyOnly: true })}>
+                  Copy the request
                 </Menu.Item>
               )}
               <Menu.Item onClick={() => duplicate.mutate()}>Duplicate</Menu.Item>
@@ -334,7 +335,7 @@ export function Edits({
                   ? 'Nothing else to do: your agent fixes them while you watch.'
                   : agent
                     ? 'Sending them creates a new version.'
-                    : 'Copies the prompt to paste into your agent’s chat.'}
+                    : 'Copies one request to paste into your agent’s chat.'}
               </Text>
             )}
           </div>
@@ -352,11 +353,11 @@ export function Edits({
                 </Button>
               </Tooltip>
               {agent && (
-                <Tooltip label="Copy the request to paste into an agent’s chat manually" multiline w={220}>
+                <Tooltip label="Copies the same request without sending it, to paste into another agent’s chat." multiline w={220}>
                   <ActionIcon
                     size="sm"
                     variant="default"
-                    aria-label="Copy request for all pending notes"
+                    aria-label="Copy the request for these notes"
                     onClick={() =>
                       void handToAgent(
                         allNotesRequest(project.name, pending.map((mark) => mark.id), footage, project.madeAt === null && project.scenePlan?.planned === true),
