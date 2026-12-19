@@ -488,6 +488,9 @@ in the caption on screen, so a phrase must not span a shot cut, and the last wor
 
 The narration goes in `voice/`, timed word by word in `voice/voice.json`. The
 storyboard's `"voice": {"provider": …}` decides; without it a project keeps its recording, else `voice.provider` in settings.
+- `kokoro`: the free built-in offline voice (default). Follows `"language"`: `en-US` keeps `af_maple` (`kokoro-v1.1-zh`),
+  and `en-GB`, `pt-BR`, `es-ES`, `es-MX`, `fr-FR` and `it-IT` use the offline multilingual `kokoro-v1.0` model installed
+  beside it via `npm run setup -- --multilingual`.
 - `microsoft` (opt-in, online): free Microsoft neural voices for all languages in `pipeline/languages.json` via `edge-tts`
   (optional install via `npm run setup -- --microsoft`). **Sends narration text to Microsoft's online read-aloud service**
   (no API key or SLA); refused until the user explicitly enables it under "Connect and settings" (`/settings`) in the web
