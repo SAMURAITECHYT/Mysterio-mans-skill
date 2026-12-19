@@ -319,6 +319,9 @@ export function ProjectView({ name }: { name: string }) {
       {/* Before there is a storyboard, the page is the instant draft: the clip, cut, as plain pictures (pageFor says when). */}
       {deciding ? (
         <Skeleton h={300} />
+      ) : page === 'draft' && jobs.isLoadingError ? (
+        // The draft waits for the jobs: without them it would stay a grey box with nothing to press.
+        <LoadError title="Could not load this video" error={jobs.error} onRetry={() => jobs.refetch()} />
       ) : (
         <>
           {page === 'draft' && <DraftMode project={data} />}

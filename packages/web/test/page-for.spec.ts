@@ -16,9 +16,12 @@ describe('the page a project opens on', () => {
     expect(pageFor('review', blank, 'draft')).toBe('draft');
   });
 
-  it('is the editor while another job writes the storyboard, which then plays there', () => {
-    expect(pageFor('review', blank, 'graphics')).toBe('editor');
-    expect(pageFor('review', blank, 'example')).toBe('editor');
+  it.each(['graphics', 'template', 'trial', 'example'] as const)('is the editor while a "%s" job writes the storyboard, which then plays there', (kind) => {
+    expect(pageFor('review', blank, kind)).toBe('editor');
+  });
+
+  it.each(['transcribe', 'pace', 'style', 'clip', 'cut', 'footage'] as const)('keeps the cut in view while a "%s" job runs, which writes no storyboard', (kind) => {
+    expect(pageFor('review', blank, kind)).toBe('draft');
   });
 
   it('is the editor once there is a storyboard, whatever is running', () => {
