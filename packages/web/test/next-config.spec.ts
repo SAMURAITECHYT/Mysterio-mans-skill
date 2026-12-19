@@ -43,27 +43,30 @@ describe('who the web app serves its files to', () => {
     expect(redirect?.destination).toBe('http://localhost:3000/:path*');
   });
 
-  it('also answers on the origin the operator exposes the dev server on', async () => {
-    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example.ts.net:8443' });
-    const redirect = (await config.redirects?.())?.[0];
-    expect(redirect?.missing).toContainEqual({ type: 'host', value: 'studio\\.example\\.ts\\.net' });
-    expect(config.allowedDevOrigins).toEqual(['studio.example.ts.net']);
-    expect(await config.rewrites?.()).toEqual({
-      beforeFiles: [{ source: '/_next/:path*', missing: expect.arrayContaining([{ type: 'host', value: 'studio\\.example\\.ts\\.net' }]), destination: '/not-this-computer' }],
-    });
+  it('never sends the scripts that carry the token by a name other computers can reach', async () => {
+    // A LAN name, a tailnet name and a public one alike: whoever can ask by that name would be sent the token.
+    for (const address of ['https://studio.example.ts.net:8443', 'https://nas.local', 'https://192.168.1.20', 'https://studio.example']) {
+      await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: address }), address)
+        .rejects.toThrow(/is not this computer, and NEXT_PUBLIC_LOCAL_MODE builds this install's token into the scripts/);
+    }
   });
 
-  it('sends a guarded page to the origin the operator names, rather than localhost', async () => {
-    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example.ts.net', WEB_URL: 'https://studio.example.ts.net' });
+  it('answers to this computer alone when it is given this computer\'s own name with another port', async () => {
+    const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'http://localhost:3005', WEB_URL: 'http://localhost:3005' });
     const redirect = (await config.redirects?.())?.[0];
-    expect(redirect?.destination).toBe('https://studio.example.ts.net/:path*');
+    expect(redirect?.missing).toEqual([
+      { type: 'host', value: 'localhost' },
+      { type: 'host', value: '127\\.0\\.0\\.1' },
+    ]);
+    expect(redirect?.destination).toBe('http://localhost:3005/:path*');
+    expect(config.allowedDevOrigins).toBeUndefined();
   });
 
   it('rejects a WEB_PUBLIC_URL that is not an origin', async () => {
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'studio.example.ts.net' })).rejects.toThrow(/WEB_PUBLIC_URL/);
   });
 
-  it('does not enable local redirects for remote access and escapes every public-host regex character', async () => {
+  it('guards no file by name with remote access, where no file carries the token, and tells the development server the public name', async () => {
     const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'https://[2001:db8::1]:8443' });
     expect(await config.redirects?.()).toEqual([]);
     expect(await config.rewrites?.()).toEqual({ beforeFiles: [] });
@@ -79,16 +82,9 @@ describe('who the web app serves its files to', () => {
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 'secret' })).rejects.toThrow(/NEXT_PUBLIC_LOCAL_TOKEN/);
   });
 
-  it('refuses to embed the installation bearer on a name the internet can reach', async () => {
-    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'https://studio.example' }))
-      .rejects.toThrow(/everyone who loads the page would receive the installation bearer/);
+  it('requires https for a public name with remote access', async () => {
+    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'http://studio.example' })).rejects.toThrow(/WEB_PUBLIC_URL must be https:\/\//);
+    const secure = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'https://studio.example' });
+    expect(secure.allowedDevOrigins).toEqual(['studio.example']);
   });
-
-  it('requires https for a name the internet can reach and keeps a tailnet name on http', async () => {
-    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'http://studio.example' }))
-      .rejects.toThrow(/must be https:\/\/ because studio\.example is reachable from the internet/);
-    const tailnet = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443' });
-    expect(tailnet.allowedDevOrigins).toEqual(['studio.example.ts.net']);
-  });
-
 });
