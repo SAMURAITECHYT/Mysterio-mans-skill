@@ -164,12 +164,11 @@ const templates = subdirs(templatesDir)
 //   video    written around the local commands; served with a map from each command to its hosted tool
 //   local    runs scripts on the user's own machine with their own keys; the results are then uploaded
 const SKILLS = [
-  ['seo-agent', 'local'],
   ['brand-brief', 'writing'], ['content-coach', 'writing'], ['post-writer', 'writing'], ['post-grader', 'writing'],
   ['viral-hooks', 'writing'], ['repurpose', 'writing'], ['post-scheduler', 'writing'],
   ['make-video', 'video'], ['quality-check', 'video'], ['reverse-engineer', 'video'],
   ['reaction-video', 'video'],
-  ['generate', 'local'], ['personal-brand-os', 'local'], ['setup', 'writing'],
+  ['generate', 'local'], ['personal-brand-os', 'local'], ['seo-agent', 'local'], ['setup', 'writing'],
   // One walkthrough per platform for a beginner, each running the skills above in order.
   ['automate-instagram', 'writing'], ['automate-youtube', 'writing'], ['automate-linkedin', 'writing'], ['automate-facebook', 'writing'], ['automate-twitter', 'writing'],
 ];
