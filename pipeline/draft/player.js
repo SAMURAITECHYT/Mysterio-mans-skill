@@ -60,15 +60,22 @@ if (!project) {
       const host = el('div', {className}); root.append(host);
       // a piece may borrow from a second theme ("theme" on the slot): it keeps that theme's own look, not the user's style
       const from = spec.theme ?? themeName, piece = await loadPiece(host, spec.piece, spec.props, from, from === themeName ? style : null); pieces.push(piece);
+      const first = host.querySelector('*');      // the piece's own first element, before a box may go around it
       // with a presenter at the bottom, the graphics are scaled up into the space above it; the slot itself (the theme's
       // field colour) still fills the frame, and captions are not touched
       // storyboard.room = {scale, origin} does the same to keep the graphics clear of a caption band (no presenter needed)
       const room = storyboard.presenter ? {scale: storyboard.presenter.room ?? .8, origin: '50% 13%'} : storyboard.room;
       // a slot with "room": false fills the whole frame anyway (a full-bleed wall or storm of graphics)
-      if (room && spec.room !== false) for (const child of host.children) Object.assign(child.style, {transform: `scale(${room.scale ?? .8})`, transformOrigin: room.origin ?? '50% 13%'});
+      if (room && spec.room !== false) for (const child of [...host.children]) {
+        // A child placed by a transform of its own keeps it, and a box around it is scaled instead: the minimal and blank
+        // kits centre their root with one and write it again when the slot is measured, which undid the scale.
+        let scaled = child;
+        if (getComputedStyle(child).transform !== 'none') { scaled = el('div', {className: 'room'}); child.replaceWith(scaled); scaled.append(child); }
+        Object.assign(scaled.style, {transform: `scale(${room.scale ?? .8})`, transformOrigin: room.origin ?? '50% 13%'});
+      }
       if (piece.background && className === 'visual') host.style.background = piece.background;
       // a theme's ambient layer (kit sets el.__ambient) keeps moving on the shot's own clock, past the piece's duration
-      const amb = () => host.__ambient ?? host.querySelector('*')?.__ambient;
+      const amb = () => host.__ambient ?? first?.__ambient;
       // a "live" piece (meta.live: its timing props are read on the shot's clock) keeps running past its duration, as in footage
       return local => { piece.seek(piece.meta?.live ? local : piece.loops ? local % piece.duration : Math.min(local, piece.duration)); amb()?.(local); };
     };

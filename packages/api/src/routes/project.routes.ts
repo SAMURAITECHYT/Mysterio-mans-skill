@@ -23,6 +23,10 @@ function unwrap(result: ProjectResult): Project {
       throw new ClientError(409, 'open_notes', 'There are notes on this storyboard that have not been dealt with. Mark them done, or remove them, then approve.');
     case 'not_made':
       throw new ClientError(409, 'video_not_made', 'There is no video to finish yet. Make the video first.');
+    case 'no_such_item':
+      throw new ClientError(404, 'timeline_item_not_found', 'That item is no longer on the timeline. Load the project again to see what is there now.');
+    case 'item_needed':
+      throw new ClientError(422, 'timeline_item_needed', `This cannot be taken out on its own, because the rest of the video would no longer work: ${result.problems[0]}`);
     case 'not_valid':
       throw new ClientError(422, 'storyboard_not_valid', `The storyboard has ${result.problems.length} problem(s) to fix before it can be approved: ${result.problems.slice(0, 3).join(' ')}`);
   }
@@ -47,6 +51,14 @@ export function projectRoutes(
   route(app, ApiSpec.projects.saveStoryboard, async ({ user, params, body }) =>
     unwrap(await projects.saveStoryboard(user.userId, params.name, body)),
   );
+
+  route(app, ApiSpec.projects.removeItem, async ({ user, params, body }) => unwrap(await projects.removeItem(user.userId, params.name, body)));
+
+  route(app, ApiSpec.projects.planScenes, async ({ user, params, body }) => {
+    const result = await projects.planScenes(user.userId, params.name, body);
+    if (result.t === 'no_such_scene') throw new ClientError(422, 'no_such_scene', `There is no scene ${result.scene} in this video: it has scenes 1 to ${result.scenes}.`);
+    return unwrap(result);
+  });
 
   route(app, ApiSpec.projects.approve, async ({ user, params, body }) =>
     unwrap(await projects.approve(user.userId, params.name, body.revision)),

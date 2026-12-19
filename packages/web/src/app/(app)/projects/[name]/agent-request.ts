@@ -1,4 +1,15 @@
-import type { Mark } from '@contentskills/api-schema';
+import type { Mark, Project } from '@contentskills/api-schema';
+
+/**
+ * The scene a note is on, by its number, for as long as the video is filled in scene by scene and not made yet. There is
+ * nothing to re-make then: a scene is changed by sending it again. Null once it is made, and for every other kind of video.
+ */
+export const sceneToFill = (project: Pick<Project, 'scenePlan' | 'madeAt'>, section: string | null): number | null =>
+  project.madeAt === null ? (project.scenePlan?.scenes.find((scene) => scene.section === section)?.scene ?? null) : null;
+
+const FILL_AGAIN =
+  'with contentskills_add_graphics (where you do not have that tool: contentskills_start_job with kind "graphics" and its number in "only" of the spec). ' +
+  'What you send replaces what the scene had, so include what should stay; the "talking-head" entry of contentskills_list_templates says what an entry holds. Do not start a make: that is my click.';
 
 /**
  * What the open-source editor hands an agent for "Fix Now", "Apply now" and
@@ -7,14 +18,16 @@ import type { Mark } from '@contentskills/api-schema';
  * connected, so the request is copied for them to paste into its chat: nothing
  * here starts an agent.
  */
-export function noteRequest(project: string, mark: Pick<Mark, 'id' | 'section' | 'start' | 'end' | 'note' | 'shots'>, footage: boolean): string {
+export function noteRequest(project: string, mark: Pick<Mark, 'id' | 'section' | 'start' | 'end' | 'note' | 'shots'>, footage: boolean, scene: number | null = null): string {
   const where = mark.section ? `section "${mark.section}" (${mark.start.toFixed(2)}–${mark.end.toFixed(2)} s)` : `${mark.start.toFixed(2)}–${mark.end.toFixed(2)} s`;
   return [
     `Apply my video note ${mark.id} on the ContentSkills project "${project}", and only that note.`,
     `It is on ${where}: "${mark.note}".`,
     mark.shots.length ? `Open my screenshots first (contentskills_list_files with prefix "review-shots/"): ${mark.shots.join(', ')}.` : '',
     `Read the project and the note (contentskills_get_project, contentskills_list_notes) to see what is on screen there.`,
-    footage && mark.section
+    scene !== null
+      ? `The video is not made yet. Send only scene ${scene} again ${FILL_AGAIN}`
+      : footage && mark.section
       ? `Change only this section's storyboard entries, save the storyboard, then re-make only this section: contentskills_start_job with kind "patch", section "${mark.section}", marks ["${mark.id}"] and a label of a few words on what changed. Do not start a full make.`
       : `Change only what the note asks, save the storyboard, then re-make the video (contentskills_start_job with kind "make").`,
     `Look at the result and fix it if it is wrong.`,
@@ -25,12 +38,14 @@ export function noteRequest(project: string, mark: Pick<Mark, 'id' | 'section' |
 }
 
 /** "Send notes to my agent" in the editor: every note that is waiting, named, in one request. */
-export const allNotesRequest = (project: string, ids: string[], footage: boolean) =>
+export const allNotesRequest = (project: string, ids: string[], footage: boolean, filling = false) =>
   [
     `Apply my video notes on the ContentSkills project "${project}": ${ids.join(', ')}, and only those.`,
     `Read them with contentskills_list_notes (each says its section and time, and may have screenshots under "review-shots/"), and the project with contentskills_get_project.`,
-    `Change only what the notes ask and save the storyboard once.`,
-    footage
+    filling ? `Change only what the notes ask.` : `Change only what the notes ask and save the storyboard once.`,
+    filling
+      ? `The video is not made yet. Send each scene that has a note again, one at a time, ${FILL_AGAIN}`
+      : footage
       ? `Then re-make only the sections that changed, one after another: contentskills_start_job with kind "patch", the section, the ids of its notes in marks and a label of a few words on what changed. Start a full make (kind "make") only when a note is about the whole video or most sections changed.`
       : `Then start a make (contentskills_start_job with kind "make"; the current video is kept as an earlier version).`,
     `Look at the result, follow the quality-check skill and fix what is wrong.`,

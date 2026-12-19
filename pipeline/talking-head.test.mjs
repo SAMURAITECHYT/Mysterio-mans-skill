@@ -110,3 +110,19 @@ test('a plan shows the thing that is said: an effect with its own sound shares i
   await assert.rejects(make([{scene: 1, effect: 'sirens'}]), /no effect "sirens" in modern/);
   await assert.rejects(make([{scene: 1, effect: 'cop_lights', sound: 'nee-naw'}]), /no sound "nee-naw"/);
 });
+
+test('scene by scene: the cut alone first, then only the scenes that are asked for', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scenes-')), put = (name, value) => writeFileSync(join(dir, name), JSON.stringify(value)), read = () => JSON.parse(readFileSync(join(dir, 'storyboard.json'), 'utf8'));
+  const {default: build} = await import('../templates/talking-head/build.mjs'), {root} = await import('./check.mjs');
+  put('words.json', {words}); put('faces.json', {duration: 6, track: Array.from({length: 61}, (_, i) => [i / 10, .3, .3, .4, .22, 0])}); writeFileSync(join(dir, 'footage.mp4'), '');
+  const run = spec => build({dir, root, project: 'scenes', spec: {theme: 'modern', effects: 'lots', ...spec}, duration: 6, video: {duration: 6}});
+  await run({only: []}); const cut = read();
+  assert.deepEqual([cut.overlays, cut.effects, cut.transitions, cut.sections.length], [[], [], [], 2]);
+  const entries = [{scene: 2, says: 'prompt', word: 'PROMPT'}];
+  await run({only: [2], scenes: entries}); const one = read();
+  assert.ok(one.overlays.length && one.overlays.every(o => o.start >= 3)); assert.deepEqual(one.sections, cut.sections);
+  put('storyboard.json', {...one, title: 'Mine'}); await run({only: [1], scenes: [{scene: 1, text: 'NO APPS'}, ...entries]});
+  assert.equal(read().title, 'Mine'); assert.deepEqual(read().overlays.filter(o => o.start >= 3), one.overlays); assert.ok(read().overlays.some(o => o.start < 3));
+  await run({only: [2], scenes: [{scene: 2}]}); assert.ok(!read().overlays.some(o => o.start >= 3), 'an entry with no graphic clears its scene');
+  await assert.rejects(run({only: [7], scenes: []}), /There is no scene 7/);
+});

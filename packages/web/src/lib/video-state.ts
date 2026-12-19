@@ -8,13 +8,13 @@ export type VideoState = 'working' | 'failed' | 'ask' | 'done' | 'idle';
  */
 export function videoState(project: ProjectSummary): { state: VideoState; label: string } {
   const { working, failed, openNotes } = project.activity;
-  if (working) return { state: 'working', label: project.madeAt ? 'Your agent is changing it…' : 'Being made…' };
+  if (working) return { state: 'working', label: project.madeAt ? 'Your agent is changing it…' : 'Being worked on…' };
   if (failed) return { state: 'failed', label: project.madeAt ? 'A change failed' : 'The video was not made' };
   if (openNotes > 0 && !project.finishedAt) return { state: 'ask', label: `${openNotes} note${openNotes === 1 ? '' : 's'} to do` };
   if (project.finishedAt) return { state: 'done', label: 'Finished' };
   if (project.madeAt) return { state: 'done', label: 'Ready to watch' };
   if (project.approval.state === 'approved') return { state: 'done', label: 'Approved' };
-  if (project.title) return { state: 'ask', label: project.approval.state === 'changed' ? 'Changed: needs your approval' : 'Needs your approval' };
+  if (project.title) return { state: 'ask', label: project.approval.state === 'changed' ? 'Changed: not made yet' : 'Not made yet' };
   return { state: 'idle', label: 'Being written' };
 }
 

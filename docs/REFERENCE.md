@@ -157,7 +157,13 @@ small mushroom presenter talking along at the bottom.
    `voice/voice.json`, which the voice job writes; `contentskills_list_files {name, prefix: "voice/"}` links it): a stamp, a tile, a tick. `"lead": 0` makes each cut land on the first word; `"emphasis"` marks
    the caption words; `"camera"` adds a slow push and a kick on stressed words; `"sounds"` puts an effect on each beat.
 5. **Extras.** A music bed goes under the voice with `"music": {"name": "<id>"}` once the user has added one of their own (none ship): `contentskills_add_music`, or "Connect and settings" in the web app. `"presenter": {"name": "mushroom", …}` is the
-   character: its mouth follows the narration, and `room` scales the graphics so they sit above it. The hook's wall of
+   character: its mouth follows the narration, and `room` scales the graphics so they sit above it; on a light background
+   give it `"shadow": 0.16` (default 0.45). Give it `acts` and
+   it acts with its whole body, timed to the words: `"acts": [{"at": 0.1, "do": "wave"}, {"at": 2.6, "do": "point", "to": [845, 1200]},
+   {"at": 4, "do": "cheer"}]`, where `at` is the second the gesture lands and `to` the place in the frame it aims at
+   (`point`, `press`, `look`). The others are `talk`, `idle`, `cheer`, `shrug`, `search`, `count` (`n`), `ouch`, `clap`, `relax`,
+   `phone`, `thumbs`, `present` and `you`. `"spots": [{"at": 3, "x": 560, "walk": 0.8}]` makes it walk there, or leap
+   without `walk`. Pick the gesture that shows what is being said, and let it touch or point at the graphic. The hook's wall of
    clips is made from the user's own videos (in the example by a local `make-clips.sh`; here, upload the clips to `assets/`).
 6. **Audition and check.** Save the storyboard (the check runs), then job kind `stills`: one image per shot, candidates side by side.
 7. **Project page, approval, make.** The user watches the storyboard on `/projects/<name>`, leaves a note

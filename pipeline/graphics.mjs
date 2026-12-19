@@ -11,12 +11,17 @@
 //    drawn once, when the video is made.
 // 2 and 3 need only the cut's words and the face through it, which exist within a second, so they run while the
 // picture is still being written; the graphics are put on the footage when it arrives.
-// The storyboard still needs the user's approval before the video is made.
+// Scene by scene: with "only" in the spec ({"only": [3]}) just those scenes are filled in, in the storyboard that is there
+// (pipeline/scenes.js), and then checked: covered faces, captions with no clear spot, letters too small to read. What was
+// found is in out/scene-check.json. {"only": []} lays down the cut alone, for the editor to open on.
+// The video itself is made when the user asks for it.
 import {spawn, spawnSync} from 'node:child_process';
 import {copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {root} from './check.mjs';
+import {problemsOf, readStoryboard, root} from './check.mjs';
 import {houseLufs} from './settings.mjs';
+import {preview} from './qa.mjs';
+import {toDraw} from './scenes.js';
 
 const pause = ms => new Promise(ok => setTimeout(ok, ms)), alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const json = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
@@ -31,6 +36,8 @@ try {
   let footage = Promise.resolve();
   if (!existsSync(join(dir, 'footage.mp4')) || json(join(dir, 'edit/edl.json'))?.draft !== draft.id) {
     console.log('\n— Cutting the take');
+    // Another cut than the one the storyboard was laid on: its times mean nothing any more, so scenes are not added to it.
+    const planned = spec && json(resolve(spec)); if (Array.isArray(planned?.only)) rmSync(join(dir, 'storyboard.json'), {force: true});
     const raw = join(dir, 'raw'), take = existsSync(raw) && readdirSync(raw).find(f => f === draft.source);
     if (!take) throw Error(`The recording ${draft.source} is not in projects/${project}/raw/ any more.`);
     const pre = given ? resolve(given) : join(dir, '.precut'), lufs = houseLufs(), job = json(join(pre, 'job.json'));
@@ -70,13 +77,29 @@ try {
 
   let specFile = spec && resolve(spec);
   if (!specFile) { specFile = join(dir, 'template-spec.json'); writeFileSync(specFile, '{}'); }
+  const plan = json(specFile), only = Array.isArray(plan?.only) ? plan.only.map(n => `scene-${Number(n)}`) : null;
+  const board = join(dir, 'storyboard.json'), before = only && existsSync(board) ? readFileSync(board, 'utf8') : null;
   const built = spawnSync(process.execPath, [script('template.mjs'), 'talking-head', specFile, project], {encoding: 'utf8', cwd: root});
   if (built.status !== 0) throw Error(`Adding the graphics failed.\n${(built.stderr || built.stdout || '').trim()}`);
   const drawn = !withPictures ? null : new Promise(ok => { let text = ''; const child = spawn(process.execPath, [script('frames.mjs'), project, '--scenes', '--footage-soon'], {stdio: ['ignore', 'pipe', 'pipe'], cwd: root});
     child.stdout.on('data', d => text += d); child.stderr.on('data', d => text += d); child.on('close', status => ok({status, text})); });
+  let cut = null;
+  if (only?.length) {
+    // One wrong name would stop the whole video from playing, so a scene goes in only when the storyboard is sound with it.
+    cut = await footage;
+    const problems = problemsOf(readStoryboard(project));
+    if (problems.length) { if (before === null) rmSync(board, {force: true}); else writeFileSync(board, before); throw Error(`Nothing was added. Fix this and send the scene again:\n- ${problems.join('\n- ')}`); }
+  }
   // Said the moment the storyboard is written: the worker shows it to the user then, before the footage and pictures are done.
   console.log(`\n— Adding the graphics\n${built.stdout.trim()}`);
-  const cut = await footage; if (cut) console.log(cut.trimEnd());
+  cut ??= await footage; if (cut) console.log(cut.trimEnd());
+  if (only?.length) {
+    await preview(project, only);      // findings are for whoever planned the scene to fix: the scene is saved either way
+    // Scenes the live player cannot show whole (effects, transitions) and whose clip is not there or is of an earlier
+    // version, the ones just sent first: the worker draws them after this, for as long as nothing else is waiting.
+    const draw = toDraw(readStoryboard(project), only, id => json(join(dir, 'out/sections', id + '.json'))?.key);
+    writeFileSync(join(dir, 'out/scene-draw.json'), JSON.stringify(draw) + '\n');
+  }
   if (drawn) {
     const pictures = await drawn;
     console.log(`\n— Drawing the scenes\n${pictures.text.trim()}`);

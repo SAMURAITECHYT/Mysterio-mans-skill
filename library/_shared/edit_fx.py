@@ -6,7 +6,7 @@
   neon_storyboard  the room powers down and lines of light draw a storyboard around her
   title_slice      a big title card behind her is cut in half, then in quarters, and a new line drops in
   giant_city       she towers over a miniature night city; the tower windows spell a word
-  schedule_week    her clips land in a week calendar and nine platform badges get their checks (Blotato)
+  schedule_week    her clips land in a week calendar and thirteen platform badges get their checks (Blotato)
 
 Web ones (edit3d.py with web=True, one file each in edit-fx/web/; the list is NAMESWEB below, how to write one in edit-fx/web/README.md):
   thirty designed looks: huge type, charts, cards and panels behind her head and under her face, every piece entering with

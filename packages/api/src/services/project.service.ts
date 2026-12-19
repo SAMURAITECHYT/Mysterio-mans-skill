@@ -1,6 +1,7 @@
 import type { Approval, CheckResult, Project, ProjectSummary } from '@contentskills/api-schema';
-import { checkProject, outlineOf, type ThemeLookup } from '@contentskills/engine';
+import { checkProject, outlineOf, withoutTimelineItem, type ThemeLookup } from '@contentskills/engine';
 import type { CatalogIndex } from '@contentskills/library';
+import { scenesOf, scenesSent, unknownScene, viewOfPlan, withIdeas, withScenes } from '../lib/scene-plan';
 import type { ProjectActivity, JsonObject, ProjectRecord, ProjectStore } from './project-store';
 
 export const MAX_PROJECTS = 500;
@@ -15,6 +16,10 @@ export type ProjectResult =
   /** Someone else saved since the revision this edit was based on. */
   | { t: 'stale'; revision: number }
   | { t: 'not_valid'; problems: string[] }
+  /** The timeline has no such item. */
+  | { t: 'no_such_item' }
+  /** Without this item the storyboard would no longer be valid. */
+  | { t: 'item_needed'; problems: string[] }
   /** There is no video to finish yet. */
   | { t: 'not_made' }
   /** The user left notes on the storyboard that have not been dealt with. */
@@ -25,6 +30,12 @@ export interface ProjectService {
   get(userId: string, name: string): Promise<ProjectResult>;
   create(userId: string, input: { name: string; storyboard?: JsonObject; plan?: JsonObject | null; source?: Source }): Promise<ProjectResult>;
   saveStoryboard(userId: string, name: string, input: { storyboard: JsonObject; plan?: JsonObject | null; expectedRevision?: number; source?: Source }): Promise<ProjectResult>;
+  /** Takes one item off the timeline, named by its `ref` in the project's lanes. */
+  removeItem(userId: string, name: string, input: { item: string; expectedRevision: number; source?: Source }): Promise<ProjectResult>;
+  /** Says what goes on each scene, before they are filled in one by one. Scenes that are done stay done. */
+  planScenes(userId: string, name: string, input: { scenes: { scene: number; idea: string }[]; look?: JsonObject }): Promise<ProjectResult | { t: 'no_such_scene'; scene: number; scenes: number }>;
+  /** Takes in the graphics sent for some scenes (`spec.only`) and returns the whole spec their job runs on. */
+  sendScenes(userId: string, name: string, spec: JsonObject): Promise<{ t: 'ok'; spec: JsonObject } | { t: 'not_found' } | { t: 'no_such_scene'; scene: number; scenes: number }>;
   approve(userId: string, name: string, revision: number): Promise<ProjectResult>;
   revokeApproval(userId: string, name: string): Promise<ProjectResult>;
   listRevisions(userId: string, name: string): Promise<{ revision: number; source: string; createdAt: string }[] | null>;
@@ -133,6 +144,7 @@ export function makeProjectService(deps: {
         storyboard: record.storyboard,
         plan: record.plan,
         check: checked,
+        scenePlan: record.scenePlan && viewOfPlan(record.scenePlan, scenesOf(record.storyboard), await store.scenesBeingFilled(userId, record.id), Date.now()),
         duration: outline.duration,
         sections: outline.sections.map(({ id, title, job, start, end, shots }) => ({ id, title, job, start, end, ...(shots ? { shots } : {}) })),
         lanes: outline.lanes,
@@ -174,6 +186,44 @@ export function makeProjectService(deps: {
     },
 
     saveStoryboard: save,
+
+    async removeItem(userId, name, { item, expectedRevision, source }) {
+      const current = await store.get(userId, name);
+      if (!current) return { t: 'not_found' };
+      // The item is named by its place in the list: in any other revision that place may hold something else.
+      if (expectedRevision !== current.revision) return { t: 'stale', revision: current.revision };
+      const storyboard = withoutTimelineItem(current.storyboard, item);
+      if (!storyboard) return { t: 'no_such_item' };
+      // The plan says what the video was first built to show; what the person then takes out wins over it.
+      const { plan: _plan, ...unplanned } = storyboard;
+      const { problems } = await check(userId, { ...current, storyboard });
+      if (problems.length === 0) return save(userId, name, { storyboard, expectedRevision, source });
+      if (storyboard.plan && (await check(userId, { ...current, storyboard: unplanned })).problems.length === 0) return save(userId, name, { storyboard: unplanned, expectedRevision, source });
+      return { t: 'item_needed', problems };
+    },
+
+    async planScenes(userId, name, { scenes, look }) {
+      const current = await store.get(userId, name);
+      if (!current) return { t: 'not_found' };
+      const missing = unknownScene(current.storyboard, scenes.map((entry) => entry.scene));
+      if (missing) return { t: 'no_such_scene', ...missing };
+      const saved = await store.changeScenePlan(userId, name, (plan) => withIdeas(plan, { scenes, look }, new Date().toISOString()));
+      return saved ? detail(userId, saved) : { t: 'not_found' };
+    },
+
+    async sendScenes(userId, name, spec) {
+      const current = await store.get(userId, name);
+      if (!current) return { t: 'not_found' };
+      const missing = unknownScene(current.storyboard, scenesSent(spec));
+      if (missing) return { t: 'no_such_scene', ...missing };
+      let whole: JsonObject = spec;
+      await store.changeScenePlan(userId, name, (plan) => {
+        const sent = withScenes(plan, spec, scenesOf(current.storyboard), new Date().toISOString());
+        whole = sent.spec;
+        return sent.plan;
+      });
+      return { t: 'ok', spec: whole };
+    },
 
     async approve(userId, name, revision) {
       const current = await store.get(userId, name);

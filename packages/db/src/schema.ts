@@ -40,6 +40,8 @@ export interface ProjectsTable {
   name: string;
   storyboard: Json<JsonObject>;
   plan: Json<JsonObject> | null;
+  /** What goes on each scene of a video filled in scene by scene, and how far it is (`ScenePlan` in shared). */
+  scene_plan: ColumnType<JsonObject | null, string | null | undefined, string | null>;
   revision: Generated<number>;
   /** The highest review mark number given out; only goes up. */
   last_mark: Generated<number>;
