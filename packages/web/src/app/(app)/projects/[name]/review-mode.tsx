@@ -11,7 +11,7 @@ import { clock } from '@/lib/clock';
 import { projectKeys } from '@/lib/queries/projects';
 import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
-import { handToAgent, noteRequest, sceneToFill } from './agent-request';
+import { handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
 import { Edits, shotName } from './edits';
 import { LivePlayer, type DrawnClip, type LiveHandle, type SeenScenes } from './live-player';
 import { MakeVideo, scenesLeft } from './make-video';
@@ -492,7 +492,7 @@ export function ReviewMode({ project }: { project: Project }) {
         return next;
       });
       await queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey });
-      if (request) return handToAgent(request, 'Fix now');
+      if (request) return handToAgent(request, 'Fix now', undefined, { project: project.name });
       notifications.show({ id: 'note-saved', message: listening ? 'Sent to your agent. It fixes this shot next: nothing else to do.' : 'Note saved. Add more, then send them all to your agent.' });
     },
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
@@ -840,7 +840,7 @@ export function ReviewMode({ project }: { project: Project }) {
                 rightSection={note.trim() ? <kbd className="cs-keys">{onMac() ? '⌘↵' : 'Ctrl ↵'}</kbd> : undefined}
                 loading={add.isPending && add.variables?.kind === 'change' && add.variables.fix}
                 disabled={!note.trim() || add.isPending}
-                title={listening ? 'Sends this note to your agent. It fixes this shot next.' : 'Saves this note and copies a request for it alone, to paste into your agent’s chat.'}
+                title={listening ? 'Sends this note to your agent. It fixes this shot next.' : sendingTo() ? `Saves this note and sends a request for it alone to ${sendingTo()}.` : 'Saves this note and copies a request for it alone, to paste into your agent’s chat.'}
                 onClick={() => submit('change', true)}
               >
                 Fix now
@@ -1027,7 +1027,7 @@ export function ReviewMode({ project }: { project: Project }) {
                     Drag on the ruler to mark a part of the video.
                     <br />
                     Under “More detail”, click a graphic, effect or sound to choose it. ⌫: delete it · {onMac() ? '⌘Z' : 'Ctrl Z'}: undo
-                    <br />“Fix now” is for one note, “Send notes to my agent” for all of them: each copies one request to paste into your agent’s chat.
+                    <br />“Fix now” is for one note, “Send notes to my agent” for all of them: {sendingTo() ? `each sends one request to ${sendingTo()}.` : 'each copies one request to paste into your agent’s chat.'}
                   </>
                 }
               >
