@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { clock } from '@/lib/clock';
-import { allNotesRequest, handToAgent, noteRequest, sceneToFill } from './agent-request';
+import { allNotesRequest, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
 import { marksQuery, Shots } from './notes';
 
 type Section = Project['sections'][number];
@@ -65,8 +65,11 @@ export function editState(mark: Mark, shot: 'working' | 'failed' | null, videoBe
 }
 
 /** An instruction's state, drawn: "To do" is a dot and quiet words, the rest a coloured label with its mark. */
+/** With an agent that takes requests on this computer, a note handed over has been sent: nothing is left to paste. */
+const said = (state: EditState) => (state === 'sent' && sendingTo() ? STATE.queued : STATE[state]);
+
 function Status({ state }: { state: EditState }) {
-  const shown = STATE[state];
+  const shown = said(state);
   if (state === 'todo') return <span className="cs-status">{shown.label}</span>;
   return (
     <span className="cs-pill" data-tone={shown.tone}>
@@ -78,6 +81,7 @@ function Status({ state }: { state: EditState }) {
 }
 
 function EditRow({ project, mark, shot, state, showStatus, progress, footage, scene, locked, listening, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; scene: number | null; locked: boolean; listening: boolean; onReview: (mark: Mark) => void }) {
+  const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
   const fail = (error: Error) => notifications.show({ color: 'red', message: error.message });
@@ -91,7 +95,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
     mutationFn: () => unwrap(api.marks.update({ params: { name: project, id: mark.id }, body: { status: 'in-progress' } })),
     onSuccess: async (next) => {
       await refresh();
-      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Fix now');
+      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Fix now', undefined, { project });
     },
     onError: fail,
   });
@@ -146,9 +150,9 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
             </Text>
           )}
           {/* What the state means for the user, said under the note: above all whether anything is left for them to do. */}
-          {STATE[state].help && !locked && (
+          {said(state).help && !locked && (
             <Text size="sm" c="dimmed" className="cs-edit-help" mt={4}>
-              {STATE[state].help}
+              {said(state).help}
             </Text>
           )}
           {(mark.kind === 'cut' || narrower) && (
@@ -169,18 +173,18 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
         <Group gap={6} wrap="nowrap" className="cs-edit-actions" data-keep={state !== 'todo' || undefined}>
           {showStatus && state !== 'todo' && <Status state={state} />}
           {state === 'todo' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Copies a request for this note alone, to paste into your agent’s chat. The other notes wait." onClick={() => run.mutate()}>
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends a request for this note alone to ${agent}. The other notes wait.` : 'Copies a request for this note alone, to paste into your agent’s chat. The other notes wait.'} onClick={() => run.mutate()}>
               Fix now
             </Button>
           )}
           {state === 'failed' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Copies the request for your agent again" onClick={() => run.mutate()}>
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends the request to ${agent} again` : 'Copies the request for your agent again'} onClick={() => run.mutate()}>
               Try again
             </Button>
           )}
           {state === 'sent' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Nothing happens until your agent gets the request: copies it again to paste into your agent's chat" onClick={() => run.mutate()}>
-              Copy again
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends the request to ${agent} again` : "Nothing happens until your agent gets the request: copies it again to paste into your agent's chat"} onClick={() => run.mutate()}>
+              {agent ? 'Send again' : 'Copy again'}
             </Button>
           )}
           {state === 'editing' && !listening && (
@@ -284,6 +288,7 @@ export function Edits({
     .filter(([n]) => Number(n) > 0)
     .map(([n, word]) => `${n} ${word}`)
     .join(' · ');
+  const agent = sendingTo();
   // One button hands over everything that is waiting: the to-dos, and what was sent before but never picked up, so
   // one paste always covers all of it. The notes are marked as sent first; the request names them.
   const queryClient = useQueryClient();
@@ -293,7 +298,7 @@ export function Edits({
       await Promise.all(pending.filter((mark) => mark.status === 'open').map((mark) => unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }))));
       return pending.map((mark) => mark.id);
     },
-    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage, project.madeAt === null && project.scenePlan?.planned === true), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`),
+    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage, project.madeAt === null && project.scenePlan?.planned === true), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey }),
   });
@@ -325,9 +330,9 @@ export function Edits({
             )}
           </div>
           {pending.length > 0 && !locked && !listening && (
-            <Tooltip label="Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept." multiline w={260}>
+            <Tooltip label={agent ? `Sends ${agent} one request for all of these notes. It starts at once. The current video is kept.` : 'Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept.'} multiline w={260}>
               <Button size="compact-sm" variant={emphasis && todo > 0 ? 'filled' : 'default'} className="cs-act cs-b2 cs-ghost" loading={send.isPending} onClick={() => send.mutate()}>
-                {todo > 0 ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent` : 'Copy the request again'}
+                {todo > 0 ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent` : agent ? 'Send the request again' : 'Copy the request again'}
               </Button>
             </Tooltip>
           )}

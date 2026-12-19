@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, useEffect } from 'react';
 import { safeName, UploadButton } from '@/components/upload-button';
 import { api, unwrap } from '@/lib/api';
-import { graphicsRequest, handToAgent } from './agent-request';
+import { graphicsRequest, handToAgent, sendingTo } from './agent-request';
 import { CutPlayer, type CutPlayerHandle } from './cut-player';
 import { graphicsIn, ScenePanel } from './scene-plan';
 import { clock, MakeBar, SceneStrip, useStoryboardNotes } from './stage';
@@ -296,8 +296,8 @@ export function DraftMode({ project }: { project: Project }) {
               ) : (
                 <Text fw={600}>
                   Is the cut right?{' '}
-                  <Anchor component="button" type="button" size="sm" c="dimmed" underline="always" onClick={() => void handToAgent(graphicsRequest(name), 'Add graphics')}>
-                    Copy a request for my agent to choose the graphics
+                  <Anchor component="button" type="button" size="sm" c="dimmed" underline="always" onClick={() => void handToAgent(graphicsRequest(name), 'Add graphics', undefined, { project: name })}>
+                    {sendingTo() ? 'Ask my agent to choose the graphics' : 'Copy a request for my agent to choose the graphics'}
                   </Anchor>
                 </Text>
               )}

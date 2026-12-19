@@ -148,6 +148,48 @@ video then gets that look. Without a reference your agent uses the default theme
 they are), **All notes**, **Scene by scene**, **Storyboard file**, and **Earlier storyboards**, where **Restore** brings an older
 storyboard back.
 
+## Sending notes straight to your agent (optional, on your own computer)
+
+Normally the buttons that hand a request to your agent on a video's page (on a note, **Fix now**, **Send my notes**,
+**Ask my agent to choose the graphics**, and the requests under **Changes made**) copy it for you to paste into your
+agent's chat. On your own computer you can have them send it to your
+agent instead, which starts on it at once. It is off unless you turn it on, and only you can send from the web app.
+
+**With Claude Code.** Run these once in this folder (or ask your agent to):
+
+```sh
+npm run setup -- --agent                  # adds Claude Code's connection, about 400 MB
+CONTENTSKILLS_AGENT=claude npm start
+```
+
+The start-up lines say *Your agent  Claude Code*, and the buttons say they send. Without `CONTENTSKILLS_AGENT` it
+starts as before and the buttons copy.
+
+What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
+(reading the project, editing the storyboard, its graphics and notes, starting a render). Its own tools (files, the
+terminal, the web), your own Claude Code settings and your other MCP servers are switched off, and it cannot start a
+job that opens a web page (a source clip or a reel's style). It cannot approve a storyboard, finish a video, change
+your themes, rename, archive or delete anything, or change your settings: those stay yours. Brand Studio requests are
+always copied.
+
+Two things to know before you turn it on. It can read and change every project on this computer, not only the one the
+note is on. And, as for any agent, a picture or clip that a storyboard names by a public web address is fetched when the
+video is drawn, so what an agent writes into a storyboard can still call out to the web.
+
+**With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
+instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
+but its own tools (files, terminal) are limited only by the permission requests it chooses to send. ContentSkills
+refuses those, but it can only go by the name the agent gives each tool: an agent that names a shell command after a
+ContentSkills tool, or runs one without asking, is not stopped. So use only an agent you trust; the start-up lines say
+so too.
+
+- `CONTENTSKILLS_AGENT_NAME="My agent"` sets the name the page and messages use for it.
+- It starts with a short list of settings (your PATH and home folder, and for Claude Code its own sign-in). If it needs
+  another, such as an API key, name it: `CONTENTSKILLS_AGENT_ENV=GEMINI_API_KEY`.
+- It keeps a session for each of up to 20 projects. A 21st closes the one left idle longest.
+- A request has 30 minutes. One that takes longer is cancelled. If the agent does not stop when asked, it is stopped
+  itself, with anything else it was working on, and the next request starts it again.
+
 ## Themes and your own themes
 
 The **Library** page shows every theme. Open one to play its pieces, effects, transitions, captions and fonts; the
