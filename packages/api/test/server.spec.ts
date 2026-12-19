@@ -103,6 +103,31 @@ describe('API remote access', () => {
     expect(unknown.statusCode).toBe(403);
   });
 
+  it('checks the token before any route, the ones that need no sign-in elsewhere included', async () => {
+    const valid = await sign(USER_ID);
+    // On the hosted service these two answer anyone. Here a stranger with any made-up token got them too.
+    for (const url of ['/health', '/openapi.json', '/v1/no-such-route']) {
+      const madeUp = await remote.app.inject({ method: 'GET', url, headers: { host: 'api.example.com', authorization: 'Bearer wrong-key' } });
+      expect(madeUp.statusCode, url).toBe(401);
+      expect(madeUp.json(), url).toMatchObject({ code: 'unauthorized' });
+      expect((await remote.app.inject({ method: 'GET', url, headers: { host: 'api.example.com' } })).statusCode, url).toBe(401);
+    }
+    expect((await remote.app.inject({ method: 'GET', url: '/health', headers: { host: 'api.example.com', authorization: `Bearer ${valid}` } })).statusCode).toBe(200);
+    expect((await remote.app.inject({ method: 'GET', url: '/openapi.json', headers: { host: 'api.example.com', authorization: `Bearer ${valid}` } })).statusCode).toBe(200);
+    expect((await remote.app.inject({ method: 'GET', url: '/v1/no-such-route', headers: { host: 'api.example.com', authorization: `Bearer ${valid}` } })).statusCode).toBe(404);
+  });
+
+  it('says no in a way the web app can read, so a wrong token is not taken for a server that is down', async () => {
+    // A page is shown nothing of an answer that lacks these headers: its request simply fails.
+    const fromTheWebApp = { host: 'api.example.com', origin: 'https://web.example' };
+    const wrong = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { ...fromTheWebApp, authorization: 'Bearer wrong-key' } });
+    expect(wrong.statusCode).toBe(401);
+    expect(wrong.headers['access-control-allow-origin']).toBe('https://web.example');
+    const none = await remote.app.inject({ method: 'GET', url: '/v1/me', headers: fromTheWebApp });
+    expect(none.statusCode).toBe(401);
+    expect(none.headers['access-control-allow-origin']).toBe('https://web.example');
+  });
+
   it('takes a token from the Authorization header alone: a cookie is never a credential', async () => {
     const valid = await sign(USER_ID);
     for (const cookie of [`Bearer ${valid}`, `token=${valid}`, `authorization=Bearer ${valid}`, `contentskills_access_token=${valid}`]) {

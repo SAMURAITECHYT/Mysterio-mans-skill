@@ -125,14 +125,6 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
         request.log.warn({ origin }, 'refused a request from an untrusted browser origin');
         throw new ClientError(403, 'origin_not_allowed', 'This ContentSkills address does not accept requests from that origin.');
       }
-      // Browser preflight proves the origin/method request; the actual request still needs its bearer.
-      if (request.method === 'OPTIONS') return;
-      // Signed local-storage links are a separate credential: the route itself validates the method/key/expiry/signature
-      // with timingSafeEqual. The marker is server-owned route metadata, never derived from the request path or query.
-      if ((request.routeOptions.config as { signedStorage?: boolean } | undefined)?.signedStorage === true) return;
-      // Remote mode never falls back to the local install identity. This remains true when a reverse proxy rewrites
-      // the public Host to localhost, so the proxy cannot turn a public request into a tokenless local request.
-      if (!bearerToken(request.headers.authorization)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
     });
   } else if (options.localOnly) {
     app.addHook('onRequest', async (request) => {
@@ -158,6 +150,23 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
     },
   });
   await app.register(authPlugin, { verifier: deps.verifier, apiKeys: deps.apiKeys });
+
+  if (options.remoteAccess) {
+    // After CORS, so that the web app can read a "no" (a page is shown nothing of an answer without those headers,
+    // and would take a wrong token for a server that is down). Before every route, the ones that need no sign-in on
+    // the hosted service included: on an address open to a network, nothing is answered to a stranger.
+    app.addHook('onRequest', async (request) => {
+      // A browser's preflight carries no token by design; the request it asks about still needs one.
+      if (request.method === 'OPTIONS') return;
+      // A signed storage link is a credential of its own: its route checks the method, the file, the expiry and the
+      // signature. The marker is the route's own, set where the route is declared, never read from the request.
+      if ((request.routeOptions.config as { signedStorage?: boolean } | undefined)?.signedStorage === true) return;
+      // There is no tokenless caller here, this computer included: a proxy in front rewrites the public name to
+      // localhost, and must not turn a stranger's request into this computer's own.
+      if (!bearerToken(request.headers.authorization)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
+      await app.authenticate(request);
+    });
+  }
 
   systemRoutes(app, { version: API_VERSION });
   meRoutes(app, { users: deps.users });
