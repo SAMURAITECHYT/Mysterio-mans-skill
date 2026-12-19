@@ -5,6 +5,7 @@ import type { AuthError } from '@supabase/supabase-js';
 import { useState, type FormEvent } from 'react';
 import { env } from '@/lib/env';
 import { authClient } from '@/lib/supabase/browser';
+import { destinationAfterUnlock } from '@/lib/unlock';
 
 /** What the login project answers when asked for a code for an email it has no account for. */
 const NO_ACCOUNT = new Set(['otp_disabled', 'signup_disabled', 'user_not_found']);
@@ -32,7 +33,7 @@ function verifyProblem(failure: AuthError): Problem {
  * Sign-in with a one-time code sent by email, for a deployment whose accounts have no password
  * (NEXT_PUBLIC_SIGN_IN_METHOD=code). It never creates an account: an email nobody signed up with is told so.
  */
-export function CodeSignIn({ next }: { next: string }) {
+export function CodeSignIn() {
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -64,8 +65,8 @@ export function CodeSignIn({ next }: { next: string }) {
       setBusy(false);
       return setProblem(failure ? verifyProblem(failure) : { text: 'That did not sign you in. Send a new code and try again.' });
     }
-    // A full navigation, so the next page is served with the new session cookie.
-    window.location.assign(next);
+    // A full navigation, so the next page is served with the new session cookie, and only to a page of this site.
+    window.location.assign(destinationAfterUnlock(window.location.href));
   }
 
   const heading = (

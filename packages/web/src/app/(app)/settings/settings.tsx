@@ -192,9 +192,13 @@ export function Settings({
 }) {
   // "contentskills" unless this site has a name of its own (see page.tsx): then the agent is told the name as well,
   // or it would pick one itself, and the one it picks is "contentskills".
-  const command = `claude mcp add --transport http ${connectionName ?? 'contentskills'} ${mcpUrl}`;
-  const ask = connectionName ? `connect to ContentSkills at ${mcpUrl}, and name the connection ${connectionName}` : `connect to ContentSkills at ${mcpUrl}`;
   const local = Boolean(env.localToken);
+  // Protected remote mode has no browser sign-in for agents: an MCP client connects with an API key in a header.
+  const remote = env.remoteAccess;
+  const command = remote
+    ? `claude mcp add --transport http ${connectionName ?? 'contentskills'} ${mcpUrl} --header "Authorization: Bearer <your API key>"`
+    : `claude mcp add --transport http ${connectionName ?? 'contentskills'} ${mcpUrl}`;
+  const ask = connectionName ? `connect to ContentSkills at ${mcpUrl}, and name the connection ${connectionName}` : `connect to ContentSkills at ${mcpUrl}`;
   return (
     <Stack gap="lg" maw={760}>
       <div>
@@ -209,25 +213,50 @@ export function Settings({
           </Alert>
         ) : (
           <Stack gap="sm">
-            <div>
-              <Text fw={700}>Connect your agent</Text>
-              <Text size="sm">Tell your agent: “{ask}”. Then ask it for a video.</Text>
-              <Text size="sm" c="dimmed">
-                {local ? 'Or add this address to any MCP client yourself. On this computer no key or sign-in is needed.' : 'Or add this address to any MCP client yourself. It will open this site to sign you in.'}
-              </Text>
-            </div>
-            <Group gap="xs">
-              <Code style={{ overflowWrap: 'anywhere' }}>{mcpUrl}</Code>
-              <Copy value={mcpUrl} />
-            </Group>
-            <Text size="sm" c="dimmed">
-              {/* The repository carries .mcp.json, so Claude Code opened in that folder offers the connection itself. */}
-              {local ? 'In Claude Code, open the ContentSkills folder and approve the server it offers: the folder carries the connection (.mcp.json). Anywhere else:' : 'In Claude Code:'}
-            </Text>
-            <Group gap="xs">
-              <Code style={{ overflowWrap: 'anywhere' }}>{command}</Code>
-              <Copy value={command} />
-            </Group>
+            {remote ? (
+              <>
+                <div>
+                  <Text fw={700}>Connect your agent</Text>
+                  <Text size="sm">
+                    Make an API key under “API keys” below, then add this address to your agent with the key in the
+                    Authorization header. This public site does not sign agents in through the browser.
+                  </Text>
+                </div>
+                <Group gap="xs">
+                  <Code style={{ overflowWrap: 'anywhere' }}>{mcpUrl}</Code>
+                  <Copy value={mcpUrl} />
+                </Group>
+                <Text size="sm" c="dimmed">
+                  In Claude Code, put the key you made in place of &lt;your API key&gt;:
+                </Text>
+                <Group gap="xs">
+                  <Code style={{ overflowWrap: 'anywhere' }}>{command}</Code>
+                  <Copy value={command} />
+                </Group>
+              </>
+            ) : (
+              <>
+                <div>
+                  <Text fw={700}>Connect your agent</Text>
+                  <Text size="sm">Tell your agent: “{ask}”. Then ask it for a video.</Text>
+                  <Text size="sm" c="dimmed">
+                    {local ? 'Or add this address to any MCP client yourself. On this computer no key or sign-in is needed.' : 'Or add this address to any MCP client yourself. It will open this site to sign you in.'}
+                  </Text>
+                </div>
+                <Group gap="xs">
+                  <Code style={{ overflowWrap: 'anywhere' }}>{mcpUrl}</Code>
+                  <Copy value={mcpUrl} />
+                </Group>
+                <Text size="sm" c="dimmed">
+                  {/* The repository carries .mcp.json, so Claude Code opened in that folder offers the connection itself. */}
+                  {local ? 'In Claude Code, open the ContentSkills folder and approve the server it offers: the folder carries the connection (.mcp.json). Anywhere else:' : 'In Claude Code:'}
+                </Text>
+                <Group gap="xs">
+                  <Code style={{ overflowWrap: 'anywhere' }}>{command}</Code>
+                  <Copy value={command} />
+                </Group>
+              </>
+            )}
           </Stack>
         )}
       </Card>

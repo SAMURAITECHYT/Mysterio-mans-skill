@@ -10,6 +10,7 @@ import { meQuery } from '@/lib/queries/me';
 import { ago, videoState } from '@/lib/video-state';
 import { projectsQuery } from '@/lib/queries/projects';
 import { env } from '@/lib/env';
+import { clearRemoteAccessToken } from '@/lib/api';
 import { authClient } from '@/lib/supabase/browser';
 import { useReviewFocus } from '@/lib/review-focus';
 
@@ -55,6 +56,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const projects = useQuery({ ...projectsQuery, refetchInterval: 8000 });
 
   async function signOut() {
+    if (env.remoteAccess) {
+      // Remote mode has no account service: the unlock token lives only in this tab.
+      clearRemoteAccessToken();
+      queryClient.clear();
+      router.replace('/access');
+      router.refresh();
+      return;
+    }
     await authClient().auth.signOut();
     queryClient.clear();
     router.replace('/login');

@@ -78,9 +78,27 @@ try {
     console.log(step);
     session = LOCAL.userToken;
     expect((await api('GET', '/v1/me', { token: session })).status === 200, 'the web app is the person, with no account or sign-in');
-    // The agent connects with no key at all.
-    key = null;
-    expect(Boolean((await tool(key, 'contentskills_whoami')).id), 'an agent connects over MCP without a key');
+    // Loopback local mode takes no key at all; protected remote mode requires the install's agent token.
+    const openProbe = await fetch(MCP, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'contentskills_whoami', arguments: {} } }),
+    });
+    if (openProbe.status === 401) {
+      // The install's own agent token goes only to a server on this computer: a stale or untrusted
+      // MCP_URL would otherwise collect it. A remote stack opts in explicitly.
+      const mcpHost = new URL(MCP).hostname.replace(/^\[|\]$/g, '');
+      const onThisComputer = mcpHost === 'localhost' || mcpHost === '127.0.0.1' || mcpHost === '::1';
+      expect(
+        onThisComputer || process.env.CONTENTSKILLS_SMOKE_SEND_AGENT_TOKEN === 'true',
+        `an agent server at ${MCP} is not this computer; set CONTENTSKILLS_SMOKE_SEND_AGENT_TOKEN=true to send the install agent token there`,
+      );
+      key = LOCAL.agentToken;
+      expect(Boolean((await tool(key, 'contentskills_whoami')).id), 'an agent connects over MCP with the install agent token');
+    } else {
+      key = null;
+      expect(Boolean((await tool(key, 'contentskills_whoami')).id), 'an agent connects over MCP without a key');
+    }
     expect((await api('POST', '/v1/api-keys', { token: LOCAL.agentToken, body: { name: 'x' } })).status === 403, 'the agent cannot make keys of its own');
   } else {
     step = 'Signing up a new user';
@@ -150,7 +168,7 @@ try {
   step = 'Approval belongs to the person';
   console.log(step);
   const refused = await tool(key, 'contentskills_start_job', { name: PROJECT, kind: 'make' });
-  expect(refused.error?.includes('approved'), 'the video is refused before approval');
+  expect(refused.error?.includes('approval_required'), 'the video is refused before approval');
   expect((await api('POST', `/v1/projects/${PROJECT}/approval`, { token: key ?? LOCAL.agentToken, body: { revision: saved.revision } })).status === 403, 'the agent cannot approve');
   expect((await api('POST', `/v1/projects/${PROJECT}/approval`, { token: session, body: { revision: saved.revision } })).data?.approval?.approved, 'the person can');
 

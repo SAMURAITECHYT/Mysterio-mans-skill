@@ -162,8 +162,9 @@ npm run setup -- --agent                  # adds Claude Code's connection, about
 CONTENTSKILLS_AGENT=claude npm start
 ```
 
-The start-up lines say *Your agent  Claude Code*, and the buttons say they send. Without `CONTENTSKILLS_AGENT` it
-starts as before and the buttons copy.
+The start-up lines say *Your agent  Claude Code*, and the buttons say they send. This is for your own computer: started
+with an address other computers can reach (`docs/DEPLOYING.md`), no agent is started and the requests are copied.
+Without `CONTENTSKILLS_AGENT` it starts as before and the buttons copy.
 
 What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
 (reading the project, editing the storyboard, its graphics and notes, starting a render). Its own tools (files, the

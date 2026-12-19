@@ -40,7 +40,7 @@ async function whereIs(named: string): Promise<string | null> {
 }
 
 /** Shows the user the page in their browser: they watch the storyboard arrive instead of waiting for a link. */
-function show(link: string) {
+export function openInBrowser(link: string) {
   const [command, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]];
   try {
     spawn(command, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
@@ -281,7 +281,9 @@ const editClip = defineTool({
     const took: Record<string, number> = { takingTheFile: seconds(began) };
 
     const link = `${context.webUrl}/projects/${project}`;
-    if (input.open !== false) show(link);
+    // Opened on this computer, for the person sitting at it. Reached from another computer there is nothing to open
+    // here (the server is given no way to): the link is in the answer.
+    if (input.open !== false) context.show?.(link);
     const lap = Date.now();
     const draft = await finished(unwrap(await context.api.jobs.start({ params: { name: project }, body: { kind: 'draft', raw: path } })), context);
     took.cut = seconds(lap);
