@@ -364,6 +364,24 @@ describe('seo-agent: auditing a page', () => {
     const result = run('site-snapshot.mjs', 'http://127.0.0.1/');
     expect(result.stdout).toContain('refused: 127.0.0.1');
   });
+
+  // The full data replaces the file it is given. The command is one the agent runs without asking, so what it can
+  // replace is a .json file and nothing else: not a shell profile, a key or a script.
+  it('writes its full data to a .json file and to no other kind', () => {
+    const dir = temporary();
+    try {
+      for (const name of ['profile', 'site.txt', '.json', 'site.json.sh', '--sitemap']) {
+        writeFileSync(join(dir, name), 'mine');
+        const result = run('site-snapshot.mjs', 'http://127.0.0.1/', '--out', join(dir, name));
+        expect(result, name).toMatchObject({ status: 1, stdout: '', stderr: expect.stringContaining('--out must name a .json file') });
+        expect(readFileSync(join(dir, name), 'utf8'), name).toBe('mine');
+      }
+      expect(run('site-snapshot.mjs', 'http://127.0.0.1/', '--out')).toMatchObject({ status: 1, stdout: '' });
+      expect(run('site-snapshot.mjs', 'http://127.0.0.1/', '--out', join(dir, 'new', 'site.json')).status).toBe(0);
+      expect(JSON.parse(readFileSync(join(dir, 'new', 'site.json'), 'utf8'))).toMatchObject([{ url: 'http://127.0.0.1/', status: 0, error: 'refused: 127.0.0.1 is not a public address' }]);
+      expect(readdirSync(dir).sort()).toEqual(['--sitemap', '.json', 'new', 'profile', 'site.json.sh', 'site.txt']);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });
 
 // A script that is also imported asks whether it was run as a command. Asked by the path as typed, a repository reached

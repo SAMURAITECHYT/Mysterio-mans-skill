@@ -175,6 +175,9 @@ async function main() {
   if (!urls.length) { console.error('Usage: site-snapshot.mjs <url> [url …] [--sitemap] [--max 25] [--out file.json]'); process.exit(1); }
   const max = Number(opt('--max', 25));
   if (!Number.isInteger(max) || max < 1 || max > 200) { console.error('--max must be a whole number from 1 to 200'); process.exit(1); }
+  // The full data is JSON and is written over whatever is there: only ever over a .json file, and said before any page is opened.
+  const out = opt('--out');
+  if (args.includes('--out') && !/[^\\/]\.json$/i.test(out ?? '')) { console.error('--out must name a .json file, such as output/seo/<site>/site.json. Nothing was read or written.'); process.exit(1); }
 
   const results = await snapshot(urls, { sitemap: flag('--sitemap'), max });
 
@@ -187,7 +190,6 @@ async function main() {
     console.log(`  schema: ${cut(r.schema.join(', '), 120)}   hreflang: ${r.hreflang.length}   canonical: ${r.canonical ? 'yes' : 'no'}   og:image: ${r.og.image ? 'yes' : 'no'}`);
     console.log(`  images: ${r.images} (${r.imagesNoAlt} without alt)   links: ${r.internalLinks} internal / ${r.externalLinks} external`);
   }
-  const out = opt('--out');
   if (out) { mkdirSync(dirname(resolve(out)), { recursive: true }); writeFileSync(out, JSON.stringify(results, null, 2)); console.log(`\nFull data: ${resolve(out)}`); }
 }
 // Run as a command, not imported. By the real path of both: a folder reached through a link still counts.
