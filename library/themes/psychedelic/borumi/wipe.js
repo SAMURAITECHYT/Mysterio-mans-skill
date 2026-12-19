@@ -18,8 +18,8 @@
     "background": { "type": "media", "level": 2, "order": 1, "accept": ["image"], "default": null, "label": "Background art (bg-forest)" },
     "mushroomsLeft": { "type": "media", "level": 2, "order": 2, "accept": ["image"], "default": null, "label": "Mushrooms left" },
     "mushroomsRight": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Mushrooms right" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Jellyfish A" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Jellyfish B" },
+    "mushroomA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushroom A" },
+    "mushroomB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushroom B" },
     "sparkle": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,7 +28,7 @@
 // Before/after wipe for a talking-head opener, blacklight poster style. A neon
 // line sweeps left to right; behind it the room is replaced by the painted
 // moonlit mushroom forest (slow parallax, pulsing moon glow, drifting painted
-// jellyfish, painted mushrooms in the corners, twinkling sparkles), and words
+// mushrooms, painted mushrooms in the corners, twinkling sparkles), and words
 // slam in on either side of the speaker in dark-blue neon lettering. Use two
 // segments over the same range: layer "back" with behind-subject on, and
 // layer "line" on top.
@@ -177,9 +177,10 @@ function blGround(ctx, pic, x, baseY, height, time, sway, shift, flip) {
   ctx.restore();
 }
 
-// A jellyfish drifting upward with a slow bob, tilt and bell pulse.
-function blJelly(ctx, pic, x, y, height, time, seed, alpha) {
+// A mushroom drifting upward with a slow bob, tilt and cap pulse.
+function blMushroom(ctx, pic, x, y, height, time, seed, alpha) {
   if (!pic) return;
+  height *= 0.62; // a mushroom is wider for its height than the space it fills
   const w = height * pic.width / pic.height;
   const ph = seed * 2.3;
   const bob = Math.sin(time * 0.9 + ph) * height * 0.035;
@@ -273,8 +274,8 @@ export function render({ ctx, media, time: t, duration, width: W, height: H, par
   ctx.fillRect(0, 0, W, H);
   blPlate(ctx, blPic(media, params.background), W, H, t, 8, 0.08, unit);
   blGlow(ctx, W * 0.52, H * 0.27, H * 0.45, BL.cyan, 0.55 + 0.45 * blPulse(t, 2.6));
-  blJelly(ctx, blPic(media, params.jellyfishA), W * 0.375, H * 0.05, H * 0.28, t, 1, 0.9);
-  blJelly(ctx, blPic(media, params.jellyfishB), W * 0.665, H * 0.08, H * 0.25, t, 2, 0.9);
+  blMushroom(ctx, blPic(media, params.mushroomA), W * 0.375, H * 0.05, H * 0.28, t, 1, 0.9);
+  blMushroom(ctx, blPic(media, params.mushroomB), W * 0.665, H * 0.08, H * 0.25, t, 2, 0.9);
   blStars(ctx, blPic(media, params.sparkle), 16, { x: W * 0.03, y: H * 0.02, w: W * 0.94, h: H * 0.55 }, t, unit, 7, 1);
   const shift = (t - 1) * -14 * unit;
   blGround(ctx, blPic(media, params.mushroomsLeft), W * 0.09, H + 40 * unit, H * 0.6, t, 0.012, shift);

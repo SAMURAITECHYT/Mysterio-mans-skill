@@ -1,7 +1,7 @@
 {
   "id": "text",
   "title": "Text animations",
-  "summary": "Blacklight poster typography: Poppins Bold capitals with a dark navy body, a thin cyan rim, a second line just inside it and a soft magenta glow, arriving letter by letter. Title cards sit on the theme's painted art (space sky or mushroom forest, with drifting jellyfish and twinkling sparkles); overlays sit straight on footage. Highlighter yellow marks one word or phrase.",
+  "summary": "Blacklight poster typography: Poppins Bold capitals with a dark navy body, a thin cyan rim, a second line just inside it and a soft magenta glow, arriving letter by letter. Title cards sit on the theme's painted art (space sky or mushroom forest, with drifting mushrooms and twinkling sparkles); overlays sit straight on footage. Highlighter yellow marks one word or phrase.",
   "usage": "Title cards fill the frame (any shape from square to 9:16): use one as a shot's \"background\" (a candidate may then omit \"visual\"), as its \"visual\", or as a footage \"cutaway\", e.g. {\"background\": {\"piece\": \"text/headline-slam\", \"props\": {\"lines\": [\"NEW\", \"SEASON\"], \"field\": \"stone\"}}}. Overlays are see-through, in 1080×1920 frame pixels: {\"piece\": \"text/keyword-slam\", \"start\": 1.2, \"end\": 2.4, \"props\": {\"word\": \"Effortless\", \"y\": 330, \"face\": \"wide\"}}. Every word and position is a prop; \"field\" picks the ground of a title card, \"face\" (wide or tall) the voice of a word, \"accent\" (highlighter, cyan, sun or white) the one colour; overlays dim away when given \"life\". Kit: library/themes/psychedelic/kit.js. Files: library/themes/psychedelic/text/pieces/.",
   "groups": [
     "Title cards",

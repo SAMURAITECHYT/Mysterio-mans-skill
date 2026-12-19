@@ -144,6 +144,7 @@ The full guide, with more prompts, is [docs/GUIDE.md](docs/GUIDE.md). The storyb
 | <img src="docs/readme/themes/collage.jpg" width="110" alt="collage"> | `collage` | Hand-made magazine collage: ransom-note letters on torn paper tiles, tape, hand-drawn arrows and circles, cream, kraft and ink with tomato, sun, sky and pink. Snappy overshoot on a stepped 12 fps clock. 44 text pieces, 20 overlays, 12 charts, 4 paper 3D scenes, 12 lottie marks, 10 transitions and 15 picture effects (incl. text behind the head). |
 | <img src="docs/readme/themes/newsprint.jpg" width="110" alt="newsprint"> | `newsprint` | Paper look, faceless or on footage: warm paper with grain, one signal red, a mono header strip and a grotesk headline with a red italic-serif key word, springy white cards (phones, receipts, calendars, polls), rubber stamps and red marker circles. 19 text pieces, 34 overlays, 14 transitions and 26 picture effects. |
 | <img src="docs/readme/themes/phosphor.jpg" width="110" alt="phosphor"> | `phosphor` | Night terminal look, faceless or on footage: near-black ground with a dot grid and scanlines, one acid-lime accent, typed headlines with a block cursor, outline line art, mono readouts, flicker-in and CRT exits. 19 text pieces, 34 overlays, 14 transitions and 26 picture effects. |
+| <img src="docs/readme/themes/cupertino.jpg" width="110" alt="cupertino"> | `cupertino` | Quiet phone and desktop look: white system cards (notes, alerts, chats, notifications, widgets, a dock, a profile grid) on springs above the speaker, small white captions, a blurred backdrop; keynote title cards when there is no speaker. |
 | <img src="docs/readme/themes/minimal.jpg" width="110" alt="minimal"> | `minimal` | Quiet product-launch explainer: one object centred on a near-black canvas, one line of text. |
 | <img src="docs/readme/themes/gta6.jpg" width="110" alt="gta6"> | `gta6` | Comic-panel coastal sunset: angled panels, pink-to-orange skies, inked outlines. |
 | <img src="docs/readme/themes/editorial.jpg" width="110" alt="editorial"> | `editorial` (default) | Merlot and cream talking-head reel look: loud grotesk stacks, one huge serif word behind the head, an italic payoff with a single gold word, tight merlot caption boxes. |
@@ -214,6 +215,7 @@ agent ("make me a theme from minimal with my colours and the Sora font").
 | **Sounds** | 29 sound effects, all synthesized |
 | **Pipeline** | Cut, find your face, plan, render, check. Local voice and transcription, so the default path costs nothing. |
 | **Your style** | Your colours, fonts and captions, remembered for every next video. |
+| **Automate a platform** | automate-instagram, automate-youtube, automate-linkedin, automate-facebook, automate-twitter: say "automate my Instagram" and be walked through it step by step |
 | **Writing and posting** | content-coach, brand-brief, post-writer, post-grader, viral-hooks, repurpose, post-scheduler, personal-brand-os |
 
 Browse it all playing live on the **Library** page of the web app. The **Gallery** page shows finished videos.

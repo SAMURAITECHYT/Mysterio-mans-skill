@@ -37,10 +37,15 @@
   --cs-ink: #0d0d0d;
   --cs-muted: #6b6b70;
   --cs-accent: #f0445e;
-  /* The editor's coral: what is chosen (outline, playhead, focus ring), its deep shade for a button with white text, its faint wash. */
-  --cs-coral: #f26b5b;
-  --cs-coral-deep: #bc4538;
-  --cs-coral-soft: #fff3f0;
+  /* The editor's one colour, violet: what is chosen (outline, playhead, focus ring) and its main buttons. The deep shade
+     reads as text on white, the light one on the dark banner, and the soft one is a faint wash. */
+  --cs-brand: #6d3bef;
+  --cs-brand-deep: #5429cf;
+  --cs-brand-light: #c3b2ff;
+  --cs-brand-soft: #f3efff;
+  /* The app's coral running into the editor's violet: for the editor's one main action and its progress line, as the
+     sunset gradient is for the main action elsewhere. Declared here, where the accent is still the coral. */
+  --cs-brand-grad: linear-gradient(110deg, var(--cs-accent) 0%, var(--cs-brand) 78%);
   /* The accent, dark enough to read as text on white. */
   --cs-accent-text: #c8324b;
   --cs-yellow: #b45309;
@@ -181,6 +186,13 @@ button.mantine-Card-root:hover {
 }
 .mantine-Tabs-tab[data-active] .mantine-Text-root {
   color: rgba(255, 255, 255, 0.7);
+}
+/* The number on a tab: grey, and white on the chosen (black) tab. */
+.cs-tab-count {
+  color: var(--cs-muted);
+}
+.mantine-Tabs-tab[data-active] .cs-tab-count {
+  color: #fff;
 }
 
 .mantine-Code-root {
@@ -388,6 +400,101 @@ button.mantine-Card-root:hover {
 }
 .cs-scene[data-current] {
   border-color: var(--cs-ink) !important;
+}
+/* Beside a scene's picture: its effect, playing as the library's preview clip, a click away from another. */
+.cs-scene-fx {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: -10px;
+}
+.cs-scene-panel .cs-scene-fx {
+  margin-left: 0;
+}
+.cs-fx-tile {
+  position: relative;
+  width: 84px;
+  aspect-ratio: 9 / 16;
+  align-self: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--cs-media);
+  display: grid;
+  place-items: center;
+  color: var(--cs-on-stage);
+}
+.cs-fx-tile[data-empty] {
+  background: transparent;
+  border: 1.5px dashed var(--cs-line);
+  color: var(--cs-muted);
+}
+.cs-fx-tile video,
+.cs-fx-thumb video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cs-fx-tile span {
+  font-size: 22px;
+}
+/* The graphic's own words on the tile, the way the label puts them on screen. */
+.cs-graphic-tile:not([data-empty]) {
+  background: var(--cs-panel-2);
+  color: var(--cs-ink);
+}
+.cs-graphic-tile span b {
+  display: block;
+  padding: 0 6px 18px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+  word-break: break-word;
+}
+.cs-fx-tile i {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  z-index: 1;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--cs-ink) 78%, transparent);
+  color: var(--cs-page);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cs-fx-tile[data-empty] i {
+  background: transparent;
+  color: var(--cs-muted);
+}
+.cs-fx-tile:hover {
+  outline: 2px solid var(--cs-ink);
+}
+.cs-fx-choice {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 8px;
+}
+.cs-fx-choice:hover,
+.cs-fx-choice[data-current] {
+  background: var(--cs-panel-2);
+}
+.cs-fx-thumb {
+  position: relative;
+  width: 40px;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--cs-media);
 }
 .cs-scene-pic {
   position: relative;
@@ -640,6 +747,18 @@ button.mantine-Card-root:hover {
   color: var(--cs-page);
   z-index: 1;
 }
+/* The item chosen to be deleted: it stays marked until something else is pressed, and shows its whole name (a sound is a few pixels wide). */
+.cs-lane button[aria-pressed='true'] {
+  min-width: max-content;
+  background: var(--cs-accent);
+  color: var(--cs-page);
+  z-index: 2;
+}
+.cs-picked {
+  margin-left: 12px;
+  min-width: 0;
+  max-width: 320px;
+}
 .cs-specimen {
   font-size: 34px;
   line-height: 1.1;
@@ -854,6 +973,114 @@ button.mantine-Card-root:hover {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* The storyboard grid: wider cards, so what is planned on each reads at a glance. */
+.cs-frames[data-wide] {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.cs-frames-pic s.cs-note-dot {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cs-accent);
+  box-shadow: 0 0 0 2px var(--cs-page);
+}
+/* The storyboard's stage: the cut at the height the window allows, and beside it the clicked scene as a wide card in
+   two columns (what is said and the note; what is planned on it), all in view without scrolling. */
+.cs-stage {
+  --cs-stage-h: clamp(300px, calc(100dvh - 600px), 470px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+.cs-stage-player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc((var(--cs-stage-h) - 40px) * 9 / 16);
+}
+.cs-stage-player .cs-phone {
+  width: 100%;
+}
+.cs-scene-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--cs-line);
+  border-radius: 14px;
+  background: var(--cs-surface);
+  box-shadow: var(--cs-shadow);
+  max-height: var(--cs-stage-h);
+  overflow-y: auto;
+}
+.cs-scene-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.cs-scene-col + .cs-scene-col {
+  padding-left: 24px;
+  border-left: 1px solid var(--cs-line);
+}
+@media (max-width: 62em) {
+  .cs-scene-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cs-scene-col + .cs-scene-col {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 48em) {
+  .cs-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cs-stage-player {
+    width: min(100%, 240px);
+    justify-self: center;
+  }
+  .cs-scene-panel {
+    max-height: none;
+  }
+}
+
+/* Tall enough that the bar under it sits at the bottom of the window, not in the middle, when the page is short. */
+@media (min-width: 48em) {
+  .cs-stage-page {
+    min-height: calc(100dvh - 198px);
+  }
+}
+
+/* The scenes as one strip under the stage: it scrolls sideways, and each card keeps a fixed width. */
+.cs-frames[data-strip] {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 6px 4px 8px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.cs-frames[data-strip] > button {
+  flex: none;
+  width: 108px;
+  scroll-snap-align: start;
+}
+.cs-frames[data-strip] .cs-frames-edit {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cs-panel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .cs-frames-edit {
   font-size: 12px;
@@ -1096,6 +1323,138 @@ button.mantine-Card-root:hover {
   }
 }
 
+/* The boxes where feedback is typed: a quiet card with a hairline, the accent only while typing. */
+.cs-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--cs-side);
+  border: 1px solid var(--cs-line);
+}
+.cs-feedback-input {
+  border: 1px solid var(--cs-line) !important;
+  background: var(--cs-surface) !important;
+  font-size: 14px !important;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.cs-feedback-input:focus,
+.cs-feedback-input:focus-within {
+  border-color: var(--cs-brand) !important;
+  box-shadow: 0 0 0 3px var(--cs-brand-soft);
+}
+.cs-feedback-input::placeholder {
+  color: var(--cs-muted);
+}
+.cs-feedback-line {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  max-width: 560px;
+}
+/* The note for the whole video, in the bar: a white field with a firm border on the bar's grey, so it is found. */
+.cs-feedback-input.cs-feedback-bar {
+  border-color: var(--cs-chip) !important;
+}
+
+/* The storyboard's bar: one slim row, the note for the whole video on the left and the two buttons on the right. */
+.cs-bar.cs-bar-slim {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  background: var(--cs-panel-2);
+  border-top-color: var(--cs-chip);
+}
+.cs-feedback-add {
+  background: var(--cs-surface) !important;
+  border: 1px solid var(--cs-chip) !important;
+  color: var(--cs-ink) !important;
+}
+.cs-feedback-add:disabled {
+  color: var(--cs-muted) !important;
+}
+/* The button that makes the video, and the one that sends a note: the editor's main actions, in its violet. */
+.cs-go {
+  background: var(--cs-brand) !important;
+  color: var(--cs-page) !important;
+  transition: background 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.cs-go:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.cs-go:disabled {
+  opacity: 0.45;
+}
+/* Lit: every shot is ready, so this is the next thing to press, and the one place the coral meets the violet. */
+.cs-go[data-lit] {
+  background: var(--cs-brand-grad) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-brand) 20%, transparent), 0 6px 16px color-mix(in srgb, var(--cs-brand) 28%, transparent);
+}
+/* Quiet until then, and while the video is being made: it still works, but it does not call for a press. */
+.cs-go[data-quiet] {
+  background: var(--cs-hover) !important;
+  color: var(--cs-muted) !important;
+  box-shadow: inset 0 0 0 1px var(--cs-line);
+}
+.cs-go[data-quiet]:disabled {
+  opacity: 0.75;
+}
+.cs-bar.cs-bar-slim > .mantine-Group-root {
+  flex-wrap: nowrap;
+}
+@media (max-width: 48em) {
+  .cs-bar.cs-bar-slim > .mantine-Group-root {
+    flex-wrap: wrap;
+  }
+}
+.cs-frames[data-wide]:not([data-strip]) {
+  padding-bottom: 96px;
+}
+
+/* The scene that is playing, or clicked: a violet ring with a soft glow, its number in violet, a line for how far it has
+   played; while the cut plays, the other pictures step back. */
+.cs-frames[data-wide] > button[data-current] .cs-frames-pic {
+  outline: 2px solid var(--cs-brand);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--cs-brand-soft), 0 6px 18px color-mix(in srgb, var(--cs-brand) 25%, transparent);
+}
+.cs-frames[data-wide] > button[data-current] .cs-frames-pic b {
+  background: var(--cs-brand);
+  color: var(--cs-page);
+}
+.cs-frames[data-wide] > button .cs-frames-pic {
+  transition: opacity 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+}
+.cs-frames[data-playing] > button:not([data-current]) .cs-frames-pic {
+  opacity: 0.72;
+  filter: saturate(0.7);
+}
+.cs-frames[data-playing] > button:not([data-current]):hover .cs-frames-pic {
+  opacity: 1;
+  filter: none;
+}
+.cs-frames-pic em.cs-plan-mark {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cs-page);
+  box-shadow: 0 0 0 2px var(--cs-ink);
+}
+.cs-frames-pic u.cs-frames-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--cs-brand);
+  transform-origin: left;
+  transform: scaleX(var(--cs-scene-progress, 0));
+}
+
+
 /* A file in a list: its picture, or a mark for what kind it is. */
 .cs-file-thumb {
   flex: none;
@@ -1160,15 +1519,72 @@ button.mantine-Card-root:hover {
 /* The review editor: the video, what to say about the chosen shot, and every instruction with its state, side by side.
    Thin dividers, no cards: the three columns end on one line and the shot strip spans the page under them. */
 .cs-slim-head {
-  /* The page's top padding is for pages with a heading of their own; this row sits close to the top edge. */
-  margin-top: -12px;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
+  /* A white bar across the top of the workspace, edge to edge: it undoes the page's padding and keeps its own. */
+  margin: calc(var(--app-shell-padding, 24px) * -1) calc(var(--app-shell-padding, 24px) * -1) 16px;
+  padding: 10px var(--app-shell-padding, 24px);
   border-bottom: 1px solid var(--cs-line);
+  background: var(--cs-surface);
+}
+/* The tabs stay side by side: where room is short the name gives way, not they. */
+.cs-slim-head > .mantine-Tabs-root {
+  flex: none;
+}
+.cs-slim-head .mantine-Tabs-list {
+  flex-wrap: nowrap;
+}
+/* On a phone, two rows: the way back, the name and the menu, then the tabs and the one action. */
+@media (max-width: 40em) {
+  .cs-slim-head {
+    flex-wrap: wrap;
+  }
+  .cs-slim-head > h1 {
+    flex: 1 1 100px;
+  }
+  .cs-slim-head > .mantine-Tabs-root {
+    order: 1;
+    flex: 1 0 50%;
+  }
+  .cs-slim-head > #cs-project-actions {
+    order: 2;
+  }
+  .cs-slim-head > #cs-project-actions .mantine-Group-root {
+    flex-wrap: wrap;
+  }
 }
 .cs-edit {
   display: grid;
-  gap: 20px;
+  gap: 12px;
+}
+/* The editor is a grey workspace with white cards on it: the note box, the list of notes and the shots. The picture sits on
+   the workspace itself. */
+.mantine-AppShell-main:has(.cs-review) {
+  background: var(--cs-panel-2) !important;
+}
+.cs-edit-composer,
+.cs-edits,
+.cs-shots {
+  padding: 16px 18px;
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  background: var(--cs-surface);
+  box-shadow: var(--cs-shadow);
+}
+/* Inside the editor the app's accent is that violet too, for Mantine's own controls as well; and the strip of shots grows
+   with the window. */
+.cs-review,
+.cs-slim-head {
+  --cs-accent: var(--cs-brand);
+  --cs-accent-text: var(--cs-brand-deep);
+  --mantine-primary-color-filled: var(--cs-brand);
+  --mantine-primary-color-filled-hover: var(--cs-brand-deep);
+  --mantine-primary-color-light: var(--cs-brand-soft);
+  --mantine-primary-color-light-hover: color-mix(in srgb, var(--cs-brand) 14%, var(--cs-page));
+  --mantine-primary-color-light-color: var(--cs-brand-deep);
+  --cs-strip-h: clamp(56px, 9dvh, 92px);
+}
+/* The strip of shots is always in view under the editor, so its card is a little tighter. */
+.cs-shots {
+  padding-block: 12px;
 }
 .cs-edit-stage {
   display: flex;
@@ -1180,7 +1596,7 @@ button.mantine-Card-root:hover {
 .cs-edit-composer {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .cs-edits {
@@ -1189,54 +1605,105 @@ button.mantine-Card-root:hover {
   min-width: 0;
   min-height: 0;
 }
+/* On a wide window the editor fills it: the picture hard against the left edge, the shots docked on the bottom edge, and
+   no band of empty page around them. */
 @media (min-width: 62em) {
+  /* One narrow gutter for the whole editor, in place of the page's wide one. The header bar is as tall as its buttons. */
+  .mantine-AppShell-main:has(.cs-review) {
+    --cs-gutter: 10px;
+    --cs-head-h: 61px;
+    --app-shell-padding: var(--cs-gutter);
+  }
+  .mantine-AppShell-main:has(.cs-review) .cs-slim-head {
+    min-height: var(--cs-head-h);
+    margin-bottom: 0;
+  }
+  .mantine-Stack-root:has(> .cs-review) {
+    gap: var(--cs-gutter);
+  }
+  /* From under the header to the bottom edge of the window. The class is doubled to outrank the stack's own gap. */
+  .cs-review.cs-review {
+    gap: var(--cs-gutter);
+    height: calc(100dvh - var(--cs-head-h) - var(--cs-gutter));
+    margin-bottom: calc(var(--cs-gutter) * -1);
+  }
   .cs-edit {
-    /* As tall as the window allows, leaving the header above and the shot strip below in view. */
-    --cs-edit-h: clamp(380px, calc(100dvh - 256px), 780px);
+    /* It takes what the header above and the dock of shots below leave, and measures itself: the picture's width follows
+       that height. */
+    flex: 1 1 0;
+    min-height: 380px;
+    container-type: size;
+    --cs-edit-h: 100cqh;
     /* The player keeps its controls inside its own column; the edit list takes a little over a third. */
     grid-template-columns: auto minmax(280px, 1fr) minmax(300px, 38%);
-    gap: 0;
-    height: var(--cs-edit-h);
+    gap: 0 var(--cs-gutter);
   }
+  /* The shots are a dock: edge to edge along the bottom of the window, with a line above and nothing under. Its heading
+     and first shot start on the picture's left edge. */
+  .cs-shots {
+    margin: auto calc(var(--cs-gutter) * -1) 0;
+    padding: 10px var(--cs-gutter) 12px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* The status line sits beside the picture, over the note box and the list: the picture keeps its full height. */
+  .cs-edit:has(> .cs-standing) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .cs-edit > .cs-standing {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    /* As tall as its words: it clips its own edge, and without this the row squeezes it to its padding. */
+    min-height: max-content;
+    margin-bottom: var(--cs-gutter);
+  }
+  .cs-edit:has(> .cs-standing) > .cs-edit-stage {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .cs-edit:has(> .cs-standing) > .cs-edit-composer {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .cs-edit:has(> .cs-standing) > .cs-edits {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  /* The player column is exactly as wide as the picture, so the line and the controls under it share its two edges. On a
+     window much taller than it is wide the picture stops growing, so the note box keeps its room. */
   .cs-edit-stage {
-    width: max(300px, calc((var(--cs-edit-h) - 52px) * 9 / 16));
-    margin: 0 20px 0 0;
+    width: max(264px, calc((var(--cs-edit-h) - 52px) * 9 / 16));
+    max-width: 42vw;
+    margin: 0 2px 0 0;
   }
   .cs-edit-stage .cs-phone {
-    width: calc((var(--cs-edit-h) - 52px) * 9 / 16);
-    margin-inline: auto;
-  }
-  /* The prompt does not stretch into a banner on a wide screen. */
-  .cs-edit-composer > * {
-    max-width: 560px;
+    width: 100%;
+    margin-inline: 0;
   }
   .cs-edit-composer {
-    padding: 0 20px;
-    border-left: 1px solid var(--cs-line);
     overflow-y: auto;
-  }
-  .cs-edits {
-    padding-left: 20px;
-    border-left: 1px solid var(--cs-line);
   }
 }
 .cs-edit-controls .cs-count {
   font-variant-numeric: tabular-nums;
 }
 .cs-edits-head {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--cs-line);
+  padding-bottom: 12px;
 }
 .cs-edits-working {
   display: flex;
   align-items: center;
   margin-top: 6px;
-  font-size: 12px;
-  color: color-mix(in srgb, var(--cs-ink) 62%, transparent);
+  font-size: 14px;
+  color: color-mix(in srgb, var(--cs-ink) 74%, transparent);
 }
 .cs-edits-list {
   flex: 1;
   min-height: 0;
+  /* Room for the chosen card's outline, which a scrolling box would cut off. */
+  margin: 0 -3px;
+  padding-top: 3px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1245,35 +1712,26 @@ button.mantine-Card-root:hover {
     max-height: 420px;
   }
 }
-.cs-edits-group {
-  padding: 8px 0 6px 10px;
-  border-left: 3px solid transparent;
-  border-bottom: 1px solid var(--cs-line);
-}
-/* The chosen shot's instructions are marked; the rest of the list stays where it is. */
-.cs-edits-group[data-current] {
-  border-bottom-color: transparent;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--cs-coral) 7%, transparent);
-}
+/* Each shot's notes are a card of their own in the list. */
 .cs-edits-group {
   position: relative;
+  margin: 0 3px 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--cs-line);
+  border-radius: 12px;
+  background: var(--cs-surface);
 }
-/* The mark of the chosen shot: a short rounded bar set in from the row's corners. */
-.cs-edits-group[data-current]::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--cs-coral);
+/* The chosen shot's card has the editor's outline; the rest of the list stays where it is. */
+.cs-edits-group[data-current] {
+  border-color: color-mix(in srgb, var(--cs-brand) 55%, var(--cs-line));
+  box-shadow: 0 0 0 3px var(--cs-brand-soft);
 }
 .cs-edits-shot {
   display: flex;
+  /* A state said in a few words takes room: on a narrow list the time goes to a line of its own, never off the edge. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 2px 10px;
   width: 100%;
   min-height: 24px;
   padding: 0 8px 0 0;
@@ -1355,34 +1813,36 @@ button.cs-edits-shot {
 }
 /* The chosen shot has the strongest outline on the strip, whatever else is happening to it. */
 .cs-timeline button[data-current] {
-  box-shadow: inset 0 0 0 3px var(--cs-coral);
+  box-shadow: inset 0 0 0 3px var(--cs-brand);
 }
-/* Coral is for the shot being edited and the way to start an edit; the counts on the other shots stay grey. */
+/* Violet is for the shot being edited and the way to start an edit; the counts on the other shots stay grey. */
 .cs-review .cs-timeline button u {
   background: rgba(255, 255, 255, 0.82);
   color: #3a3a3f;
 }
 .cs-review .cs-playhead {
-  background: var(--cs-coral);
+  background: var(--cs-brand);
 }
 .cs-edit-composer .mantine-Input-input:focus {
-  border-color: var(--cs-coral);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-coral) 30%, transparent);
+  border-color: var(--cs-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-brand) 30%, transparent);
   outline: 0;
 }
-.mantine-Button-root.cs-go[data-variant='filled']:not(:disabled, [data-disabled]) {
-  background: var(--cs-coral);
+/* What a panel does (hand the notes over, call the video finished) is in ink: the violet stays with the main buttons. */
+.mantine-Button-root.cs-act[data-variant='filled']:not(:disabled, [data-disabled]) {
+  background: var(--cs-ink);
+  color: var(--cs-page);
 }
-.mantine-Button-root.cs-go[data-variant='filled']:hover:not(:disabled, [data-disabled]) {
-  background: color-mix(in srgb, var(--cs-coral) 90%, #000);
+.mantine-Button-root.cs-act[data-variant='filled']:hover:not(:disabled, [data-disabled]) {
+  background: color-mix(in srgb, var(--cs-ink) 84%, var(--cs-page));
 }
-/* Taking the finished video away: green, so it is found at a glance beside the header's other button. */
+/* Taking the finished video away: once it is made, this is the main button, so it has the violet. */
 .mantine-Button-root.cs-save[data-variant='filled']:not(:disabled, [data-disabled]) {
-  background: var(--cs-green);
-  color: #fff;
+  background: var(--cs-brand-grad);
+  color: var(--cs-page);
 }
 .mantine-Button-root.cs-save[data-variant='filled']:hover:not(:disabled, [data-disabled]) {
-  background: color-mix(in srgb, var(--cs-green) 90%, #000);
+  filter: brightness(1.06);
 }
 .cs-timeline button[data-current] img {
   opacity: 0.6;
@@ -1409,17 +1869,32 @@ button.cs-edits-shot {
   font-weight: 500;
 }
 /* In the editor's slim header the tabs are quiet: the open one has a soft grey fill, so the prompt is what draws the eye. */
+.cs-slim-head .mantine-Tabs-list {
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cs-panel-2);
+}
+.cs-slim-head .mantine-Tabs-list::before {
+  display: none;
+}
 .cs-slim-head .mantine-Tabs-tab.mantine-Tabs-tab {
-  min-height: 36px;
+  min-height: 30px;
+  margin: 0;
   padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--cs-muted);
   font-size: 14px;
   font-weight: 500;
 }
 .cs-slim-head .mantine-Tabs-tab.mantine-Tabs-tab[data-active] {
-  background: var(--cs-panel-2);
+  background: var(--cs-surface);
+  box-shadow: var(--cs-shadow), 0 0 0 1px var(--cs-line);
   color: var(--cs-ink);
+  font-weight: 600;
 }
 .cs-slim-head .mantine-Tabs-tab.mantine-Tabs-tab:hover:not([data-active], :disabled) {
   background: var(--cs-hover);
@@ -1449,16 +1924,6 @@ button.cs-edits-shot {
   font: 500 12px/16px system-ui, sans-serif;
   letter-spacing: 0.02em;
 }
-/* The shot strip takes whatever height is left under the editor, down to near the bottom edge of the window:
-   no band of empty page below it, and bigger thumbnails on a tall screen. */
-@media (min-width: 62em) {
-  .cs-review {
-    margin-bottom: -24px;
-  }
-  .cs-review .cs-timeline {
-    height: clamp(80px, calc(100dvh - 256px - 780px + 80px), 248px);
-  }
-}
 
 /* A quieter editor. Two solid buttons say what to do next ("Finish video", "Add note"); every other button is words
    alone until the pointer is on it. */
@@ -1487,10 +1952,11 @@ button.cs-edits-shot {
     opacity: 1;
   }
 }
-/* The shot strip: each shot is its own rounded picture with a small gap, bright, with only a shade along the bottom
-   behind its name. */
+/* The shot strip: each shot is its own rounded picture with a small gap, bright, with its state in the top corner and a
+   shade along the bottom behind its name. It is a little taller on a tall window. */
 .cs-review .cs-timeline {
-  gap: 3px;
+  gap: 6px;
+  height: var(--cs-strip-h);
   overflow: visible;
   border-radius: 0;
   background: transparent;
@@ -1499,18 +1965,27 @@ button.cs-edits-shot {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  border-radius: 6px;
+  border-radius: 10px;
   background: #2a2a2e;
 }
 .cs-review .cs-timeline button img {
   opacity: 1;
 }
+/* A moment of the scene with its effects, over the plain picture of it. */
+.cs-review .cs-timeline button video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
 .cs-review .cs-timeline button::after {
   content: '';
   position: absolute;
   inset: auto 0 0 0;
-  height: 40%;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
+  height: 62%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
   pointer-events: none;
 }
 .cs-review .cs-timeline button b,
@@ -1520,14 +1995,334 @@ button.cs-edits-shot {
 .cs-review .cs-timeline button u {
   z-index: 1;
 }
-/* The chosen shot on the strip, as in the edit list: a light coral wash and a rounded coral edge. */
+/* The chosen shot on the strip, as in the edit list: a white edge with the editor's violet around it. */
 .cs-review .cs-timeline button[data-current] {
   background: #2a2a2e;
-  box-shadow: 0 0 0 2px var(--cs-page), 0 0 0 4px var(--cs-coral);
+  box-shadow: 0 0 0 2px var(--cs-surface), 0 0 0 4px var(--cs-brand), 0 6px 18px color-mix(in srgb, var(--cs-brand) 45%, transparent);
   z-index: 1;
 }
 .cs-review .cs-timeline button[data-current] img {
   opacity: 1;
+}
+/* Scenes that are filled in one at a time: what is still to come is dim, the one being worked on stands out, and done is done.
+   A shot's badge is white on the picture whatever it says ("Ready", "Loading…"); only one still waiting is greyed. */
+.cs-review .cs-timeline button span {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: block;
+  width: fit-content;
+  max-width: calc(100% - 12px);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: var(--cs-page);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-review .cs-timeline button[data-state='waiting'] img {
+  opacity: 0.45;
+}
+.cs-review .cs-timeline button[data-state='drawing'] img {
+  opacity: 0.7;
+}
+.cs-review .cs-timeline button span em {
+  font-style: normal;
+}
+.cs-review .cs-timeline button[data-state='ready'] span em::before {
+  content: '✓ ';
+  color: color-mix(in srgb, var(--cs-green) 45%, var(--cs-page));
+}
+/* On a short scene there is no room for the word: the dimming, the outline and a turning ring say it, and the pointer's note spells it out. */
+.cs-review .cs-timeline button {
+  container-type: inline-size;
+}
+@container (max-width: 74px) {
+  .cs-review .cs-timeline button span:not([data-busy]),
+  .cs-review .cs-timeline button span em {
+    display: none;
+  }
+  .cs-review .cs-timeline button span {
+    padding: 2px 5px;
+  }
+  .cs-review .cs-timeline button span .cs-spin {
+    margin-right: 0;
+  }
+}
+.cs-review .cs-timeline button[data-state='waiting'] span {
+  color: var(--cs-on-stage);
+}
+.cs-review .cs-timeline button[data-state='working']:not([data-current]),
+.cs-review .cs-timeline button[data-state='fix']:not([data-current]) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cs-ink) 38%, transparent);
+}
+/* The ruler is figures over the strip, not a bar of its own. */
+.cs-review .cs-ruler {
+  background: transparent;
+}
+.cs-review .cs-ruler em {
+  font-size: 11px;
+}
+/* In the editor a state has three looks: done is green, at work is the editor's violet, and anything waiting is grey. */
+.cs-review .cs-pill {
+  border-radius: 999px;
+}
+.cs-review .cs-pill[data-tone='ok'] {
+  background: color-mix(in srgb, var(--cs-green) 10%, var(--cs-surface));
+  color: var(--cs-green);
+}
+.cs-review .cs-pill[data-tone='run'] {
+  background: var(--cs-brand-soft);
+  color: var(--cs-brand-deep);
+}
+.cs-review .cs-pill[data-tone='wait'],
+.cs-review .cs-pill[data-tone='todo'] {
+  background: var(--cs-panel-2);
+  color: var(--cs-ink);
+}
+/* What the agent answered, under the note it answers. */
+.cs-review .cs-reply {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--cs-line);
+  border-radius: 10px;
+  background: var(--cs-panel-2);
+  color: color-mix(in srgb, var(--cs-ink) 82%, transparent);
+}
+.cs-review .cs-reply::before {
+  content: '✦';
+  flex: none;
+  color: var(--cs-brand);
+}
+/* Where the edit stands, said once over the editor: a mark, a title with one line under it, and the three steps to a video.
+   A white card at rest; dark with a violet glow while the agent works, so "live" is seen from across the room. */
+.cs-standing {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  background: var(--cs-surface);
+  box-shadow: var(--cs-shadow);
+  color: var(--cs-ink);
+  overflow: hidden;
+}
+.cs-standing[data-tone='run'] {
+  border-color: transparent;
+  background: radial-gradient(60% 240% at 0% 50%, color-mix(in srgb, var(--cs-brand) 44%, var(--cs-stage)), var(--cs-stage) 72%);
+  color: var(--cs-page);
+  box-shadow: var(--cs-shadow-lift);
+}
+.cs-standing-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--cs-panel-2);
+  box-shadow: inset 0 0 0 1px var(--cs-line);
+  color: var(--cs-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+.cs-standing[data-tone='run'] .cs-standing-mark {
+  background: color-mix(in srgb, var(--cs-brand) 34%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-brand-light) 50%, transparent);
+  color: var(--cs-brand-light);
+}
+.cs-standing[data-tone='ok'] .cs-standing-mark {
+  background: color-mix(in srgb, var(--cs-green) 10%, var(--cs-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-green) 30%, transparent);
+  color: var(--cs-green);
+}
+.cs-standing[data-tone='fail'] .cs-standing-mark {
+  background: color-mix(in srgb, var(--cs-danger) 10%, var(--cs-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cs-danger) 30%, transparent);
+  color: var(--cs-danger);
+}
+.cs-standing-mark .cs-spin {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: 0;
+}
+.cs-standing-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cs-standing-words b {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+/* What is counted, set apart from what the agent is doing. */
+.cs-standing-words em {
+  font-style: normal;
+  color: var(--cs-brand-deep);
+}
+.cs-standing[data-tone='run'] .cs-standing-words em {
+  color: var(--cs-brand-light);
+}
+.cs-standing-words span {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--cs-muted);
+  overflow-wrap: anywhere;
+}
+.cs-standing[data-tone='run'] .cs-standing-words span {
+  color: var(--cs-on-stage);
+}
+/* The steps are marks of where things stand, joined by a short line: done in green, now in violet, to come in grey. */
+.cs-standing-steps {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cs-standing-steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--cs-line);
+  border-radius: 999px;
+  background: var(--cs-panel-2);
+  color: var(--cs-muted);
+}
+.cs-standing-steps li + li::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -19px;
+  width: 14px;
+  height: 1px;
+  background: var(--cs-chip);
+}
+.cs-standing-steps li[data-step='done'] {
+  border-color: color-mix(in srgb, var(--cs-green) 32%, transparent);
+  background: color-mix(in srgb, var(--cs-green) 9%, var(--cs-surface));
+  color: var(--cs-green);
+}
+.cs-standing-steps li[data-step='done']::before {
+  content: '✓';
+}
+.cs-standing-steps li[data-step='now'] {
+  border-color: color-mix(in srgb, var(--cs-brand) 32%, transparent);
+  background: var(--cs-brand-soft);
+  color: var(--cs-brand-deep);
+}
+.cs-standing-steps li[data-step='now']::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cs-standing[data-tone='run'] .cs-standing-steps li {
+  border-color: color-mix(in srgb, var(--cs-page) 14%, transparent);
+  background: color-mix(in srgb, var(--cs-page) 8%, transparent);
+  color: color-mix(in srgb, var(--cs-page) 55%, transparent);
+}
+.cs-standing[data-tone='run'] .cs-standing-steps li + li::after {
+  background: color-mix(in srgb, var(--cs-page) 24%, transparent);
+}
+.cs-standing[data-tone='run'] .cs-standing-steps li[data-step='done'] {
+  border-color: color-mix(in srgb, var(--cs-green) 75%, transparent);
+  background: color-mix(in srgb, var(--cs-green) 24%, transparent);
+  color: color-mix(in srgb, var(--cs-green) 30%, var(--cs-page));
+}
+.cs-standing[data-tone='run'] .cs-standing-steps li[data-step='now'] {
+  border-color: transparent;
+  background: var(--cs-brand);
+  color: var(--cs-page);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-brand) 36%, transparent), 0 0 20px color-mix(in srgb, var(--cs-brand) 70%, transparent);
+}
+/* How far the graphics are, along the bottom edge, over a faint track. */
+.cs-standing[data-tone='run']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--cs-page) 10%, transparent);
+}
+.cs-standing-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+  height: 4px;
+  min-width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--cs-brand-grad);
+  transition: width 0.5s ease;
+}
+/* Beside a picture there is less room than across the page: the steps give way first, then the words wrap. */
+@media (max-width: 80em) {
+  .cs-standing-steps {
+    display: none;
+  }
+}
+/* What a state means for the user, under a note or under the note box: readable, not small print. */
+.cs-edit-help {
+  line-height: 1.4;
+}
+/* Over the live picture, which is a page of its own: a click there plays and pauses like anywhere else. */
+.cs-live-press {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: pointer;
+}
+/* What the live picture leaves out at this moment, said on the picture itself. */
+.cs-live-note {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 7px 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cs-stage) 82%, transparent);
+  color: var(--cs-page);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The live picture in full screen keeps its shape. */
+.cs-phone:fullscreen {
+  border-radius: 0;
+}
+.cs-phone:fullscreen iframe {
+  inset: 0 auto auto 50%;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  transform: translateX(-50%);
 }
 /* One thin line through the ruler and the shots, with a small handle at the top. */
 .cs-review .cs-playhead {
@@ -1545,7 +2340,7 @@ button.cs-edits-shot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--cs-coral);
+  background: var(--cs-brand);
   transform: translateX(-50%);
 }
 /* The player's controls: no boxes, the time in plain even figures. Colour is kept for what is chosen and for the main action. */
@@ -1572,18 +2367,7 @@ button.cs-edits-shot {
   font-variant-numeric: tabular-nums;
 }
 
-/* The review editor uses the full width of the window but keeps the page's gutter: the player, the "Shots" heading and
-   the strip all start on the same line, and the strip stops a little above the bottom edge. */
 @media (min-width: 62em) {
-  /* The player column is exactly as wide as the picture, so the line and the controls under it share its two edges. */
-  .cs-edit-stage {
-    width: max(264px, calc((var(--cs-edit-h) - 52px) * 9 / 16));
-    margin-right: 20px;
-  }
-  .cs-edit-stage .cs-phone {
-    width: 100%;
-    margin-inline: 0;
-  }
   .cs-edit-controls {
     margin-inline: 0;
   }
@@ -1594,18 +2378,14 @@ button.cs-edits-shot {
   .cs-review .cs-zoom {
     padding-bottom: 0;
   }
-  .cs-review .cs-timeline {
-    height: clamp(71px, calc(100dvh - 256px - 780px + 71px), 239px);
-  }
 }
-/* A shot's name sits on a small dark pill, so it reads over any picture and beside the playhead. */
+/* A shot's name sits on the shade along the bottom of its picture, with a soft shadow of its own. */
 .cs-review .cs-timeline button b {
   display: block;
   width: fit-content;
   max-width: 100%;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.62);
+  padding: 0 2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
   vertical-align: bottom;
 }
 .cs-speed {
@@ -1619,4 +2399,139 @@ button.cs-edits-shot {
   .cs-edit-controls .cs-step {
     display: none;
   }
+}
+
+/* ---- The editor's finish: the note box and the notes' cards. ---- */
+.cs-shot-kind {
+  font-weight: 500;
+  color: var(--cs-muted);
+}
+/* When a shot is, as a small tag beside its name. */
+.cs-time-chip {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--cs-line);
+  border-radius: 8px;
+  background: var(--cs-panel-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-muted);
+  white-space: nowrap;
+}
+/* The note and the buttons that send it are one box: type, then press, without the eye leaving it. */
+.cs-note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--cs-line);
+  border-radius: 14px;
+  background: var(--cs-surface);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.cs-note-box:focus-within {
+  border-color: var(--cs-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cs-brand) 16%, transparent);
+}
+.cs-note-box .mantine-Input-input,
+.cs-note-box .mantine-Input-input:focus {
+  padding: 0;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.cs-note-actions {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+/* The quieter of the two is plain words, also while there is nothing to save yet. */
+.cs-note-actions .mantine-Button-root[data-variant='subtle']:disabled {
+  background: transparent;
+}
+/* Quick asks: quiet outlines that take the violet under the pointer. */
+.cs-try button {
+  padding: 5px 12px;
+  border: 1px solid var(--cs-line);
+  border-radius: 999px;
+  background: var(--cs-surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--cs-ink);
+  cursor: pointer;
+}
+.cs-try button:hover,
+.cs-try button:focus-visible {
+  border-color: color-mix(in srgb, var(--cs-brand) 45%, var(--cs-line));
+  background: var(--cs-brand-soft);
+  color: var(--cs-brand-deep);
+  outline: 0;
+}
+/* The rows that open sit at the foot of the card: a chevron, a name, and what is inside at a glance. */
+.cs-more-rows {
+  margin-top: auto;
+}
+.cs-edit-composer .cs-more {
+  padding: 0;
+}
+.cs-edit-composer .cs-more summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--cs-ink);
+}
+.cs-edit-composer .cs-more summary::-webkit-details-marker {
+  display: none;
+}
+.cs-edit-composer .cs-more summary::before {
+  content: '›';
+  width: 12px;
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+  color: var(--cs-muted);
+  transition: transform 120ms ease;
+}
+.cs-edit-composer .cs-more[open] summary::before {
+  transform: rotate(90deg);
+}
+.cs-edit-composer .cs-more summary small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-muted);
+}
+.cs-edit-composer .cs-more[open] {
+  padding-bottom: 12px;
+}
+.cs-edit-composer .cs-more[open] summary {
+  margin-bottom: 0;
+}
+/* A note's buttons sit under it, the menu at the far end; a menu alone stays beside the note. */
+.cs-review .cs-edit-row > .mantine-Group-root {
+  flex-wrap: wrap;
+}
+.cs-review .cs-edit-actions:has(> :nth-child(2)) {
+  width: 100%;
+  margin-top: 6px;
+}
+.cs-review .cs-edit-actions > :last-child {
+  margin-left: auto;
+}
+/* A button in a wash of the violet: what to do next with a note that is done. */
+.mantine-Button-root.cs-tint.cs-tint {
+  height: 32px;
+  padding-inline: 12px;
+  border-color: transparent;
+  background: var(--cs-brand-soft);
+  color: var(--cs-brand-deep);
+  font-weight: 600;
+}
+.mantine-Button-root.cs-tint.cs-tint:hover {
+  background: color-mix(in srgb, var(--cs-brand) 14%, var(--cs-page));
 }

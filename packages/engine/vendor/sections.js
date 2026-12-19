@@ -11,7 +11,7 @@
 //             every shot in exactly one section, in running order (times follow the narration)
 // A storyboard without "sections" still has them: they are derived (sectionsOf) — one per shot, or for
 // footage from the cuts in the picture (transitions, layout changes, full-screen cutaways).
-import {effectPlan, soundCues, transitionPlan} from './timeline.js';
+import {effectPlan, soundPlan, transitionPlan} from './timeline.js';
 
 const ID = /^[a-z0-9-]+$/, EPS = 2e-3;
 const r3 = x => Math.round(x * 1000) / 1000;
@@ -144,26 +144,28 @@ export function referenceOf(project, sections, start, end) {
 }
 
 /**
- * What is where: the lanes of a timeline, read from the storyboard. Each lane: {id, label, items: [{start, end, label, detail?, at?}]}.
+ * What is where: the lanes of a timeline, read from the storyboard. Each lane: {id, label, items: [{start, end, label, detail?, at?, ref?}]}.
+ * "ref" names the storyboard entry an item is drawn from, for withoutItem(): "effects.2", or "effects.2.sound" for the sound that
+ * effect brings. Items with none (words, everything in a video made of shots) cannot be taken out one by one.
  * @param timeline  buildFootageTimeline() or buildTimeline() result
  */
 export function lanesOf(storyboard, timeline) {
   const D = timeline.duration, lanes = [], lane = (id, label, items) => { items = items.filter(i => i.end > i.start && i.start < D).map(i => ({...i, start: Math.max(0, i.start), end: Math.min(D, i.end)})).sort((a, b) => a.start - b.start); if (items.length) lanes.push({id, label, items}); };
   const fps = timeline.format?.fps ?? 30;
   if (storyboard.footage) {
-    lane('graphics', 'Graphics', (storyboard.overlays ?? []).map((o, index) => ({start: o.start, end: o.end, label: o.piece, index,
+    lane('graphics', 'Graphics', (storyboard.overlays ?? []).map((o, index) => ({start: o.start, end: o.end, label: o.piece, index, ref: `overlays.${index}`,
       detail: [o.theme && `theme ${o.theme}`, o.cutaway && 'full screen', o.behind && 'behind the clip', o.region && `in ${o.region.width}×${o.region.height} at ${o.region.x},${o.region.y}`].filter(Boolean).join(' · ')})));
-    const keys = [...(storyboard.layouts ?? [])].sort((a, b) => a.at - b.at);
-    lane('layouts', 'Layout', keys.map((k, i) => ({start: k.at, end: keys[i + 1]?.at ?? D, label: k.to ?? (k.width ? `window ${k.width}×${k.height}` : 'custom'),
+    const keys = (storyboard.layouts ?? []).map((k, i) => ({...k, ref: `layouts.${i}`})).sort((a, b) => a.at - b.at);
+    lane('layouts', 'Layout', keys.map((k, i) => ({ref: k.ref, start: k.at, end: keys[i + 1]?.at ?? D, label: k.to ?? (k.width ? `window ${k.width}×${k.height}` : 'custom'),
       detail: [k.backdrop && `backdrop ${k.backdrop}`, k.ramp === 0 ? 'hard switch' : `${k.ramp ?? .3}s move`].filter(Boolean).join(' · ')})));
-    lane('zooms', 'Zooms', (storyboard.zooms ?? []).map(z => ({start: z.start, end: z.end, label: `×${z.scale}`})));
-    lane('effects', 'Effects', (storyboard.effects ?? []).map(e => ({start: e.at, end: e.at + (e.seconds ?? .3), label: e.name, detail: [e.layer === 'all' && 'whole picture', e.theme && `theme ${e.theme}`, `amount ${e.amount ?? .6}`].filter(Boolean).join(' · ')})));
-    lane('transitions', 'Transitions', (storyboard.transitions ?? []).map(t => ({start: t.at - (t.seconds ?? .4) / 2, end: t.at + (t.seconds ?? .4) / 2, at: t.at, label: t.name, detail: [`${t.seconds ?? .4}s`, t.theme && `theme ${t.theme}`].filter(Boolean).join(' · ')})));
-    lane('sounds', 'Sounds', (timeline.sounds ?? soundCues(storyboard, D)).map(s => ({start: s.at, end: s.at + .12, at: s.at, label: s.name, detail: `${s.gain != null ? s.gain + ' dB' : 'default level' + (s.trim ? ` ${s.trim} dB` : '')}${s.auto ? ' · automatic' : ''}`, point: true})));
-    const spans = [...(storyboard.captionTrack ?? [])].sort((a, b) => a.start - b.start), captions = [], base = storyboard.captions ?? null, name = c => c.hide ? 'hidden' : (c.style ?? base ?? 'none');
-    let at = 0;
-    for (const c of spans) { if (c.start > at + 1e-6 && base) captions.push({start: at, end: c.start, label: base}); captions.push({start: c.start, end: c.end, label: name(c), detail: [c.theme && `theme ${c.theme}`, c.dy && `moved ${c.dy}px`].filter(Boolean).join(' · '), hidden: Boolean(c.hide)}); at = Math.max(at, c.end); }
-    if (at < D - 1e-6 && base) captions.push({start: at, end: D, label: base});
+    lane('zooms', 'Zooms', (storyboard.zooms ?? []).map((z, i) => ({ref: `zooms.${i}`, start: z.start, end: z.end, label: `×${z.scale}`})));
+    lane('effects', 'Effects', (storyboard.effects ?? []).map((e, i) => ({ref: `effects.${i}`, start: e.at, end: e.at + (e.seconds ?? .3), label: e.name, detail: [e.layer === 'all' && 'whole picture', e.theme && `theme ${e.theme}`, `amount ${e.amount ?? .6}`].filter(Boolean).join(' · ')})));
+    lane('transitions', 'Transitions', (storyboard.transitions ?? []).map((t, i) => ({ref: `transitions.${i}`, start: t.at - (t.seconds ?? .4) / 2, end: t.at + (t.seconds ?? .4) / 2, at: t.at, label: t.name, detail: [`${t.seconds ?? .4}s`, t.theme && `theme ${t.theme}`].filter(Boolean).join(' · ')})));
+    lane('sounds', 'Sounds', soundPlan(storyboard, D).map(s => ({ref: `${s.from.list}.${s.from.index}${s.auto ? '.sound' : ''}`, start: s.at, end: s.at + .12, at: s.at, label: s.name, detail: `${s.gain != null ? s.gain + ' dB' : 'default level' + (s.trim ? ` ${s.trim} dB` : '')}${s.auto ? ' · automatic' : ''}`, point: true})));
+    const spans = (storyboard.captionTrack ?? []).map((c, i) => ({...c, ref: `captionTrack.${i}`})).sort((a, b) => a.start - b.start), captions = [], base = storyboard.captions ?? null, name = c => c.hide ? 'hidden' : (c.style ?? base ?? 'none');
+    let at = 0, plain = 0;                // a stretch no caption-track entry covers shows the video's own style: "captions.0", "captions.1" …
+    for (const c of spans) { if (c.start > at + 1e-6 && base) captions.push({ref: `captions.${plain++}`, start: at, end: c.start, label: base}); captions.push({ref: c.ref, start: c.start, end: c.end, label: name(c), detail: [c.theme && `theme ${c.theme}`, c.dy && `moved ${c.dy}px`].filter(Boolean).join(' · '), hidden: Boolean(c.hide)}); at = Math.max(at, c.end); }
+    if (at < D - 1e-6 && base) captions.push({ref: `captions.${plain++}`, start: at, end: D, label: base});
     lane('captions', 'Captions', captions);
   } else {
     lane('graphics', 'Graphics', timeline.shots.flatMap(shot => [shot.visual?.piece && {start: shot.start, end: shot.end, label: shot.visual.piece, detail: `shot ${shot.id}`}, ...[shot.overlay].flat().map(o => o?.piece && {start: shot.start, end: shot.end, label: o.piece, detail: `shot ${shot.id} · overlay`}), shot.background?.piece && {start: shot.start, end: shot.end, label: shot.background.piece, detail: `shot ${shot.id} · background`}].filter(Boolean)));
@@ -173,6 +175,34 @@ export function lanesOf(storyboard, timeline) {
   }
   lane('words', 'Words', (timeline.words ?? []).map((w, i) => ({start: w.start, end: Math.max(w.end, w.start + .02), label: w.text, index: i, emph: w.emph ?? 0})));
   return lanes;
+}
+
+/**
+ * The storyboard of a footage video with one item of its timeline taken out (`ref`, from lanesOf), or null when there is no such item.
+ *   a graphic, layout, zoom, effect, transition or placed sound   its entry goes; a layout before it simply stays on longer
+ *   a sound that comes with something on screen                  that thing stays and is silent ("sound": null)
+ *   captions                                                     they are hidden for that stretch; deleting a hidden stretch brings them back
+ * Entries keep their order: it decides what lies on top and which caption entry counts. Taking something out only ever takes away: a sound
+ * the taste filter had held back beside it stays held back, and the moves after a layout keep the sounds they had.
+ */
+export function withoutItem(storyboard, timeline, ref) {
+  const item = storyboard.footage ? lanesOf(storyboard, timeline).flatMap(l => l.items).find(i => i.ref && i.ref === ref) : null;
+  if (!item) return null;
+  const next = structuredClone(storyboard), [list, place, sound] = ref.split('.'), index = Number(place), D = timeline.duration;
+  const spliced = !sound && list !== 'captions' && (list !== 'captionTrack' || Boolean(item.hidden));
+  if (sound) next[list][index].sound = null;
+  else if (list === 'captions') next.captionTrack = [...(next.captionTrack ?? []), {start: item.start, end: item.end, hide: true}];
+  else if (spliced) next[list].splice(index, 1);
+  else { const {start, end} = next.captionTrack[index]; next.captionTrack[index] = {start, end, hide: true}; }
+
+  const heard = new Map();                // the event sounds of before, by where their entry is now
+  for (const {from, name, auto, chosen} of soundPlan(storyboard, D)) {
+    const here = from.list === list;
+    if (auto && !chosen && !(spliced && here && from.index === index)) heard.set(`${from.list}.${from.index - (spliced && here && from.index > index ? 1 : 0)}`, name);
+  }
+  if (spliced && list === 'layouts') next.layouts.forEach((l, i) => { if (i >= index && heard.has(`layouts.${i}`)) l.sound = heard.get(`layouts.${i}`); });      // their sounds alternate by position
+  for (let fresh; (fresh = soundPlan(next, D).find(c => c.auto && !c.chosen && !heard.has(`${c.from.list}.${c.from.index}`)));) next[fresh.from.list][fresh.from.index].sound = null;
+  return next;
 }
 
 /** What is on screen between two moments, lane by lane (items that overlap the range). */

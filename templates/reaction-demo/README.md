@@ -25,6 +25,11 @@ npm run make my-demo -- --scale 1
 - `outcome.clip`: the finished video, and `moments`: the seconds worth showing. Pick the ones with the most on
   screen (titles, graphics, a face mid-expression), spread over the whole video. Six evenly spread ones are used
   without a list.
+- `outcome` is optional: leave it out for a plain "reaction, then the demo" short.
+- `cta` (optional): `{"text"}` puts the ask under the last beat for its last 2.5 s; `{"clip", "text"}` adds a closing
+  clip of its own after everything else, at its own speed, with the ask on it the whole time.
+- `look` (optional): `"tiktok"` sets every line in the TikTok font (TikTok Sans, white, thin black outline: the
+  `ui/tiktok` kit) instead of the app's plain text.
 - `music` (optional): a track you may use. Without it only the reaction has sound; add the sound in the app when
   you post.
 

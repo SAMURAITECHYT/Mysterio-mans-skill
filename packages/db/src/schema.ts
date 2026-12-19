@@ -40,6 +40,8 @@ export interface ProjectsTable {
   name: string;
   storyboard: Json<JsonObject>;
   plan: Json<JsonObject> | null;
+  /** What goes on each scene of a video filled in scene by scene, and how far it is (`ScenePlan` in shared). */
+  scene_plan: ColumnType<JsonObject | null, string | null | undefined, string | null>;
   revision: Generated<number>;
   /** The highest review mark number given out; only goes up. */
   last_mark: Generated<number>;
@@ -87,7 +89,7 @@ export interface FilesTable {
   updated_at: Timestamp;
 }
 
-export type JobKind = 'stills' | 'sketch' | 'make' | 'cut' | 'footage' | 'patch' | 'undo' | 'trim' | 'voice' | 'template' | 'clip' | 'style' | 'preview' | 'frames' | 'pace' | 'lean' | 'carousel' | 'transcribe' | 'qa' | 'combine' | 'trial' | 'example';
+export type JobKind = 'stills' | 'sketch' | 'make' | 'cut' | 'footage' | 'patch' | 'undo' | 'trim' | 'voice' | 'template' | 'clip' | 'style' | 'preview' | 'frames' | 'pace' | 'lean' | 'carousel' | 'transcribe' | 'qa' | 'combine' | 'trial' | 'example' | 'draft' | 'graphics';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
 export interface JobsTable {

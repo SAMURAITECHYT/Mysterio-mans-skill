@@ -11,6 +11,9 @@ body.draft{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:100vh;o
 .shot .over>*{display:block;width:100%;height:100%}
 .shot .visual{position:absolute;left:60px;top:380px;width:960px;height:960px;border-radius:40px;overflow:hidden;background:#151B36}
 .shot .visual>*{display:block;width:100%;height:100%}
+/* the box a piece's root is scaled in, above a presenter (player.js): it lays the root out as the slot itself would */
+.shot .room{position:absolute;inset:0}
+.shot .room>*{display:block;width:100%;height:100%}
 .shot .flag{position:absolute;left:60px;top:60px;padding:10px 22px;border-radius:999px;font:700 30px Manrope;letter-spacing:.08em;text-transform:uppercase;background:#171426cc;color:#FFD16E}
 .shot .flag.rejected{color:#FF786A}
 .shot .flag.usable{color:#54D8D0}

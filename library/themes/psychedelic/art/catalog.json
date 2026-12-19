@@ -11,7 +11,7 @@
       "usedBy": "keyword, list",
       "aspect": "16:9",
       "size": "2560x1440",
-      "prompt": "Blacklight poster, deep cosmic space, indigo and violet nebula, large ringed alien planet glowing magenta and cyan upper right, thousands of stars, faint distant jellyfish, darker calm centre and left. No text. 16:9.",
+      "prompt": "Blacklight poster, deep cosmic space, indigo and violet nebula, large ringed alien planet glowing magenta and cyan upper right, thousands of stars, darker calm centre and left. No text. 16:9.",
       "isolated": false
     },
     {
@@ -44,21 +44,21 @@
       "date": "2026-11-27"
     },
     {
-      "file": "cutouts/jellyfish-pink.png",
-      "parameter": "jellyfishA",
+      "file": "cutouts/mushroom-pink.png",
+      "parameter": "mushroomA",
       "usedBy": "keyword, list, chapter card, wipe",
       "aspect": "cutout",
-      "size": "468x1058",
-      "prompt": "Single isolated jellyfish, hot pink and magenta bell with cyan inner contour lines, tentacles magenta to cyan and lime. 3:4.",
+      "size": "458x572",
+      "prompt": "The tall pink mushroom cut out of cutouts/mushrooms-a.png.",
       "isolated": true
     },
     {
-      "file": "cutouts/jellyfish-cyan.png",
-      "parameter": "jellyfishB",
+      "file": "cutouts/mushroom-cyan.png",
+      "parameter": "mushroomB",
       "usedBy": "keyword, chapter card, wipe",
       "aspect": "cutout",
-      "size": "485x940",
-      "prompt": "Single isolated jellyfish, cyan and electric blue bell with lime rim and violet contour lines, tentacles cyan, violet and orange. 3:4.",
+      "size": "458x572",
+      "prompt": "The tall pink mushroom cut out of cutouts/mushrooms-a.png, hues shifted to a blue cap with lime gills.",
       "isolated": true
     },
     {

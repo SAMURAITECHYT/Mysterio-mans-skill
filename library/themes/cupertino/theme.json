@@ -1,0 +1,62 @@
+{
+  "id": "cupertino",
+  "title": "Cupertino",
+  "summary": "Quiet phone and desktop look: white system cards (notes, alerts, messages, notifications, widgets, a dock, a profile grid) on springs, the system's own type, small white captions, a blurred backdrop behind the speaker. Cards sit above the speaker; proof takes the full screen. 20 overlays, 5 keynote title cards, 2 text overlays, 4 caption styles, 4 soft transitions.",
+  "categories": [
+    "overlays",
+    "text",
+    "transitions",
+    "fonts",
+    "captions",
+    "voiceover"
+  ],
+  "pieceFonts": [
+    "400 20px Inter",
+    "500 20px Inter",
+    "600 20px Inter",
+    "700 20px Inter",
+    "800 20px Inter",
+    "600 20px \"JetBrains Mono\""
+  ],
+  "look": {
+    "surface": "#FFFFFF",
+    "ink": "#111111",
+    "dim": "#6C6C70",
+    "line": "#D1D1D6",
+    "accent": "#007AFF",
+    "accent2": "#FF3B30",
+    "head": "Inter",
+    "headWeight": 700,
+    "body": "Inter",
+    "mono": "JetBrains Mono",
+    "card": "flat",
+    "radius": 48
+  },
+  "colors": {
+    "night": "#000000",
+    "graphite": "#1C1C1E",
+    "paper": "#F5F5F7",
+    "white": "#FFFFFF",
+    "ink": "#1D1D1F",
+    "dim": "#6C6C70",
+    "line": "#D1D1D6",
+    "fill": "#E9E9ED",
+    "blue": "#007AFF",
+    "green": "#34C759",
+    "red": "#FF3B30",
+    "orange": "#FF9500",
+    "yellow": "#FFCC00",
+    "purple": "#AF52DE"
+  },
+  "fonts": {
+    "head": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "frame": {
+    "background": "#0B0B0C",
+    "headingFont": "Inter",
+    "headingColor": "#F5F5F7"
+  },
+  "reel": true
+}

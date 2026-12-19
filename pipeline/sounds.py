@@ -21,7 +21,8 @@ House mix (always): voice at the house level (voiceLufs; settings audio.voiceLuf
   voiceGains optional [{start, end, db}]: the voice turned up by db over that stretch (a quiet passage), after the
           normalisation, so the rest keeps its level (storyboard "voiceGains"; a note like "turn up audio here").
   report  optional path for a json report {voiceLufs, voiceTruePeak, mixLufs, truePeak, busTrim, sounds, duckedSeconds, note}
-The picture is copied untouched. Apart from the optional normalisation, the voice is never changed: it is decoded, the effects are added to it
+The picture is copied untouched, and the sound lasts as long as it does: a voice that ends earlier is followed by silence, with the music and effects still over it.
+Apart from the optional normalisation, the voice is never changed: it is decoded, the effects are added to it
 sample by sample at unity gain, and the sum is encoded once (AAC 192k, the source rate and channels).
 Peaks: where an effect lands on a loud moment of the voice and the sum would pass -1.5 dBTP, the effects are
 dipped for those few milliseconds (soft edges). Afterwards the encoded mix is measured (EBU R128); if its true peak is
@@ -49,6 +50,11 @@ def loudness(path):
     lufs, peak = re.search(r'I:\s*(-?[\d.]+) LUFS', summary), re.search(r'Peak:\s*(-?inf|-?[\d.]+) dBFS', summary)
     if not lufs or not peak: sys.exit(f'Could not measure the loudness of {path}')
     return float(lufs.group(1)), max(-120.0, float(peak.group(1)))   # a silent track (a template with no voice) reports -inf
+def picture_seconds(path):
+    """How long the picture lasts (0 for a file with none)."""
+    info = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration:format=duration', '-of', 'json', str(path)]).stdout)
+    if not info.get('streams'): return 0.
+    return float(info['streams'][0].get('duration') or info.get('format', {}).get('duration') or 0)
 def peaks(x):
     """|x| at OVERSAMPLE times the rate (band-limited interpolation), the largest of the channels: an estimate of the true peak at every moment."""
     n = len(x); size = 1 << (n - 1).bit_length(); out = np.zeros(size * OVERSAMPLE, np.float32)
@@ -129,7 +135,7 @@ def lufs_of(x, rate):
         return loudness(p)[0]
 
 def music_bed(m, voice, rate, voice_lufs, env, cap=MUSIC_MAX):
-    """The music bed, mono, as long as the voice: its loudness (LUFS, as heard) set `gain` LU against the voice's
+    """The music bed, mono, as long as `voice` (which main() makes as long as the picture): its loudness (LUFS, as heard) set `gain` LU against the voice's
     loudness (at most `cap`), then dipped `duck` dB under the words (`env`, the speech envelope from speech())."""
     path = Path(m['dir']) / f"{m['name']}.mp3"
     if not path.exists(): sys.exit(f'No music file {path}')
@@ -199,6 +205,10 @@ def main():
     else:
         voice = np.frombuffer(run(['ffmpeg', '-v', 'error', '-i', source, '-map', '0:a:0', '-f', 'f32le', '-'], ).stdout, '<f4').reshape(-1, channels).copy()
         voice_lufs, voice_peak = loudness(source)
+    # The sound lasts as long as the picture. A narration ends with its last word, and the bed and the effects are cut to
+    # this track's length: without the silence after it the music stopped dead there, and an effect on the last picture was dropped.
+    short = int(round(picture_seconds(source) * rate)) - len(voice)
+    if short > 0: voice = np.pad(voice, ((0, short), (0, 0)))
 
     cache, placed = {}, []                                            # placed: [first sample, samples, gain dB, sound]
     for s in sounds:
@@ -244,16 +254,22 @@ def main():
     trim = 0.
     with tempfile.TemporaryDirectory() as tmp:
         mixed = Path(tmp) / 'mix.wav'
-        for attempt in range(16):
-            total = voice + (effects * 10 ** (trim / 20))[:, None]
+        def write(total):
             with wave.open(str(mixed), 'wb') as w:                    # 24-bit, so the voice is not requantised before the one encode
                 w.setnchannels(channels); w.setsampwidth(3); w.setframerate(rate)
                 ints = np.clip(np.rint(total * 8388607), -8388608, 8388607).astype('<i4')
                 w.writeframes(ints.view(np.uint8).reshape(-1, 4)[:, :3].tobytes())
+        # The voice alone, through the same AAC encode: sharp speech can overshoot by a few dB there, and that peak is the
+        # voice's own, so it must not be blamed on the effects (they were once turned down 36 dB chasing it).
+        write(voice); alone = Path(tmp) / 'voice.m4a'
+        run(['ffmpeg', '-v', 'error', '-y', '-i', str(mixed), '-c:a', 'aac', '-b:a', '192k', str(alone)])
+        voice_enc_peak = max(voice_peak, loudness(alone)[1])
+        for attempt in range(16):
+            write(voice + (effects * 10 ** (trim / 20))[:, None])
             run(['ffmpeg', '-v', 'error', '-y', '-i', source, '-i', str(mixed), '-map', '0:v?', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output])
             mix_lufs, mix_peak = loudness(output)
             # only what the effects and music add counts: a peak that is the voice's own is not fixed by turning them down
-            over = max(mix_peak - max(CEILING, voice_peak + .6), mix_lufs - ref_lufs - HEADROOM)
+            over = max(mix_peak - max(CEILING, voice_enc_peak + .6), mix_lufs - ref_lufs - HEADROOM)
             if over <= 0 or trim <= -36: break
             trim -= max(1., over + .5)
     # the balance, measured against the speaking level: music in the gaps and under the words, the loudest effect
@@ -266,7 +282,7 @@ def main():
         levels['musicLoudnessLU'] = round(lufs_of(b, rate) - ref_lufs, 1)       # as heard, against the voice
     if placed: levels['loudestEffect'] = db(loudest(fx_only * duck * g, rate))
     note = ''
-    if mix_peak > CEILING: note = f' The voice alone peaks at {voice_peak} dBTP in the source, so the ceiling of {CEILING} dBTP cannot be met by turning the effects down; the voice was left alone.'
+    if mix_peak > CEILING: note = f' The voice alone peaks at {voice_enc_peak} dBTP once encoded, so the ceiling of {CEILING} dBTP cannot be met by turning the effects down; the voice was left alone.'
     report = {'voiceLufs': voice_lufs, 'voiceTruePeak': voice_peak, 'mixLufs': mix_lufs, 'truePeak': mix_peak, 'busTrim': round(trim, 2), 'sounds': len(placed),
               'duckedSeconds': ducked, 'levelsVsVoice': levels, 'note': note.strip()}
     if plan.get('report'): Path(plan['report']).write_text(json.dumps(report, indent=1) + '\n')

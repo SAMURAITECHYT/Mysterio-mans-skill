@@ -85,8 +85,8 @@ video then gets that look. Without a reference your agent uses the default theme
 - *Make a 30-second video about 5 ways creators make money* — no camera: your agent writes the script, adds a free voice
   and a visual for every line.
 - *Make a video from ~/Downloads/take1.mov in the gta6 theme* — pick a whole look. Themes: editorial (the default), modern,
-  minimal, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light, psychedelic and
-  chalkboard. The **Library** page shows every one, playing.
+  minimal, cupertino, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
+  psychedelic and chalkboard. The **Library** page shows every one, playing.
 
 **Add something specific** (names are under each card in the **Library**: open a theme and look through its tabs)
 
@@ -230,6 +230,9 @@ Your agent has these skills. You do not install anything; just say something lik
 
 | Skill | Say something like |
 | --- | --- |
+| automate-instagram, automate-facebook | "Automate my Instagram." The easiest start if this is all new to you: your agent walks you through it one small step at a time and does the work. Your brand brief, an opening line, the video, the caption, scheduling it through Blotato, and an automatic message to everyone who comments your keyword. |
+| automate-youtube, automate-linkedin | "Automate my YouTube." The same walk, ending with the video scheduled. |
+| automate-twitter | "Automate my Twitter." The same walk for written posts: no video. |
 | content-coach | "I don't know what to post." The front door: runs the others. |
 | brand-brief | "Set up my brand." One-time: your business, customer, call to action and voice. |
 | post-writer | "Write me a post about X for Instagram." |

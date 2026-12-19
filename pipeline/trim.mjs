@@ -141,6 +141,15 @@ function moveHistory(project, move) {
   }
 }
 
+/** A video file's own frame rate, as ffmpeg's -r takes it ("30/1"). footage.mp4 and out/cut.mp4 are 30 fps whatever the raw
+ *  take was (npm run footage converts it), so each is re-encoded at its own rate, never the take's: a 24 fps take left
+ *  footage.mp4 at 24 fps after a trim, and the compositor, which reads it frame by frame at 30, ran the picture 25% ahead of the voice. */
+function rateOf(file, fallback) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', file], {encoding: 'utf8'});
+  const rate = (r.stdout ?? '').trim().split(/[\s,]/)[0], [n, d] = rate.split('/').map(Number);
+  return n > 0 && d > 0 ? rate : String(fallback);
+}
+
 export function trim(project, wanted, {make = false, log = console.log} = {}) {
   const result = applyTrim(project, wanted, log);
   if (make) makeAfterTrim(project);
@@ -164,29 +173,39 @@ function applyTrim(project, wanted, log) {
   log(`Trimming ${ranges.length} stretch(es), ${removed.toFixed(2)} s: ${ranges.map(([a, b]) => `${a.toFixed(2)}-${b.toFixed(2)}`).join(', ')}`);
 
   // 1. the clip
+  //    A clip edited the fast way (pipeline/precut.mjs) has its clean cut in footage.mp4 and no edit/clean.mp4 of its own (or one
+  //    an earlier cut left): its first trim starts from footage.mp4 and writes edit/clean.mp4, so every later one is as usual.
   const B = join(E, 'before-trims'), clean = join(E, 'clean.mp4'), tmp = join(E, '.trimmed.mp4');
-  if (!existsSync(B)) { mkdirSync(B); for (const f of ['clean.mp4', 'words.json', 'edl.json']) if (existsSync(join(E, f))) copyFileSync(join(E, f), join(B, f)); }
+  const direct = edl.output === 'footage.mp4', whole = direct ? join(P, 'footage.mp4') : clean;
+  if (direct || !existsSync(B)) { mkdirSync(B, {recursive: true}); for (const [from, f] of [[whole, 'clean.mp4'], [join(E, 'words.json'), 'words.json'], [edlFile, 'edl.json']]) if (existsSync(from)) copyFileSync(from, join(B, f)); }
   const graph = keep.map(([a, b], i) => `[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}];[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=${FADE},afade=t=out:st=${(b - a - FADE).toFixed(4)}:d=${FADE}[a${i}]`).join(';')
     + `;${keep.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${keep.length}:v=1:a=1[v][a]`;
-  run('ffmpeg', ['-v', 'error', '-y', '-i', clean, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-pix_fmt', 'yuv420p',
+  run('ffmpeg', ['-v', 'error', '-y', '-i', whole, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '12', '-preset', 'fast', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp], 'Cutting the clip');
   renameSync(tmp, clean);
   if (existsSync(join(E, 'clean-before-relevel.mp4'))) rmSync(join(E, 'clean-before-relevel.mp4'));      // stale now: --relevel starts from the trimmed clip
 
   // 2. words and the edit decision list
   const move = mover(ranges), inside = (a, b) => ranges.reduce((s, [x, y]) => s + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0);
-  const wf = join(E, 'words.json'), wd = JSON.parse(readFileSync(wf, 'utf8')), words = wd.words ?? wd;
-  const keeps = w => inside(w.start, w.end) < .5 * Math.max(.01, w.end - w.start), dropped = words.flatMap((w, i) => keeps(w) ? [] : [i]);
-  const kept = words.filter(keeps).map(w => ({...w, start: move(w.start), end: Math.max(move(w.end), move(w.start) + .02)}));
-  const gone = words.length - kept.length, after = r3(D - removed);
-  writeFileSync(wf, JSON.stringify(Array.isArray(wd) ? kept : {...wd, duration: after, words: kept}, null, 1) + '\n');
+  const after = r3(D - removed), keeps = w => inside(w.start, w.end) < .5 * Math.max(.01, w.end - w.start);
+  const cutWords = file => {
+    const data = JSON.parse(readFileSync(file, 'utf8')), words = data.words ?? data;
+    const kept = words.filter(keeps).map(w => ({...w, start: move(w.start), end: Math.max(move(w.end), move(w.start) + .02)}));
+    return {dropped: words.flatMap((w, i) => keeps(w) ? [] : [i]), text: JSON.stringify(Array.isArray(data) ? kept : {...data, duration: after, words: kept}, null, 1) + '\n'};
+  };
+  const wf = join(E, 'words.json'), heard = cutWords(wf), gone = heard.dropped.length;
+  writeFileSync(wf, heard.text);
+  // The captions are built from words.json, where the user's spellings are corrected after the cut: it loses the same
+  // stretches itself (written in step 4) and is never replaced by edit/words.json. Word-numbered marks number its words.
+  const captionWords = existsSync(join(P, 'footage.mp4')) && existsSync(join(P, 'words.json')) && !existsSync(join(E, '.footage-stale')) ? cutWords(join(P, 'words.json')) : heard;
+  const dropped = captionWords.dropped;
   const segments = [];
   for (const s of edl.segments ?? []) for (const [a, b] of keep) {
     const x = Math.max(a, s.at), y = Math.min(b, s.at + s.length);
     if (y - x > 1e-3) segments.push({...s, in: r3(s.in + x - s.at), out: r3(s.in + y - s.at), at: move(x), length: r3(y - x)});
   }
   const loud = measureLoudness(clean);
-  Object.assign(edl, {duration: {...edl.duration, after}, segments, cuts: segments.slice(1).map(s => s.at),
+  Object.assign(edl, {output: 'clean.mp4', duration: {...edl.duration, after}, segments, cuts: segments.slice(1).map(s => s.at),
     trims: [...(edl.trims ?? []), {when: new Date().toISOString(), removed: ranges}],
     audio: {...edl.audio, after: {lufs: Number(loud.input_i), truePeak: Number(loud.input_tp), range: Number(loud.input_lra)}}});
   writeFileSync(edlFile, JSON.stringify(edl, null, 1) + '\n');
@@ -212,7 +231,7 @@ function applyTrim(project, wanted, log) {
   const footage = join(P, 'footage.mp4');
   if (existsSync(footage)) {
     const ft = join(P, '.trimmed-footage.mp4');
-    run('ffmpeg', ['-v', 'error', '-y', '-i', footage, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '17', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+    run('ffmpeg', ['-v', 'error', '-y', '-i', footage, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', rateOf(footage, 30), '-c:v', 'libx264', '-crf', '17', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', ft], 'Trimming the footage');
     renameSync(ft, footage);
     const ff = join(P, 'faces.json');
@@ -221,7 +240,7 @@ function applyTrim(project, wanted, log) {
       faces.track = (faces.track ?? []).filter(([t]) => !ranges.some(([x, y]) => t >= x && t < y)).map(([t, ...rest]) => [move(t), ...rest]);
       faces.duration = after; writeFileSync(ff, JSON.stringify(faces) + '\n');
     }
-    copyFileSync(wf, join(P, 'words.json'));
+    writeFileSync(join(P, 'words.json'), captionWords.text);
     rmSync(join(E, '.footage-stale'), {force: true});
     log('Trimmed footage.mp4, faces.json and words.json to match.');
   } else writeFileSync(join(E, '.footage-stale'), `edit/clean.mp4 was trimmed ${new Date().toISOString()}; npm run make runs npm run footage first.\n`);
@@ -230,7 +249,7 @@ function applyTrim(project, wanted, log) {
     let n = 1; while (existsSync(join(out, `cut-v${n}.mp4`))) n++;
     copyFileSync(cut, join(out, `cut-v${n}.mp4`)); log(`Kept the previous video as out/cut-v${n}.mp4.`);
     const fin = join(out, '.trimmed.mp4');
-    run('ffmpeg', ['-v', 'error', '-y', '-i', cut, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', String(fps), '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+    run('ffmpeg', ['-v', 'error', '-y', '-i', cut, '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-r', rateOf(cut, 30), '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', fin], 'Trimming the video');
     renameSync(fin, cut); log(`Trimmed out/cut.mp4 (${after.toFixed(2)} s).`);
     rechunk(project, cut, move, ranges, JSON.parse(readFileSync(sbFile, 'utf8')), log);

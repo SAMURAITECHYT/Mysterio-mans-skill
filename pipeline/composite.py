@@ -15,6 +15,7 @@ Graphics marked "behind": "person" come as a third picture per frame ("person" i
 (after zoom, look, effects and windows) everywhere except where the person is (lighting.py's person cut-out), under the rest.
 """
 import json, math, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import cv2
 import numpy as np
@@ -25,6 +26,7 @@ from lighting import person_mask
 plan, output = json.loads(Path(sys.argv[1]).read_text()), sys.argv[2] if len(sys.argv) > 2 else None
 for extra in plan.get('accentThemeDirs', []): load_theme(extra)      # themes named by single effects ("theme": "..."), loaded first so the storyboard's theme wins a shared name
 load_theme(plan.get('themeDir'))      # the theme's own effects, if it has any
+if plan.get('threads'): cv2.setNumThreads(int(plan['threads']))      # one of several processes at work at once: OpenCV's own threads take this share of the cores (pipeline/combine.mjs)
 w, h, fps = plan['width'], plan['height'], plan['fps']
 video = cv2.VideoCapture(plan['footage'])
 strength = {'in': lambda p: 1 - smooth(p), 'out': smooth, 'all': lambda p: 1, 'pulse': lambda p: math.sin(math.pi * p) ** 2}
@@ -167,9 +169,22 @@ layout = plan.get('layout')        # per frame: None (the clip fills the frame, 
 last = None
 layers, unders, persons = plan['layers'], plan.get('under') or [], plan.get('person') or []
 encoder, current = None, None
+def far_frames():
+    """Stills: a few frames far apart. Each is read by jumping to it, several at once, instead of stepping through the whole clip."""
+    def one(index):
+        clip = cv2.VideoCapture(plan['footage']); clip.set(cv2.CAP_PROP_POS_FRAMES, index)
+        ok, image = clip.read() if int(round(clip.get(cv2.CAP_PROP_POS_FRAMES))) == index else (False, None)
+        clip.release(); return index, image if ok else None
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool: return {index: image for index, image in pool.map(one, sorted(only)) if image is not None}
+jumped = far_frames() if only and len(only) <= 48 else {}          # a frame the jump did not land on is stepped to, as before
+at = 0          # the frame the clip will give next
 for index in range(max(needed) + 1 if needed else 0):
-    if index not in needed: video.grab(); continue          # step over frames nobody asked for
-    ok, image = video.read()
+    if index not in needed: continue
+    if index in jumped: ok, image = True, jumped.pop(index)
+    else:
+        if at > index: video.release(); video = cv2.VideoCapture(plan['footage']); at = 0
+        while at < index: video.grab(); at += 1          # step over frames nobody asked for
+        ok, image = video.read(); at += 1
     if not ok: image = last = last if last is not None else final_frame()            # hold the final frame if the clip is a frame short
     last = image
     if not only and chunk_of[index] is not current:

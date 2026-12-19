@@ -98,7 +98,10 @@ describe('rendering through MCP', () => {
     const job = (await call('contentskills_start_job', { name: 'demo', kind: 'make' })).json();
     expect(job).toMatchObject({ kind: 'make', status: 'queued' });
     expect(harness.queue.messages.at(-1)).toEqual({ queue: 'render', message: { jobId: job.jobId } });
-    expect((await call('contentskills_get_job', { jobId: job.jobId })).json().next).toContain('Still working');
+    // A job that is still going is waited for, then reported as it stands.
+    const waited = Date.now();
+    expect((await call('contentskills_get_job', { jobId: job.jobId, wait: 1 })).json().next).toContain('Still working');
+    expect(Date.now() - waited).toBeGreaterThanOrEqual(900);
 
     const second = await call('contentskills_start_job', { name: 'demo', kind: 'stills' });
     expect(second.text).toContain('already has a job');
@@ -108,7 +111,7 @@ describe('rendering through MCP', () => {
     await call('contentskills_create_project', { name: 'unapproved', storyboard: faceless });
     const refused = await call('contentskills_start_job', { name: 'unapproved', kind: 'make' });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain('only made from a storyboard the user approved');
+    expect(refused.text).toContain('Only the user can have the video made');
   });
 });
 
@@ -116,6 +119,12 @@ describe('writing skills through MCP', () => {
   it('offers the playbooks as prompts and as tools, adapted to the hosted app', async () => {
     const { prompts } = await client.listPrompts();
     expect(prompts.map((prompt) => prompt.name)).toContain('post-writer');
+    // The beginner walkthroughs come the same way, one per platform, with Blotato's link still tagged.
+    expect(prompts.map((prompt) => prompt.name)).toEqual(expect.arrayContaining(['automate-instagram', 'automate-youtube', 'automate-linkedin', 'automate-facebook', 'automate-twitter']));
+    const walkthrough = (await call('contentskills_get_skill', { id: 'automate-facebook' })).json().playbook;
+    expect(walkthrough).toContain('blotato_create_automation');
+    expect(walkthrough).toContain('utm_source=contentskills&utm_medium=agent&utm_campaign=contentskills&utm_content=automate-facebook');
+    expect((await call('contentskills_get_skill', { id: 'automate-twitter' })).json().playbook).not.toContain('blotato_create_automation');
 
     const prompt = await client.getPrompt({ name: 'viral-hooks', arguments: { request: 'a hook about anvils for LinkedIn' } });
     const text = (prompt.messages[0]!.content as { text: string }).text;
@@ -134,6 +143,11 @@ describe('writing skills through MCP', () => {
     expect(video.playbook).not.toContain('written for a local checkout');
     expect(video.playbook.length).toBeGreaterThan(15_000);
     expect((await call('contentskills_get_skill', { id: 'video-rules' })).json().playbook).toContain('visual plan');
+    // A look is a theme, not a playbook: asking for one by a theme's name says where its rules are.
+    const look = await call('contentskills_get_skill', { id: 'collage' });
+    expect(look.isError).toBe(true);
+    expect(look.text).toContain('contentskills_get_theme {"slug": "collage"}');
+    expect((await call('contentskills_get_skill', { id: 'no-such-playbook' })).text).toContain('That skill was not found');
     const generate = (await call('contentskills_get_skill', { id: 'generate' })).json();
     expect(generate.playbook).toMatch(/own (machine|computer)/);
     expect(generate.files).toEqual(expect.arrayContaining(['animate.sh', 'models/nano-banana-2.md']));
@@ -148,7 +162,7 @@ describe('writing skills through MCP', () => {
     const note = (await call('contentskills_add_note', { name: 'demo', note: 'make the chart bigger', start: 3, end: 5 })).json();
     await call('contentskills_update_note', { name: 'demo', id: note.id, status: 'done', reply: 'Chart is bigger.' });
     expect((await call('contentskills_list_notes', { name: 'demo', status: 'done' })).json()).toMatchObject([{ id: note.id, reply: 'Chart is bigger.' }]);
-    expect((await call('contentskills_list_templates')).json()).toHaveLength(7);
+    expect((await call('contentskills_list_templates')).json()).toHaveLength(9);
   });
 });
 

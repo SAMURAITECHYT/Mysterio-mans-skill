@@ -7,7 +7,7 @@
 // Why a copy and not the folders themselves: a job writes a user's private theme, their music and their style into
 // the pipeline's folders for the time it runs, and the worker sweeps them out again. None of that may ever land in,
 // or be swept from, the files this repository tracks.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -98,7 +98,9 @@ export function syncPipeline(options = {}) {
     } catch {
       // Not there yet.
     }
-    if (link?.isSymbolicLink()) continue;
+    // A link that still leads to this repository is kept. One made before the repository was moved leads nowhere
+    // (or to an old copy), so it is made again.
+    if (link?.isSymbolicLink() && resolve(dirname(to), readlinkSync(to)) === join(root, relative)) continue;
     if (link) rmSync(to, { recursive: true, force: true });
     // A junction on Windows needs no special rights; elsewhere this is an ordinary link.
     symlinkSync(join(root, relative), to, 'junction');

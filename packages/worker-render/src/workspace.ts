@@ -5,7 +5,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:
 import { existsSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { SPEC_FILE, TRIAL_SCRIPT } from './commands';
-import { IN_PROCESS_THEME_KINDS, THEME_FILE_LIMITS, themeFileEntries, themeFilePath } from '@contentskills/shared';
+import { IN_PROCESS_THEME_KINDS, layOverCatalog, THEME_FILE_LIMITS, themeFileEntries, themeFilePath } from '@contentskills/shared';
 
 /**
  * A project's scratch folder inside the pipeline checkout. Object storage is
@@ -16,6 +16,8 @@ export interface Workspace {
   dir: string;
   /** Size and modified time of each file as it stood before the job ran. */
   before: Map<string, string>;
+  /** The same for what was sent up while the job ran, so the end of the job does not send it again. */
+  sent: Map<string, string>;
   /** Folders made for the user's own themes, removed afterwards. */
   themeDirs: string[];
   storyboardText: string;
@@ -161,10 +163,10 @@ export function themesNamed(value: unknown, found = new Set<string>()): Set<stri
  * built-in theme it extends, with the user's palette, type and frame laid over
  * its theme.json. Every piece then draws with the user's settings.
  */
-async function materialiseThemes(deps: { db: Db; storage: ObjectStorage; pipelineDir: string; allowThemePython?: boolean }, ownerId: string, storyboard: Record<string, unknown>, made: string[]): Promise<void> {
+async function materialiseThemes(deps: { db: Db; storage: ObjectStorage; pipelineDir: string; allowThemePython?: boolean }, ownerId: string, naming: Record<string, unknown>, made: string[]): Promise<void> {
   const themesDir = join(deps.pipelineDir, 'library/themes');
   // Only names that are not the pipeline's own. A folder left there by anything else was swept before this job.
-  const wanted = [...themesNamed(storyboard)].filter((slug) => /^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) && !existsSync(join(themesDir, slug)));
+  const wanted = [...themesNamed(naming)].filter((slug) => /^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) && !existsSync(join(themesDir, slug)));
   if (wanted.length === 0) return;
   const rows = await deps.db.selectFrom('themes').select(['id', 'slug', 'title', 'extends', 'manifest']).where('owner_id', '=', ownerId).where('slug', 'in', wanted).execute();
   for (const row of rows) {
@@ -213,15 +215,13 @@ export async function writeThemeFolder(
       const target = join(dir, themeFilePath(file, SHADER_DIR));
       await mkdir(dirname(target), { recursive: true });
       await deps.storage.downloadTo(file.storage_key, target);
-      // A kit, caption styles and art are files only; the rest are listed in their category's catalog, so the pipeline's checker knows them.
-      const entries = themeFileEntries(file);
-      if (entries.length === 0) continue;
+      // A kit and art are files only; the rest are listed in their category's catalog, so the pipeline's checker knows them.
+      if (themeFileEntries(file).length === 0) continue;
       const catalogFile = join(categoryDir, 'catalog.json');
       const catalog = existsSync(catalogFile)
         ? (JSON.parse(await readFile(catalogFile, 'utf8')) as { items?: Record<string, unknown>[] })
         : { id: file.category, title: file.category, items: [] };
-      catalog.items = [...(catalog.items ?? []).filter((item) => !entries.some((entry) => entry.id === item.id)), ...entries];
-      await writeFile(catalogFile, `${JSON.stringify(catalog, null, 1)}\n`);
+      await writeFile(catalogFile, `${JSON.stringify(layOverCatalog(catalog, file), null, 1)}\n`);
     }
     // The shader engine reads a theme's transitions from a Python file. The user's GLSL
     // stays in files of its own and a fixed loader, appended here, hands it to the
@@ -339,7 +339,7 @@ async function prepare(
   }
 
   Object.assign(partial, { before, storyboardText, reviewText, env: { CONTENTSKILLS_SETTINGS: settingsFile } });
-  await materialiseThemes(deps, project.ownerId, project.storyboard, partial.themeDirs);
+  await materialiseThemes(deps, project.ownerId, { storyboard: project.storyboard, spec: extras.spec }, partial.themeDirs);
   return partial;
 }
 
@@ -349,7 +349,7 @@ export async function prepareWorkspace(
   extras: JobExtras = { settings: {}, style: null },
 ): Promise<Workspace> {
   // Filled in as it goes, so that a failure half-way still knows what to remove.
-  const partial: Workspace = { dir: join(deps.pipelineDir, 'projects', project.name), before: new Map(), themeDirs: [], storyboardText: '', reviewText: '', extraFiles: [], restore: [], env: {} };
+  const partial: Workspace = { dir: join(deps.pipelineDir, 'projects', project.name), before: new Map(), sent: new Map(), themeDirs: [], storyboardText: '', reviewText: '', extraFiles: [], restore: [], env: {} };
   try {
     return await prepare(deps, project, extras, partial);
   } catch (error) {
@@ -369,7 +369,12 @@ export async function collectOutputs(
   for (const path of await walk(workspace.dir)) {
     if (authored.has(path)) continue;
     const file = join(workspace.dir, path);
-    if (workspace.before.get(path) === (await stamp(file))) continue;
+    const now = await stamp(file);
+    if (workspace.before.get(path) === now) continue;
+    if (workspace.sent.get(path) === now) {
+      changed.push(path);
+      continue;
+    }
     const key = storageKey(project.ownerId, project.id, path);
     const contentType = TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
     await deps.storage.uploadFrom(key, file, contentType);
@@ -380,6 +385,7 @@ export async function collectOutputs(
       // A file the user uploaded stays theirs even when a job rewrites it.
       .onConflict((conflict) => conflict.columns(['project_id', 'path']).doUpdateSet({ content_type: contentType, bytes: size, status: 'ready', updated_at: new Date() }))
       .execute();
+    workspace.sent.set(path, now);
     changed.push(path);
   }
   return changed.sort();

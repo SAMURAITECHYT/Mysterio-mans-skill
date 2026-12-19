@@ -15,7 +15,7 @@
    "name": "Bar chart",
    "group": "Charts",
    "piece": "d3/bar-chart",
-   "description": "Bars as studio-tone picture strips snapping up from the baseline one by one on the beat, values counting up above them; the tallest value in white."
+   "description": "Bars as studio-tone picture strips snapping up from the baseline one by one on the beat, values counting up above them; the tallest value in white. \"values\": false draws the bars without their figures, for a chart that only illustrates."
   },
   {
    "id": "line-chart",

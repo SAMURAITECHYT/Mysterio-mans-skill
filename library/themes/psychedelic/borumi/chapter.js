@@ -19,8 +19,8 @@
     "background": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Background art (bg-forest)" },
     "mushroomsLeft": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushrooms left" },
     "mushroomsRight": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushrooms right" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Jellyfish A" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 7, "accept": ["image"], "default": null, "label": "Jellyfish B" },
+    "mushroomA": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Mushroom A" },
+    "mushroomB": { "type": "media", "level": 2, "order": 7, "accept": ["image"], "default": null, "label": "Mushroom B" },
     "sparkle": { "type": "media", "level": 2, "order": 8, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,7 +28,7 @@
 
 // Full-screen chapter card, blacklight poster style. A painted moonlit
 // mushroom forest drifts in slow parallax, painted mushroom clusters rise in
-// the foreground corners, two painted jellyfish drift across the sky, the moon
+// the foreground corners, two painted mushrooms drift across the sky, the moon
 // glow pulses and sparkles twinkle. Number and title use the dark-blue neon
 // lettering.
 // ===== Blacklight style kit (shared by every Psychedelic composition) =====
@@ -176,9 +176,10 @@ function blGround(ctx, pic, x, baseY, height, time, sway, shift, flip) {
   ctx.restore();
 }
 
-// A jellyfish drifting upward with a slow bob, tilt and bell pulse.
-function blJelly(ctx, pic, x, y, height, time, seed, alpha) {
+// A mushroom drifting upward with a slow bob, tilt and cap pulse.
+function blMushroom(ctx, pic, x, y, height, time, seed, alpha) {
   if (!pic) return;
+  height *= 0.62; // a mushroom is wider for its height than the space it fills
   const w = height * pic.width / pic.height;
   const ph = seed * 2.3;
   const bob = Math.sin(time * 0.9 + ph) * height * 0.035;
@@ -249,9 +250,9 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
   shade.addColorStop(1, borumi.withAlpha(BL.deep, 0));
   ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
 
-  // mid layer: jellyfish drifting through the sky
-  blJelly(ctx, blPic(media, params.jellyfishA), W * 0.2, H * 0.08, H * 0.42, time, 1, 0.92 * fade);
-  blJelly(ctx, blPic(media, params.jellyfishB), W * 0.8, H * 0.12, H * 0.36, time, 2, 0.92 * fade);
+  // mid layer: mushrooms drifting through the sky
+  blMushroom(ctx, blPic(media, params.mushroomA), W * 0.2, H * 0.08, H * 0.42, time, 1, 0.92 * fade);
+  blMushroom(ctx, blPic(media, params.mushroomB), W * 0.8, H * 0.12, H * 0.36, time, 2, 0.92 * fade);
   blStars(ctx, blPic(media, params.sparkle), 16, { x: W * 0.04, y: H * 0.03, w: W * 0.92, h: H * 0.5 }, time, unit, 5, fade);
 
   // near layer: mushrooms rise from the bottom corners, faster parallax

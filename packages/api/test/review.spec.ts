@@ -132,7 +132,7 @@ describe('settings and style', () => {
 describe('writing skills and the brand brief', () => {
   it('serves the playbooks, written for this service', async () => {
     const listed = await api.library.listSkills();
-    expect(listed.ok && listed.data.skills.map((skill) => skill.id)).toEqual(expect.arrayContaining(['brand-brief', 'content-coach', 'post-writer', 'post-grader', 'viral-hooks', 'repurpose', 'post-scheduler', 'make-video', 'quality-check', 'collage', 'generate', 'personal-brand-os', 'setup', 'video-rules', 'building-a-theme', 'reference']));
+    expect(listed.ok && listed.data.skills.map((skill) => skill.id)).toEqual(expect.arrayContaining(['brand-brief', 'content-coach', 'post-writer', 'post-grader', 'viral-hooks', 'repurpose', 'post-scheduler', 'make-video', 'quality-check', 'generate', 'personal-brand-os', 'setup', 'video-rules', 'building-a-theme', 'reference', 'automate-instagram', 'automate-youtube', 'automate-linkedin', 'automate-facebook', 'automate-twitter']));
     // This repository's own skills/ are the ones served: they name the service's tools themselves.
     expect(listed.ok && listed.data.skills.find((skill) => skill.id === 'make-video')).toMatchObject({ ported: true });
     const brand = await api.library.getSkill({ params: { id: 'personal-brand-os' } });
@@ -203,7 +203,7 @@ describe('templates and the editing jobs', () => {
   it('lists the templates with what each takes', async () => {
     const listed = await api.library.listTemplates();
     if (!listed.ok) throw new Error(listed.error.message);
-    expect(listed.data.templates.map((template) => template.id).sort()).toEqual(['chatgpt-visual-codes', 'compare-videos', 'pointer-bad-good-great', 'pointer-paid-free', 'reaction-demo', 'video-effects-showcase', 'watchlist']);
+    expect(listed.data.templates.map((template) => template.id).sort()).toEqual(['article-clips', 'chatgpt-visual-codes', 'compare-videos', 'pointer-bad-good-great', 'pointer-paid-free', 'reaction-demo', 'talking-head', 'video-effects-showcase', 'watchlist']);
     const watchlist = listed.data.templates.find((template) => template.id === 'watchlist')!;
     expect(watchlist.kind).toBe('storyboard');
     expect(Object.keys(watchlist.inputs)).toContain('items');
@@ -222,6 +222,23 @@ describe('templates and the editing jobs', () => {
     }
     const ok = await start({ template: 'watchlist', spec: { video: 'edit/clean.mp4', items: [{ thumbnail: 'assets/01.jpg' }] } });
     expect(ok).toMatchObject({ ok: true, data: { kind: 'template', status: 'queued' } });
+  });
+
+  it('lets a template capture public pages, and no others', async () => {
+    await api.projects.create({ body: { name: 'receipts' } });
+    const start = (source: Record<string, unknown>, video = 'raw/take.mp4') =>
+      api.jobs.start({ params: { name: 'receipts' }, body: { kind: 'template', template: 'article-clips', spec: { video, sources: { page: source }, beats: [] } } as never });
+    const inside = await start({ url: 'http://169.254.169.254/latest/meta-data' });
+    expect(inside.status).toBe(422);
+    expect(!inside.ok && inside.error.message).toContain('cannot be captured');
+    // A web address is only a page to capture: it never stands in for a file, and "url" never names one.
+    for (const refused of [await start({ picture: 'https://news.example/shot.png' }), await start({ url: 'file:///etc/hosts' }), await start({ url: 'https://news.example/story' }, 'https://news.example/take.mp4')]) {
+      expect(refused.status).toBe(422);
+      expect(!refused.ok && refused.error.message).toContain('outside the project');
+    }
+    const many = await api.jobs.start({ params: { name: 'receipts' }, body: { kind: 'template', template: 'article-clips', spec: { sources: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`p${i}`, { url: `https://news.example/${i}` }])) } } as never });
+    expect(!many.ok && many.error.message).toContain('at most 24');
+    expect(await start({ url: 'https://news.example/story' })).toMatchObject({ ok: true, data: { kind: 'template', status: 'queued' } });
   });
 
   it('checks a storyboard’s style against the user’s profile', async () => {

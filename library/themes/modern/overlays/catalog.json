@@ -16,7 +16,7 @@
    "name": "Big word",
    "group": "Word",
    "piece": "overlays/big-word",
-   "description": "The theme's signature: one huge white word centred across the frame, letters building in a scattered order through a translucent ghost and dropping out one by one in another order before the overlay ends. Props: word, y, size, color (white|ink), order, seed, step, kicker.",
+   "description": "The theme's signature: one huge white word centred across the frame, letters building in a scattered order through a translucent ghost and dropping out one by one in another order before the overlay ends. Props: word, y, size, color (white|ink, or a colour such as #89CFF0), order, seed, step, kicker.",
    "over": true
   },
   {
@@ -32,7 +32,7 @@
    "name": "Slot word",
    "group": "Word",
    "piece": "overlays/slot-word",
-   "description": "A charcoal bar opens from a thin line to the word's width, the word builds inside it in white, a small white tab label underneath; closes back to a line. Props: word, y, size, sub, align.",
+   "description": "A charcoal bar opens from a thin line to the word's width, the word builds inside it in white, a small white tab label underneath; closes back to a line. Props: word, y, size, sub, align, fill (the bar; charcoal unless a colour is given), color (the word; white).",
    "over": true
   },
   {
@@ -48,7 +48,7 @@
    "name": "Stat",
    "group": "Data",
    "piece": "overlays/stat",
-   "description": "A statistic in huge heavy type counting up to its value, a tracked label building under it and a small white tab note above (default note says ILLUSTRATIVE). Props: value, label, note, y, size.",
+   "description": "A statistic in huge heavy type counting up to its value, a tracked label building under it and a small white tab note above (default note says ILLUSTRATIVE). Props: value, label, note, y, size, color (the figure; white unless a colour is given).",
    "over": true
   },
   {
@@ -144,7 +144,7 @@
    "name": "Source clip",
    "group": "Accents",
    "piece": "overlays/source-clip",
-   "description": "A real screenshot of an article, a post or a page on a hard-edged white sheet, with the key sentence marked as it is said: a highlighter wipe, an underline or a pen box per line of text. The sheet arrives on the beat, the view can push in on the passage, and a tab names the source. Props: src, imgWidth, imgHeight, x, y, width, height, crop, focus, pushAt, push, marks [{x, y, width, height, at, style}], sweep, color, tilt, enter (rise|drop|left|right|pop|cut), label, labelAt, backdrop.",
+   "description": "A real screenshot of an article, a post or a page on a hard-edged white sheet, with the key sentence marked as it is said: a highlighter wipe, an underline or a pen box per line of text. The sheet arrives on the beat, the view can push in on the passage, and a tab names the source. Props: src, imgWidth, imgHeight, x, y, width, height, crop, focus, pushAt, push, marks [{x, y, width, height, at, style}], sweep, color, tilt, enter (rise|drop|left|right|pop|cut), exit (slide|cut), label, labelAt, backdrop.",
    "over": true
   }
  ]

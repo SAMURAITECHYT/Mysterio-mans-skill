@@ -12,8 +12,8 @@ Vibe: blacklight UV poster art. Deep navy darkness with fluorescent cyan, magent
 |---|---|---|---|
 | `16x9/bg-space.jpg` | 2560x1440 | `background` | keyword, list |
 | `16x9/bg-forest.jpg` | 2560x1440 | `background` | chapter card, wipe |
-| `cutouts/jellyfish-pink.png` | alpha | `jellyfishA` | keyword, list, chapter, wipe |
-| `cutouts/jellyfish-cyan.png` | alpha | `jellyfishB` | keyword, chapter, wipe |
+| `cutouts/mushroom-pink.png` | alpha | `mushroomA` | keyword, list, chapter, wipe |
+| `cutouts/mushroom-cyan.png` | alpha | `mushroomB` | keyword, chapter, wipe |
 | `cutouts/mushrooms-a.png` | alpha | `mushroomsLeft` | chapter, wipe |
 | `cutouts/mushrooms-b.png` | alpha | `mushroomsRight` | chapter, wipe |
 | `cutouts/sparkle.png` | alpha | `sparkle` | all 4 |
@@ -40,7 +40,7 @@ Making new art (only when asked): shared prompt suffix "UV blacklight poster art
 
 ## 4. Placement in talking-head shots
 
-- About 80% of keywords: `layout: top-behind`. Big text on 1 straight line behind the author's head, so hair covers part of the middle letters (intended). Space sky fades down from the top, a jellyfish in each top corner. Segment has behind-subject on (balanced).
+- About 80% of keywords: `layout: top-behind`. Big text on 1 straight line behind the author's head, so hair covers part of the middle letters (intended). Space sky fades down from the top, a mushroom in each top corner. Segment has behind-subject on (balanced).
 - About 20%: `layout: side`. Text stacked on up to 3 lines beside the head, on the emptier side (`side: left|right`), in a sky panel that fades toward the author. Behind-subject off, so the column must stay clear of face and hair. Use it where the head sits highest in the frame.
 - Text never goes below the chin. The room is never dimmed.
 
@@ -48,14 +48,14 @@ Making new art (only when asked): shared prompt suffix "UV blacklight poster art
 
 - Backgrounds drift slowly with a slight sway and gentle breathing.
 - Foreground mushrooms move about 2x faster than the background (depth).
-- Jellyfish float up and bob.
+- Mushrooms float up and bob.
 - Stars twinkle, 9 to 16 per frame.
 - Glows pulse every 2 to 2.5 seconds.
 - Text fades in over about 0.2 seconds.
 
 ## 6. Lists
 
-- Space panel on the left that fades into the room, twinkling stars, one jellyfish. Behind-subject on (balanced).
+- Space panel on the left that fades into the room, twinkling stars, one mushroom. Behind-subject on (balanced).
 - Each number has its own coloured badge, in order: pink, cyan, lime, coral, violet, cyan.
 - Newest item is highlighter yellow; earlier items settle to the cyan rim.
 - Text column ends at 0.235 of frame width so long items finish before the author's hair.
@@ -80,7 +80,7 @@ Borumi has no project-wide theme. Images reach a composition only through the `m
 1. `begin_project_edit`.
 2. `import_media` the 2 files in `art/16x9/` and the 5 in `art/cutouts/` (once per project; reuse the media IDs).
 3. For each of the 4 files in `borumi/`: `composition_source` `open` with `{"path": "<absolute path>"}`, then `create_composition` (once per project).
-4. `add_segments` / `update_segments` with text `parameters` and `media_parameters`, e.g. `[{"name":"background","media_id":"<bg-space id>"},{"name":"jellyfishA","media_id":"<pink id>"},...]`.
+4. `add_segments` / `update_segments` with text `parameters` and `media_parameters`, e.g. `[{"name":"background","media_id":"<bg-space id>"},{"name":"mushroomA","media_id":"<pink id>"},...]`.
 5. `inspect_timeline` on a frame, then `commit_project_edit`.
 
 Shortcut: `copy_segments` from an existing psychedelic project brings images and compositions along.

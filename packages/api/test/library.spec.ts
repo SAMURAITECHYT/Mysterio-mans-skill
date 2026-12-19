@@ -7,7 +7,9 @@ let userA: string;
 let userB: string;
 
 beforeAll(async () => {
-  h = await startHarness();
+  // One test opens every theme, kit and category (one request each, about 300 and growing with the library),
+  // so the file needs more than the 300 requests a minute one caller is allowed.
+  h = await startHarness({ rateLimitMax: 2000 });
   api = h.api;
   userA = await sign(USER_A);
   userB = await sign(USER_B);
@@ -33,7 +35,7 @@ describe('library: built-in', () => {
     const result = await api.library.listThemes();
     if (!result.ok) throw new Error(result.error.message);
     const themes = result.data.themes;
-    expect(themes.filter((theme) => theme.kind === 'theme')).toHaveLength(20);
+    expect(themes.filter((theme) => theme.kind === 'theme')).toHaveLength(21);
     expect(themes.map((theme) => theme.slug)).toEqual(expect.arrayContaining(['glass', 'blank', 'ui/claude', 'shared']));
     expect(themes.every((theme) => theme.source === 'builtin')).toBe(true);
   });

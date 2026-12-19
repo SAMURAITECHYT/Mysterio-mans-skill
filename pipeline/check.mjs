@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {themePath, COMMON} from '../library/_shared/themes.js';
 import {SAFE} from '../library/_shared/placement.js';
 import {houseLufs} from './settings.mjs';
-import {describe, buildTimeline, buildFootageTimeline, checkStoryboard, checkFootageStoryboard, entriesOf, isObject, objectsOf, pickOf, soundCues, DEFAULT_THEME, LAYOUT_PRESETS} from './timeline.js';
+import {describe, buildTimeline, buildFootageTimeline, checkStoryboard, checkFootageStoryboard, entriesOf, faceHighProblems, isObject, objectsOf, pickOf, soundCues, DEFAULT_THEME, LAYOUT_PRESETS} from './timeline.js';
 import {checkSections, sectionsOf, secs} from './sections.js';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
@@ -309,7 +309,7 @@ export function readVoice(project) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const storyboard = readStoryboard(process.argv[2]), problems = [...cutProblems(process.argv[2], storyboard), ...styleProblems(process.argv[2], storyboard), ...captionProblems(process.argv[2], storyboard), ...planProblems(process.argv[2], storyboard), ...shotVisualProblems(process.argv[2], storyboard), ...problemsOf(storyboard)];
+    const storyboard = readStoryboard(process.argv[2]), problems = [...cutProblems(process.argv[2], storyboard), ...styleProblems(process.argv[2], storyboard), ...captionProblems(process.argv[2], storyboard), ...faceHighProblems(storyboard, readProjectJson(process.argv[2], 'faces.json')), ...planProblems(process.argv[2], storyboard), ...shotVisualProblems(process.argv[2], storyboard), ...problemsOf(storyboard)];
     if (problems.length) { console.error(`${problems.length} problem(s) in projects/${process.argv[2]}/storyboard.json:\n` + problems.map(p => '  - ' + p).join('\n')); process.exit(1); }
     if (storyboard.footage) {
       console.log(`"${storyboard.title}" · footage, ${storyboard.footage.duration}s · ${(storyboard.overlays ?? []).length} overlays · ${(storyboard.zooms ?? []).length} zooms · ${(storyboard.effects ?? []).length} effects · ${(storyboard.transitions ?? []).length} transitions${storyboard.layouts ? ` · ${storyboard.layouts.length} layout changes` : ''}${(() => { const c = soundCues(storyboard, storyboard.footage.duration), auto = c.filter(x => x.auto).length; return c.length ? ` · ${c.length} sounds${auto ? ` (${auto} automatic)` : ''}` : ''; })()}\n`);

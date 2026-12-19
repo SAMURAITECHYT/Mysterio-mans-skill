@@ -1,0 +1,18 @@
+{
+  "id": "article-clips",
+  "title": "Article clips (news with the receipts)",
+  "kind": "storyboard",
+  "summary": "A talking head explains a piece of news while real screenshots of the articles, posts and pages come up as white sheets on near-black, the words that matter highlighted, underlined or boxed as they are said. The hook is always an article's headline above the head with its key words highlighted (a real one, or your own line set like one); then the speaker is full frame for each \"number two\", in the bottom half while a source is read, and off screen when a page or a pile of posts takes over. Numbered tags, big figures, a closing ask.",
+  "inputs": {
+    "video": "the recording: the output of `npm run cut`, or an already edited clip with \"uncut\": true",
+    "words": "optional words.json for it ({words: [{text, start, end}]}); transcribed locally without one",
+    "sources": "{name: {url, label, selector, width}}, {name: {picture, label, words}} or {name: {clip, label}}: each article, post on X, page or video to show. A `url` is captured at phone width with where every word is; the headline block first, the whole page when a marked passage is further down (or the block named by `selector`, a CSS selector). `picture` is a screenshot of your own: its marks need boxes. `clip` is a video file (b-roll, a screen recording, somebody's demo): it plays without sound, and its `label` credits whose it is (\"X · @name\"). `label` is the tab that names it on screen, best with the date (\"Decrypt · Nov 23, 2026\"); without one, the site",
+    "beats": "[{show, says | at, point, …}] in order, each up to the next one. `says` is the first words said when it arrives (\"and you're paid\"), matched by sound after the beat before it; `at` is seconds. The first is always a clip with a marker mark: the hook. `show` is one of: clip {source, marks} an article's headline above the head, or clip {headline, marks, label} your own hook line set like one (about 60 characters, no emoji; `label` only your name or handle) · word {text, kicker} one huge word · bar {text, sub} a charcoal bar (the closing ask) · stack {cards: [{source, marks, says}]} one to three posts piled up full screen · split {source, marks} a passage over the speaker · page {source, marks} a passage full screen · split or page {source, start, crop} with a `clip` source plays it there from second `start` (`crop`: the part of its picture, 0 to 1) · stat {value, label, note} a figure counting up over the speaker · talk, only the speaker",
+    "marks": "on a clip, split, page or card: [{text, says | at, style, color}]. `text` is the passage exactly as written on the page (or x, y, width, height in the picture's pixels); it is drawn when `says` is said (default: when the passage itself is, else half a second in). `style` is marker (default), underline or box",
+    "point": "on a beat: the tag at the top left (\"The pay\"), numbered 01, 02 … by itself (`index` to set it). It stays until the next point, word or bar, or a beat with \"point\": false",
+    "captions": "a caption style of the theme (default heavy, or block when the picture behind the captions is bright)",
+    "face": "[u, v]: where the face sits in the bottom half (default [0.5, 0.5])",
+    "refresh": "true prepares the footage and captures the sources again"
+  },
+  "uses": ["modern: overlays/source-clip, big-word, slot-word, stat, tag; captions heavy, block", "shared: overlays/clip-cards (moving clips)", "pipeline/footage.mjs", "pipeline/clip.mjs (the captures)", "headline.py (your own headline, in the editorial theme's Newsreader)"]
+}

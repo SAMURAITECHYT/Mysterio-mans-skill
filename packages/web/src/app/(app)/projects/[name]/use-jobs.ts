@@ -7,7 +7,7 @@ import { api, unwrap } from '@/lib/api';
 import { isActive, jobKeys, jobsQuery } from '@/lib/queries/jobs';
 import { projectKeys } from '@/lib/queries/projects';
 
-type StartInput = { kind: JobKind; cuts?: { start: number; end: number }[]; mode?: 'scenes' | 'strip'; change?: string; scale?: 0.5 | 1 };
+type StartInput = { kind: JobKind; raw?: string; cuts?: { start: number; end: number }[]; mode?: 'scenes' | 'strip'; change?: string; scale?: 0.5 | 1; qaWarn?: boolean; effects?: boolean };
 
 /** A project's jobs, the one running now, and a way to start one. Shared by the storyboard and review screens. */
 export function useJobs(name: string) {
@@ -48,7 +48,16 @@ const WORDS: Record<JobKind, string> = {
   combine: 'Combining the video',
   trial: 'Writing a trial storyboard',
   example: 'Copying the example',
+  draft: 'Cutting mistakes and silences',
+  graphics: 'Adding the graphics',
 };
 
+/** A preview that names no scene draws every one that changed since. */
+export const redrawsEffects = (job: Job) => job.kind === 'preview' && job.section === null;
+
 /** What a running job is doing, in a sentence. */
-export const jobWords = (job: Job) => (job.status === 'queued' ? `${WORDS[job.kind]}: waiting its turn` : `${WORDS[job.kind]}${job.step ? `: ${job.step.toLowerCase()}` : ''}`);
+export function jobWords(job: Job): string {
+  const words = redrawsEffects(job) ? 'Drawing the effects again' : WORDS[job.kind];
+  if (job.status === 'queued') return `${words}: waiting its turn`;
+  return job.step && !redrawsEffects(job) ? `${words}: ${job.step.toLowerCase()}` : words;
+}

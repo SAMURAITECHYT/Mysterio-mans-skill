@@ -166,8 +166,11 @@ const templates = subdirs(templatesDir)
 const SKILLS = [
   ['brand-brief', 'writing'], ['content-coach', 'writing'], ['post-writer', 'writing'], ['post-grader', 'writing'],
   ['viral-hooks', 'writing'], ['repurpose', 'writing'], ['post-scheduler', 'writing'],
-  ['make-video', 'video'], ['quality-check', 'video'], ['collage', 'video'], ['newsprint', 'video'], ['phosphor', 'video'], ['reverse-engineer', 'video'],
+  ['make-video', 'video'], ['quality-check', 'video'], ['reverse-engineer', 'video'],
+  ['reaction-video', 'video'],
   ['generate', 'local'], ['personal-brand-os', 'local'], ['setup', 'writing'],
+  // One walkthrough per platform for a beginner, each running the skills above in order.
+  ['automate-instagram', 'writing'], ['automate-youtube', 'writing'], ['automate-linkedin', 'writing'], ['automate-facebook', 'writing'], ['automate-twitter', 'writing'],
 ];
 // A skill's scripts are run by the worker (the carousel renderer), not read by an agent: they are not served.
 const SKIP_FILES = /^scripts\//;

@@ -9,10 +9,16 @@
 //   height  px tall (default 560); bottom: px from the frame's bottom edge (negative = feet below it, default -40)
 //   room    the player scales each shot's picture by this (default .8, from the top centre) so the graphics sit above
 //           the character instead of under it; captions are not scaled
+//   shadow  0..1 (default .45): how dark its soft shadow is; about .16 on light paper
 //   energy  0..2 (default 0: stands and bobs): how much it wanders left and right, leans and hops while talking
 //   points  [seconds] (optional): instead of waving with the voice, the arms rest and the left arm points at each time
 //   hop     px (optional, up to 200): a little jump on each point
-//   spots   [{at, x, bottom?}] (optional): places it leaps to, at those seconds, and stays until the next
+//   spots   [{at, x, bottom?, walk?}] (optional): places it leaps to, at those seconds, and stays until the next
+//           (with acts, "walk": seconds makes it walk there instead)
+//   acts    [{at, do, for?, to?, hand?, n?}] (optional): it acts. Named gestures at moments of the video (wave, point at a
+//           place in the frame, count on its fingers, shrug, clap …: acts.js has them all), with fingers, moving eyes, feet
+//           and a loose cap. The whole performance is written as one Lottie animation (<name>/puppet.js). "points", "hop"
+//           and "energy" belong to the simple character and are not used with it.
 
 const RATE = 60;                                     // mouth envelope samples per second
 
@@ -83,7 +89,20 @@ export async function mountPresenter(host, spec, {project, shots, words, duratio
   const tint = t => { const h = hue + (glow ? Math.sin(t * .7) * 25 : 0); return h ? `hue-rotate(${h.toFixed(1)}deg) saturate(1.7) brightness(1.1) ` : ''; };
   const soft = c => c.length === 7 ? `${c}38` : c;                                 // a very faint halo (about a fifth strength)
   const shine = (open, t) => glow ? `${tint(t)}drop-shadow(0 0 ${(8 + 3 * open).toFixed(1)}px ${soft(glow[0])})`
-    : `${tint(t)}drop-shadow(0 18px 30px rgba(0,0,0,.45))`;
+    : `${tint(t)}drop-shadow(0 18px 30px rgba(0,0,0,${Math.min(1, Math.max(0, Number(spec.shadow ?? .45) || 0))}))`;
+  if (Array.isArray(spec.acts)) {
+    const [{perform}, {puppet}, track] = await Promise.all([import('./acts.js'), import(`./${name}/puppet.js`).catch(() => { throw Error(`The presenter "${name}" has no puppet.js, so it cannot perform "acts".`); }), mouthTrack(project, shots, words, duration)]);
+    const scale = tall / bodyData.h, performance = perform({acts: spec.acts, spots: Array.isArray(spec.spots) ? spec.spots : [], x, bottom, scale, duration, words, frameHeight: frameH});
+    const stage = host.ownerDocument.createElement('div'); Object.assign(stage.style, {position: 'absolute', inset: '0', pointerEvents: 'none', filter: shine(0, 0)}); host.append(stage);
+    const show = lottie.loadAnimation({container: stage, renderer: 'svg', loop: false, autoplay: false, animationData: puppet(performance, {body: bodyData, mouth: mouthData}, track, {width, height: frameH, scale})});
+    return {
+      seek(t) {
+        const f = Math.max(0, Math.min(performance.frames - 1, t * performance.fps)); show.goToAndStop(f, true);
+        if (glow) stage.style.filter = shine(track.open[Math.round(f)] ?? 0, t);
+      },
+      dispose() { show.destroy(); stage.remove(); },
+    };
+  }
   // a character whose arms are a file of their own (body meta "arms") waves them with the voice; they sit behind the body
   const armsData = bodyData.meta?.arms ? await fetch(`${base}/arms.json`).then(r => r.ok ? r.json() : null) : null;
   const box = host.ownerDocument.createElement('div');
