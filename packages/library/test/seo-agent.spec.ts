@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -328,6 +328,55 @@ describe('seo-agent: auditing a page', () => {
   it('refuses a private address from the command line', () => {
     const result = run('site-snapshot.mjs', 'http://127.0.0.1/');
     expect(result.stdout).toContain('refused: 127.0.0.1');
+  });
+});
+
+// What the page being rendered can read, it can also send to the public web. The folder a design is in may hold more
+// than the design.
+describe('seo-agent: serving a design\'s folder to the browser', () => {
+  let dir: string, server: Server, port: number;
+  /** The path goes out as written: a browser would tidy "/../" away, an attacker's request would not. */
+  const ask = (path: string) => new Promise<{ status: number; type: string; body: string }>((done, fail) => {
+    request({ host: '127.0.0.1', port, path }, (response) => {
+      let body = ''; response.on('data', (chunk) => { body += chunk; });
+      response.on('end', () => done({ status: response.statusCode ?? 0, type: String(response.headers['content-type'] ?? ''), body }));
+    }).on('error', fail).end();
+  });
+
+  beforeAll(async () => {
+    dir = temporary();
+    const write = (path: string, text: string) => { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), text); };
+    write('outside.png', 'outside'); write('outside/secret.json', 'outside');
+    write('src/card.html', '<p>card</p>'); write('src/art/red.svg', '<svg/>'); write('src/data.json', '{}'); write('src/Photo.PNG', 'png');
+    write('src/.env', 'KEY=secret'); write('src/.git/config', 'secret'); write('src/.cache/shot.png', 'secret'); write('src/art/.hidden.svg', 'secret');
+    write('src/notes.txt', 'secret'); write('src/id_rsa', 'secret'); write('src/key.pem', 'secret'); write('src/site.db', 'secret');
+    symlinkSync(join(dir, 'outside.png'), join(dir, 'src/out.png'));      // a link out of the folder
+    symlinkSync(join(dir, 'outside'), join(dir, 'src/more'));
+    symlinkSync(join(dir, 'src/.env'), join(dir, 'src/settings.json'));      // links, inside the folder, to what is not served
+    symlinkSync(join(dir, 'src/notes.txt'), join(dir, 'src/notes.png'));
+    symlinkSync(join(dir, 'src/art/red.svg'), join(dir, 'src/logo.svg'));      // and to what is
+    const { serveFolder } = await import(new URL('render-image.mjs', scripts).href);
+    server = await serveFolder(join(dir, 'src'));
+    port = (server.address() as AddressInfo).port;
+  });
+  afterAll(() => { server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true }); });
+
+  it('serves the design, its pictures and its data', async () => {
+    expect(await ask('/card.html')).toEqual({ status: 200, type: 'text/html; charset=utf-8', body: '<p>card</p>' });
+    expect(await ask('/art/red.svg')).toMatchObject({ status: 200, type: 'image/svg+xml' });
+    expect(await ask('/logo.svg')).toMatchObject({ status: 200, body: '<svg/>' });
+    expect(await ask('/data.json')).toMatchObject({ status: 200, type: 'application/json' });
+    expect(await ask('/Photo.PNG')).toMatchObject({ status: 200, type: 'image/png' });
+  });
+
+  it('serves no hidden file or folder, and no file that is not part of a design', async () => {
+    for (const path of ['/.env', '/.git/config', '/.cache/shot.png', '/art/.hidden.svg', '/%2eenv', '/notes.txt', '/id_rsa', '/key.pem', '/site.db', '/settings.json', '/notes.png', '/', '/art', '/missing.png'])
+      expect(await ask(path), path).toEqual({ status: 404, type: '', body: '' });
+  });
+
+  it('serves nothing outside the folder, by a path or by a link', async () => {
+    for (const path of ['/../outside.png', '/%2e%2e/outside.png', '/..%2foutside.png', '/art/../../outside.png', '/art/..%5c..%5coutside.png', '//outside.png', '/out.png', '/more/secret.json', '/%00.png'])
+      expect(await ask(path), path).toEqual({ status: 404, type: '', body: '' });
   });
 });
 

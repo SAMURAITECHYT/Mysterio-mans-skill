@@ -76,8 +76,10 @@ Default route: **design in HTML, render locally, free.**
    | Square | 1080×1080 |
 
 2. Write one self-contained HTML file per image in `output/seo/<slug>/src/` (inline CSS, inline SVG; Google Fonts via
-   `<link>` is fine). Pictures it uses go in that folder too: a page can load its own folder and the public web, nothing
-   else on the computer or the local network. The page's body is exactly the image size. Make it **original art**: SVG illustration, shapes,
+   `<link>` is fine). Pictures it uses go in that folder too: a page can load the pictures, fonts, styles and scripts in
+   its own folder and the public web, nothing else on the computer or the local network. Keep that folder for the
+   designs alone: what a page can load it can also send on, so never render from a folder that holds anything private.
+   The page's body is exactly the image size. Make it **original art**: SVG illustration, shapes,
    gradients, icons drawn in SVG, charts drawn from real numbers. No copied logos, no someone else's template, no
    real person's likeness.
 3. Design rules that make images get clicked (and saved):
