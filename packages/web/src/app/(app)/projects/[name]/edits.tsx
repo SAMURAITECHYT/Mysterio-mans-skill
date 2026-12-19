@@ -65,8 +65,11 @@ export function editState(mark: Mark, shot: 'working' | 'failed' | null, videoBe
 }
 
 /** An instruction's state, drawn: "To do" is a dot and quiet words, the rest a coloured label with its mark. */
+/** With an agent that takes requests on this computer, a note handed over has been sent: nothing is left to paste. */
+const said = (state: EditState) => (state === 'sent' && sendingTo() ? STATE.queued : STATE[state]);
+
 function Status({ state }: { state: EditState }) {
-  const shown = STATE[state];
+  const shown = said(state);
   if (state === 'todo') return <span className="cs-status">{shown.label}</span>;
   return (
     <span className="cs-pill" data-tone={shown.tone}>
@@ -147,9 +150,9 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
             </Text>
           )}
           {/* What the state means for the user, said under the note: above all whether anything is left for them to do. */}
-          {STATE[state].help && !locked && (
+          {said(state).help && !locked && (
             <Text size="sm" c="dimmed" className="cs-edit-help" mt={4}>
-              {STATE[state].help}
+              {said(state).help}
             </Text>
           )}
           {(mark.kind === 'cut' || narrower) && (
@@ -170,7 +173,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
         <Group gap={6} wrap="nowrap" className="cs-edit-actions" data-keep={state !== 'todo' || undefined}>
           {showStatus && state !== 'todo' && <Status state={state} />}
           {state === 'todo' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title="Copies a request for this note alone, to paste into your agent’s chat. The other notes wait." onClick={() => run.mutate()}>
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends a request for this note alone to ${agent}. The other notes wait.` : 'Copies a request for this note alone, to paste into your agent’s chat. The other notes wait.'} onClick={() => run.mutate()}>
               Fix now
             </Button>
           )}
