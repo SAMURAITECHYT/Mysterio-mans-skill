@@ -214,7 +214,8 @@ service environment or a checked-in file.
 - `TRUST_PROXY=true` only when the API sits behind a proxy that sets `X-Forwarded-For`.
 - Set `NEXT_PUBLIC_SIGN_UP_URL` only when sign-in uses a login project that belongs to another product, where accounts
   have to be created through that product's own sign-up: "Create an account" on the sign-in page then links to that
-  address. Left empty, people create their account on the sign-in page.
+  address. Left empty, people create their account on the sign-in page. When it is on `my.blotato.com`, the accounts are
+  Blotato's, so the sidebar's link to Blotato opens its app; everywhere else it opens www.blotato.com.
 - Set `NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL` only when this service replaces an older video creator people still need: the
   sidebar then links to it as "Old Video Creator". Left empty, there is no link.
 - Set `NEXT_PUBLIC_SIGN_IN_METHOD=code` only when that login project signs people in with a code sent by email, so its
