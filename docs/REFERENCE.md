@@ -58,7 +58,9 @@ which the rough draft fills in.
   `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
   `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
   multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
-  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  `.tools/transcribe-models`) for other languages. A language whose row names a `"transcriber"` is heard by that model
+  instead: Greek (`"el-GR"`) by the pinned, verified `Systran/faster-whisper-large-v3` (about 3 GB, downloaded once, and
+  several times slower than `small` on the CPU), with a Greek prompt that keeps hesitations, which the cut then takes out. The first draft of a clip (`draft`, before there is a storyboard to
   say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
   the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
