@@ -43,7 +43,7 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnM
   return { link, received, said, finished, until, pids };
 }
 afterEach(() => {
-  for (const link of links.splice(0)) link.close();
+  for (const link of links.splice(0)) void link.close();
 });
 
 /** True while a process with this id is running. */
@@ -234,10 +234,22 @@ describe('the agent link', () => {
     const pending = slow.link.send({ text: 'hello' });
     await slow.until(() => slow.pids().length === 1);
     const [pid] = slow.pids();
-    slow.link.close();
+    void slow.link.close();
     await slow.until(() => !running(pid!));
     expect(running(pid!)).toBe(false);
     expect((await pending).t).toBe('failed');
+  });
+
+  it('has stopped the agent by the time close() returns, even one that ignores the request to stop', async () => {
+    const { link, received, until, pids } = start('deaf', { killMs: 200 });
+    await link.send({ text: 'stuck', project: 'a' });
+    await until(() => received().some((message) => message.working));
+    const [pid] = pids();
+    expect(running(pid!)).toBe(true);
+    // npm start waits for this before it exits, so the agent cannot be left running behind it.
+    await link.close();
+    expect(running(pid!)).toBe(false);
+    expect(received().some((message) => message.ignored === 'SIGTERM')).toBe(true);
   });
 
   it('stops an agent that never opens a session', async () => {
@@ -416,7 +428,7 @@ describe('CONTENTSKILLS_AGENT', () => {
 
 describe('POST /local/agent/requests', () => {
   const userToken = 'user-token';
-  const stub = (result: SendResult): AgentLink => ({ label: 'Claude Code', ownToolsOff: true, send: async () => result, close: () => {} });
+  const stub = (result: SendResult): AgentLink => ({ label: 'Claude Code', ownToolsOff: true, send: async () => result, close: async () => {} });
   const post = async (agent: AgentLink | null, token: string | null, body: unknown = { text: 'Apply my note n1', project: 'my-video' }) => {
     const app = Fastify();
     registerAgentRoute(app, { agent, userToken });

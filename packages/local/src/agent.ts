@@ -168,7 +168,8 @@ export interface AgentLink {
   readonly ownToolsOff: boolean;
   /** Hands a request to the agent, in the session kept for this project. Resolves once the agent has it, not when it is done. */
   send(request: { text: string; project?: string }): Promise<SendResult>;
-  close(): void;
+  /** Stops the agent. Resolves once its process has gone: one that ignores the request is killed after KILL_MS. */
+  close(): Promise<void>;
 }
 
 interface Session {
@@ -296,6 +297,8 @@ export function makeAgentLink(options: {
 
   /** Processes stopped on purpose, whose exit needs no message of its own. */
   const stoppedHere = new WeakSet<ChildProcess>();
+  /** Stops still under way. close() waits for them, so no agent told to stop is left running when ContentSkills has gone. */
+  const stopping = new Set<Promise<void>>();
   /** Asks a process to stop, kills it if it has not within killMs, and resolves once it has exited. */
   const stop = (which: ChildProcess | null): Promise<void> => {
     if (!which || which.exitCode !== null || which.signalCode !== null) return Promise.resolve();
@@ -303,7 +306,12 @@ export function makeAgentLink(options: {
     which.kill();
     const killer = setTimeout(() => which.kill('SIGKILL'), killMs);
     killer.unref();
-    return exited.finally(() => clearTimeout(killer));
+    const gone = exited.finally(() => {
+      clearTimeout(killer);
+      stopping.delete(gone);
+    });
+    stopping.add(gone);
+    return gone;
   };
 
   const connect = async (): Promise<Connection> => {
@@ -517,9 +525,10 @@ export function makeAgentLink(options: {
     label,
     ownToolsOff: options.command.claude,
     send,
-    close() {
+    async close() {
       closed = true;
       void stop(child);
+      await Promise.all(stopping);
     },
   };
 }

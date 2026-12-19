@@ -378,9 +378,9 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopping = true;
     say('\nStopping…');
     web.kill();
-    agent?.close();
     void unattendedMcp?.close();
-    void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close()])
+    // The agent is waited for with the rest: one that ignores the request to stop is killed, so none outlives this window.
+    void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close(), agent?.close()])
       .then(() => database.close())
       .finally(() => process.exit(0));
   });
