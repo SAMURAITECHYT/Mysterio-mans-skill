@@ -361,6 +361,17 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     // Whatever was made is kept even when the job fails: a video that failed its
     // quality check is still worth looking at.
     const files = await collectOutputs(deps, project, workspace);
+    // A new shortlist replaces the earlier one, as it does in the run folder: a frame of the earlier, longer one must
+    // not stay behind in storage and be taken for "number 9" of this one.
+    if (job.kind === 'thumbnails' && exitCode === 0) {
+      const kept = await db.selectFrom('files').select(['id', 'path', 'storage_key']).where('owner_id', '=', project.ownerId).where('project_id', '=', project.id).where('path', 'like', 'out/thumbnails/%').execute();
+      const { dir } = workspace;
+      const stale = kept.filter((file) => !existsSync(join(dir, file.path)));
+      if (stale.length > 0) {
+        await deps.storage.remove(stale.map((file) => file.storage_key));
+        await db.deleteFrom('files').where('owner_id', '=', project.ownerId).where('project_id', '=', project.id).where('id', 'in', stale.map((file) => file.id)).execute();
+      }
+    }
     if (deps.timings) output += timingsReport(laps, Date.now(), (laps[0]?.at ?? 0) - new Date(job.created_at).getTime());
     const log = tidy(output, deps.pipelineDir, project.name).slice(-LOG_TAIL);
 
