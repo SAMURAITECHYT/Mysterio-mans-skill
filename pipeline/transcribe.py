@@ -80,7 +80,11 @@ def load_model(name, models):
             cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=True)
         except Exception:
             print(f'Downloading the pinned {name} speech model ({spec["revision"][:12]}) into {models} (once)…')
-            cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
+            try:
+                cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
+            except Exception as error:
+                what = 'for languages other than English ' if name == 'small' else ''
+                sys.exit(f'The speech model {what}("{name}", about 480 MB) is not on this computer yet and could not be downloaded from huggingface.co ({type(error).__name__}). It is fetched once: check the internet connection and try again.')
             fresh = True
         verify_pinned(cached, name, remove_on_failure=fresh)
         return WhisperModel(str(cached), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)

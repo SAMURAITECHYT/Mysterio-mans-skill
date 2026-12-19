@@ -59,3 +59,10 @@ test('a file the loader would read in place of a verified one is refused, though
   writeFileSync(join(made.to, 'README.md'), 'notes');
   assert.equal(hear(made.models).status, 0);
 });
+
+test('a model that is not on this computer and cannot be fetched says so in a sentence', () => {
+  const r = hear(mkdtempSync(join(dir, 'empty-')), '--language', 'pt');
+  assert.equal(r.status, 1);
+  assert.match(r.said, /^The speech model for languages other than English \("small", about 480 MB\) is not on this computer yet and could not be downloaded from huggingface\.co/m);
+  assert.doesNotMatch(r.said, /Traceback/);
+});
