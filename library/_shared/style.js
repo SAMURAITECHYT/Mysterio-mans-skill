@@ -36,6 +36,16 @@ export async function fonts() {
   })();
 }
 const declared = new Set();
+/** Greek letters in every font: a face of Noto Sans covering only the Greek ranges, declared under the font's own name
+ *  BEFORE a face of the font, and with that face's own weight. The font is tried first, so one that has Greek keeps its
+ *  own letters; for a letter it lacks, Chrome falls through to this face instead of a system font.
+ *  The weight must be the face's own (`weight`, as its @font-face has it: "400", or "100 900" for a variable file).
+ *  Chrome first picks the faces whose weight suits the text best and only then goes through them letter by letter. A
+ *  Greek face of 100 to 900 beside a font with one file of 400 is the better match for every other weight, so bold text
+ *  would be given to it alone, and its Latin letters, which it does not cover, would be drawn in a system font. */
+export const greekFallback = (family, weight) => `@font-face{font-family:"${family}";src:url("/library/_shared/fonts/NotoSans-Variable.ttf");font-weight:${weight};unicode-range:U+0370-03FF,U+1F00-1FFF;font-display:block}`;
+/** The weight a bundled font file is declared with: all of them for a variable file, else its one weight. */
+export const faceWeight = (file, weight) => file.includes('Variable') ? '100 900' : weight ?? 400;
 /** Declare and load the style's fonts (display, text, captions), wherever they are bundled. */
 export async function loadStyleFonts(style) {
   if (!style) return;
@@ -45,7 +55,8 @@ export async function loadStyleFonts(style) {
     const f = index[family]; if (!f) { console.warn(`Style font "${family}" is not bundled in any theme; the theme's own font is kept.`); continue; }
     if (!declared.has(family)) {
       declared.add(family); const tag = document.createElement('style');
-      tag.textContent = `@font-face{font-family:"${family}";src:url("/library/themes/${f.theme}/fonts/${f.file}");font-weight:${f.file.includes('Variable') ? '100 900' : f.weight ?? 400};font-display:block}`;
+      const weight = faceWeight(f.file, f.weight);
+      tag.textContent = greekFallback(family, weight) + `\n@font-face{font-family:"${family}";src:url("/library/themes/${f.theme}/fonts/${f.file}");font-weight:${weight};font-display:block}`;
       document.head.append(tag);
     }
     await document.fonts.load(`400 20px "${family}"`); await document.fonts.load(`800 20px "${family}"`);

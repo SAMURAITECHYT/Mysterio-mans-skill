@@ -14,10 +14,13 @@ import { makeDeps } from '@contentskills/api/deps';
 import { buildServer } from '@contentskills/api/server';
 import { openLocalDatabase } from '@contentskills/db/local';
 import { buildMcpHttpServer } from '@contentskills/mcp-server/server';
-import { localTools, tools } from '@contentskills/mcp-server/tools';
+import { localTools, openInBrowser, tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
-import type { TokenVerifier } from '@contentskills/shared';
+import { localMcpConfig, loadLocalConfig } from './config';
+import { identityProblem, loadIdentity, localVerifier } from './identity';
+import { writePrivateJson } from './private-config';
+import { webEnvironment, webStart } from './web';
 import { createFileStorage } from '@contentskills/storage';
 import { isInstantKind, isQuickKind } from '@contentskills/worker-render/commands';
 import { startEgressProxy } from '@contentskills/worker-render/egress-proxy';
@@ -25,7 +28,6 @@ import { runPipelineCommand } from '@contentskills/worker-render/run-command';
 import { runJob } from '@contentskills/worker-render/run-job';
 import { builtinThemesOf, writeThemeFolder } from '@contentskills/worker-render/workspace';
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename } from 'node:fs/promises';
@@ -33,16 +35,19 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
-import { registerAgentRoute } from './agent-route';
+import { agentNotOffered, registerAgentRoute } from './agent-route';
 import { unattendedTools } from './agent-tools';
 
 const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
 const pipelineDir = resolve(process.env.PIPELINE_DIR ?? join(root, '.pipeline'));
 const HOST = '127.0.0.1';
-const port = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
-const PORTS = { web: port('WEB_PORT', 3000), api: port('API_PORT', 4000), mcp: port('MCP_PORT', 4100), preview: port('PREVIEW_PORT', 4200) };
-const url = (name: keyof typeof PORTS) => `http://localhost:${PORTS[name]}`;
+const config = loadLocalConfig();
+const { ports: PORTS, publicUrls, internalUrls, remoteAccess } = config;
+const url = (name: keyof typeof PORTS) => publicUrls[name];
+const internalUrl = (name: keyof typeof PORTS) => internalUrls[name];
+const loopbackWebOrigins = [`http://localhost:${PORTS.web}`, `http://127.0.0.1:${PORTS.web}`];
+const webOrigins = [...new Set([...loopbackWebOrigins, url('web')])];
 const log = pino({ level: process.env.LOG_LEVEL ?? 'warn', transport: { target: 'pino-pretty' } });
 const say = (text: string) => console.log(text);
 
@@ -74,32 +79,19 @@ if (process.env.PIPELINE_DIR === undefined) {
 }
 
 // --- What makes this install this install: made once, kept in .data/local.json
-interface Identity {
-  userId: string;
-  /** What the web app sends: the person. */
-  userToken: string;
-  /** What an agent that sends nothing is given: it can do everything but what only the person may (approve, finish). */
-  agentToken: string;
-  storageSecret: string;
-  previewSecret: string;
-  secretsKey: string;
-}
 mkdirSync(dataDir, { recursive: true });
 const identityFile = join(dataDir, 'local.json');
-const secret = () => randomBytes(32).toString('base64url');
-const identity: Identity = existsSync(identityFile)
-  ? (JSON.parse(readFileSync(identityFile, 'utf8')) as Identity)
-  : { userId: randomUUID(), userToken: secret(), agentToken: secret(), storageSecret: secret(), previewSecret: secret(), secretsKey: randomBytes(32).toString('base64') };
-if (!existsSync(identityFile)) writeFileSync(identityFile, `${JSON.stringify(identity, null, 2)}\n`, { mode: 0o600 });
+const identity = loadIdentity(identityFile);
+// On a network the tokens are all that stands between a stranger and this computer: weak ones are not put there.
+const weak = remoteAccess ? identityProblem(identity, identityFile) : null;
+if (weak) {
+  console.error(weak);
+  process.exit(1);
+}
+const localMcpConfigFile = join(dataDir, 'mcp.json');
+writePrivateJson(localMcpConfigFile, localMcpConfig(config, identity.agentToken));
 
-/** No accounts here: the two tokens of this install stand for its one user, as themselves or through their agent. */
-const verifier: TokenVerifier = {
-  async verify(token) {
-    const who = token === identity.userToken ? null : token === identity.agentToken ? 'local-agent' : undefined;
-    if (who === undefined) return { t: 'invalid', reason: 'This is not a token of this install.' };
-    return { t: 'ok', identity: { userId: identity.userId, email: 'you@this-computer', expiresAt: Math.floor(Date.now() / 1000) + 3600, clientId: who } };
-  },
-};
+const verifier = localVerifier(identity);
 
 say('Starting ContentSkills on this computer…');
 const database = await openLocalDatabase(join(dataDir, 'db'));
@@ -160,7 +152,7 @@ const api = await buildServer(
     secretsKey: identity.secretsKey,
   }),
   // No request limit: the page, the agent and its tools are the only callers, and the page asks for updates every half second while a job runs.
-  { webOrigins: [url('web')], logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true, rateLimitMax: false },
+  { webOrigins, logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true, remoteAccess, rateLimitMax: false },
 );
 const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
@@ -173,7 +165,7 @@ const TYPES: Record<string, string> = {
 // here; `npm run theme:export -- <name>` calls it.
 api.post('/local/themes/:slug/export', async (request, reply) => {
   const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
-  if (token !== identity.userToken && token !== identity.agentToken) return reply.status(401).send({ message: 'This is only for this computer’s own user.' });
+  if (!token || (await verifier.verify(token)).t !== 'ok') return reply.status(401).send({ message: 'This is only for this computer’s own user.' });
   const { slug } = request.params as { slug: string };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug)) return reply.status(400).send({ message: 'A theme name uses lowercase letters, digits and hyphens.' });
   const row = await db.selectFrom('themes').select(['id', 'slug', 'title', 'extends', 'manifest']).where('owner_id', '=', identity.userId).where('slug', '=', slug).executeTakeFirst();
@@ -205,8 +197,10 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 // copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
 // When it names Claude Code and its adapter is not installed, the rest runs without it and the startup lines say what to run.
 // Unset, ./agent.ts (and the ACP SDK it brings) is not even loaded.
-const agentCode = process.env.CONTENTSKILLS_AGENT?.trim() ? await import('./agent') : null;
-let agentNotReady = '';
+// On an address other computers can reach none is started, and the startup lines say why (agentNotOffered).
+const agentWanted = Boolean(process.env.CONTENTSKILLS_AGENT?.trim());
+let agentNotReady = agentWanted ? agentNotOffered(config) : '';
+const agentCode = agentWanted && !agentNotReady ? await import('./agent') : null;
 const agentLine = (() => {
   try {
     return agentCode?.agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME }) ?? null;
@@ -231,10 +225,9 @@ const unattendedMcp = agentLine
   ? buildMcpHttpServer({
       verifier,
       tools: unattendedTools([...localTools, ...tools]),
-      apiUrl: url('api'),
+      apiUrl: internalUrl('api'),
       publicUrl: `http://localhost:${unattendedPort}`,
       webUrl: url('web'),
-      authorizationServer: url('api'),
       localToken: identity.agentToken,
       logLevel: log.level,
       isDev: true,
@@ -251,7 +244,7 @@ await api.register(async (files) => {
   const keyOf = (request: { params: unknown }) => (request.params as { '*': string })['*'];
   const query = (request: { query: unknown }) => request.query as { expires?: string; signature?: string };
 
-  files.put('/local-storage/*', { bodyLimit: 4 * 1024 * 1024 * 1024, config: { rateLimit: false } }, async (request, reply) => {
+  files.put('/local-storage/*', { bodyLimit: 4 * 1024 * 1024 * 1024, config: { rateLimit: false, signedStorage: true } }, async (request, reply) => {
     const key = keyOf(request);
     const { expires, signature } = query(request);
     if (!storage.allows('PUT', key, expires, signature)) return reply.status(403).send({ message: 'This upload link has expired. Ask for a new one.' });
@@ -264,7 +257,7 @@ await api.register(async (files) => {
     return reply.status(200).send({ stored: true });
   });
 
-  files.get('/local-storage/*', { config: { rateLimit: false } }, async (request, reply) => {
+  files.get('/local-storage/*', { config: { rateLimit: false, signedStorage: true } }, async (request, reply) => {
     const key = keyOf(request);
     const { expires, signature } = query(request);
     if (!storage.allows('GET', key, expires, signature)) return reply.status(403).send({ message: 'This link has expired. Reload the page.' });
@@ -299,17 +292,21 @@ await api.register(async (files) => {
 });
 
 // --- The preview service and the agent server
-const preview = buildPreviewServer({ db, storage, pipelineDir, secret: identity.previewSecret, webOrigins: [url('web')], localFile: (key) => storage.fileOf(key), localOnly: true, logLevel: log.level, isDev: true });
+const preview = buildPreviewServer({ db, storage, pipelineDir, secret: identity.previewSecret, webOrigins, localFile: (key) => storage.fileOf(key), localOnly: !remoteAccess, remoteAccess, logLevel: log.level, isDev: true });
 const mcp = buildMcpHttpServer({
   verifier,
   // With the one-step edit of a recording that lies on this computer.
   tools: [...localTools, ...tools],
-  apiUrl: url('api'),
+  // The agent server asks the API on this computer, never around through its public name.
+  apiUrl: internalUrl('api'),
   publicUrl: url('mcp'),
   webUrl: url('web'),
-  authorizationServer: url('api'),
-  // An agent on this computer needs no key: it is this install's agent.
+  // No authorizationServer: there is no sign-in service on a person's own computer for a client to be sent to.
   localToken: identity.agentToken,
+  // A recording's page opens in this computer's browser when the person is at it. A caller from another computer
+  // gets the link and opens nothing here.
+  show: remoteAccess ? undefined : openInBrowser,
+  remoteAccess,
   logLevel: log.level,
   isDev: true,
 });
@@ -334,33 +331,47 @@ const listener = spawn(process.execPath, [join(pipelineDir, 'pipeline/instant.mj
 process.on('exit', () => void listener.kill());
 
 // --- The web app, told there is nobody to sign in
-const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', process.env.NODE_ENV === 'production' ? 'start' : 'dev', '--port', String(PORTS.web), '--hostname', HOST], {
-  cwd: join(root, 'packages/web'),
-  stdio: ['ignore', 'pipe', 'pipe'],
-  shell: process.platform === 'win32',
-  env: {
-    ...process.env,
-    NEXT_PUBLIC_API_URL: url('api'),
-    NEXT_PUBLIC_PREVIEW_URL: url('preview'),
-    MCP_URL: url('mcp'),
-    // Where a request that names another host is sent (next.config.ts): the pages are this computer's only.
-    WEB_URL: url('web'),
-    NEXT_PUBLIC_LOCAL_TOKEN: identity.userToken,
-    // The page words its buttons by it: "send to your agent" when one is set, "copy" when not.
-    NEXT_PUBLIC_LOCAL_AGENT: agent?.label ?? '',
-  },
-});
+const webEnv = webEnvironment(config, { userToken: identity.userToken, agent: agent?.label ?? '' }, process.env);
+const next = (...args: string[]) =>
+  spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', ...args], {
+    cwd: join(root, 'packages/web'),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: process.platform === 'win32',
+    env: webEnv,
+  });
+const start = webStart(config, process.env.NODE_ENV);
+if (start.build) {
+  // An address other computers can reach is never given the development server (see webStart).
+  say('  building the web app for its public address…');
+  const build = next('build');
+  let output = '';
+  const keep = (chunk: Buffer) => {
+    output = `${output}${chunk.toString('utf8')}`.slice(-4000);
+  };
+  build.stdout.on('data', keep);
+  build.stderr.on('data', keep);
+  const code = await new Promise<number | null>((done) => build.on('exit', done).on('error', () => done(1)));
+  if (code !== 0) {
+    console.error(`${output}\nThe web app could not be built, so nothing was put on the public address. Fix what is said above and run npm start again.`);
+    process.exit(1);
+  }
+}
+const web = next(start.serve, '--port', String(PORTS.web), '--hostname', HOST);
 let ready = false;
 const onWeb = (chunk: Buffer) => {
   const text = chunk.toString('utf8');
   if (!ready && /Ready in|ready started|started server/i.test(text)) {
     ready = true;
+    const connect = remoteAccess
+      ? `Connect Claude  from the protected MCP config ${localMcpConfigFile} (it contains the bearer; do not paste a token into a shell).`
+      : `Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp`;
+    const unlock = remoteAccess ? `\n  Unlock page     ${url('web')}/access — enter the person's token: userToken in ${identityFile}` : '';
     say(`
 ContentSkills is running.
 
-  Open            ${url('web')}
-  Connect Claude  claude mcp add --transport http contentskills ${url('mcp')}/mcp
-  Other agents    add an MCP server at ${url('mcp')}/mcp  (no key needed on this computer)
+  Open            ${url('web')}${unlock}
+  ${connect}
+  Other agents    add an MCP server at ${url('mcp')}/mcp${remoteAccess ? ' using the protected generated config or an API key from Connect and settings' : '  (no key needed on this computer)'}
 
 ${agentNotReady ? `  Your agent      not connected. ${agentNotReady}\n                  Until then, notes from the web app are copied for you to paste.\n\n` : ''}${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts,\n                  judged by the names it gives them. Use only an agent you trust. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);

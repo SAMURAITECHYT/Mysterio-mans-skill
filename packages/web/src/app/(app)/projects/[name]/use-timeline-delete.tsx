@@ -16,7 +16,7 @@ const TOAST = 'timeline-delete';
 const MOST_TRIES = 4;
 const isStale = (error: unknown) => error instanceof ApiError && error.code === 'project_changed';
 /** Jobs that only draw or check the video. Any other saves a storyboard of its own when it ends, so nothing else may change it meanwhile. */
-const ONLY_DRAWS: ReadonlySet<JobKind> = new Set<JobKind>(['make', 'patch', 'preview', 'stills', 'sketch', 'frames', 'qa', 'pace']);
+const ONLY_DRAWS: ReadonlySet<JobKind> = new Set<JobKind>(['make', 'patch', 'preview', 'stills', 'sketch', 'frames', 'qa', 'pace', 'thumbnails']);
 const LIST_NAMES: Record<string, string> = { graphics: 'graphic', layouts: 'layout', zooms: 'zoom', effects: 'effect', transitions: 'transition', sounds: 'sound' };
 
 /**

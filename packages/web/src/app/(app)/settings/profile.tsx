@@ -36,7 +36,7 @@ const ME = [
 const LANGUAGES = [
   ['en-US', 'English (United States)'], ['en-GB', 'English (United Kingdom)'], ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'],
   ['es-ES', 'Español (España)'], ['es-MX', 'Español (México)'], ['fr-FR', 'Français'], ['it-IT', 'Italiano'], ['de-DE', 'Deutsch'],
-  ['ja-JP', '日本語'], ['zh-CN', '中文 (简体)'], ['hi-IN', 'हिन्दी'],
+  ['ja-JP', '日本語'], ['zh-CN', '中文 (简体)'], ['hi-IN', 'हिन्दी'], ['el-GR', 'Ελληνικά'],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 /** Who the user is on screen, and how their videos sound: the open-source `settings/user.json`. */

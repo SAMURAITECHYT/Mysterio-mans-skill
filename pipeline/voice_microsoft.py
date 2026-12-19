@@ -212,7 +212,9 @@ def main():
         lang_row = entry(language)
     except SystemExit as err:
         fail_config(str(err))
-    s['voice'] = s.get('voice') or lang_row['microsoft']
+    s['voice'] = s.get('voice') or lang_row.get('microsoft')
+    if not s['voice']:
+        fail_config(f"No default Microsoft voice is configured for '{language}'. Set voice.voice explicitly.")
     if not s['voice'].startswith(language + '-'):
         print(f"  note: the voice {s['voice']} is not a {language} voice, so it will not speak {language} well.", file=sys.stderr)
     if s['provider'] != 'microsoft':

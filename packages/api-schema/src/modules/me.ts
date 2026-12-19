@@ -7,6 +7,8 @@ export const User = Type.Object({
   email: Type.Union([Type.String(), Type.Null()]),
   displayName: Type.Union([Type.String(), Type.Null()]),
   createdAt: Timestamp,
+  /** How the caller proved who they are; only GET /v1/me fills it. Remote /access refuses anything but `session`. */
+  via: Type.Optional(Type.Union([Type.Literal('session'), Type.Literal('oauth'), Type.Literal('api_key')])),
 });
 export type User = Static<typeof User>;
 

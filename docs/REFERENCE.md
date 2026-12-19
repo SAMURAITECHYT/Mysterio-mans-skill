@@ -58,7 +58,9 @@ which the rough draft fills in.
   `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
   `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
   multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
-  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  `.tools/transcribe-models`) for other languages. A language whose row names a `"transcriber"` is heard by that model
+  instead: Greek (`"el-GR"`) by the pinned, verified `Systran/faster-whisper-large-v3` (about 3 GB, downloaded once, and
+  several times slower than `small` on the CPU), with a Greek prompt that keeps hesitations, which the cut then takes out. The first draft of a clip (`draft`, before there is a storyboard to
   say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
   the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
@@ -596,6 +598,29 @@ plus the frame number, the face/zoom/layout track and the measuring code (in `ou
 The transcript is reused when the finished audio is identical (a fingerprint of the decoded sound in
 `out/heard-audio.txt`), so a picture-only note does not listen to the whole video again. The format, loudness and
 black/frozen-picture checks still run over the whole file (seconds). Measuring happens in the worker's browser; the checks are the pipeline's own.
+
+## Thumbnail frames
+
+After the video is made, job kind `thumbnails` (optional `"count"`, 4 to 24, default 12) shortlists its best frames for
+a thumbnail; it needs no approval and takes seconds. It reads `out/cut.mp4` and writes `out/thumbnails/`: `sheet.jpg`,
+a contact sheet where every frame has its number and its time, the frames themselves at the video's full size as
+`01.jpg`, `02.jpg` … (number 7 is `07.jpg`), and `thumbnails.json` (per number: the time, the scores and a short
+reason). A second run replaces the first. On the pipeline itself: `node pipeline/thumbnails.mjs <project> [--count N]`.
+
+The shortlist is measured, the pick is not. Up to 240 moments spread over the whole video are scored from 0 to 1 on
+four things, and the best are kept, at least a second apart (further on a long video) and shared out between scenes,
+so one good scene cannot take every place:
+
+| Measured | Weight | What scores well |
+|---|---|---|
+| Sharp | 0.30 | Fine detail, against the sharpest frames of this video |
+| Steady | 0.30 | The picture hardly moves between the frames just before and after, so nothing is mid-motion or mid-transition |
+| Face | 0.25 | A face in the frame, more the larger it is (full marks from 5% of the picture) |
+| Light | 0.15 | Good contrast, with little of the picture crushed to black or blown out to white |
+
+A blank frame (near black, near white, one flat colour) is never offered. Which of the frames makes the best thumbnail
+(the expression, the text on it, what it promises) is a judgment: the agent looks at the sheet, says which numbers it
+would pick and why, and the user chooses. A short video gives fewer frames than asked for.
 
 
 ## Split-screen avatar videos (recipe)

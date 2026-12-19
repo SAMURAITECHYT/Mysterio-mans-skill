@@ -24,6 +24,7 @@ const VIDEO = `How to follow this playbook in ContentSkills (hosted). It was wri
 - npm run cut -- --relevel / --gap / --pad-end …: kind "cut" with "relevel", "gap", "padEnd", "padIn", "padOut", "tight", "lufs". npm run footage -- --uncut: kind "footage" with "uncut": true and "video". npm run voice -- --from … --shot/--accept/--list: kind "voice" with "recording" and "shots", "accept", "list".
 - npm run combine -- --partial / --all: kind "combine". npm run theme-test -- <theme> --script …: kind "trial" with "theme" and "script" on a project named "trial-<theme>". npm run voice -- --list-elevenlabs: kind "voice" with "listElevenLabs": true.
 - npm run pace: contentskills_start_job kind "pace" with "file". npm run make -- --scale 0.5: kind "make" with "scale": 0.5.
+- node pipeline/thumbnails.mjs <name> [--count N]: kind "thumbnails" (with "count"), once the video is made: its best frames for a thumbnail, numbered on out/thumbnails/sheet.jpg. Number N is out/thumbnails/NN.jpg.
 - npm run watch and its hook do not exist: after sending the user a link, call contentskills_list_notes when they come back.
 - A file on the user's computer (a raw take, pictures, a recording): contentskills_create_upload_url, then refer to it as projects/<name>/<path>.
 - A new theme or piece: contentskills_create_theme and contentskills_add_theme_file. Building pieces into a built-in theme, build-storyboard scripts, npm run setup and anything under .tools/ do not apply here.

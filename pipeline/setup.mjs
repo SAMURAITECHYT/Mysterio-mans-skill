@@ -144,7 +144,7 @@ try {
   mkdirSync(tools, {recursive: true});
   venv('voice', paths.voicePython, 'requirements-voice.txt', 'import kokoro_onnx, phonemizer, soundfile');
   if (MICROSOFT) {
-    const checkMicrosoft = 'import edge_tts, importlib.metadata as m; assert m.version("edge-tts") == "7.4.2"';
+    const checkMicrosoft = 'import importlib.metadata as m, sys\nif m.version("edge-tts") != "7.4.2": sys.exit(1)\nimport edge_tts';
     if (spawnSync(paths.voicePython, ['-c', checkMicrosoft]).status !== 0) {
       console.log('… installing optional Microsoft voice package (edge-tts)');
       run('uv', ['pip', 'install', '--quiet', '--require-hashes', '--no-deps', ...(LITE ? ['--no-cache'] : []), '--python', paths.voicePython, '-r', join(root, 'pipeline', 'requirements-voice-microsoft.txt')]);

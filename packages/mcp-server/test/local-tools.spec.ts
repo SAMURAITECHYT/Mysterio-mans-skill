@@ -86,6 +86,20 @@ describe('contentskills_edit_clip', () => {
     for (const file of ['/Users/me/Downloads/TEST_EDIT.MOV', '~/Downloads/take.mp4', 'TEST_EDIT.MOV']) expect(Value.Check(edit.input, { file })).toBe(true);
   });
 
+  it('opens the project page with what the server was given, and opens nothing when it was given nothing', async () => {
+    const opened: string[] = [];
+    const atThisComputer = { ...context([]), show: (link: string) => void opened.push(link) } as ToolContext;
+    const shown = (await edit.run({ file: join(folder, 'My Take.MOV'), graphics: false }, atThisComputer)) as { link: string };
+    expect(opened).toEqual([shown.link]);
+    await edit.run({ file: join(folder, 'My Take.MOV'), graphics: false, open: false }, atThisComputer);
+    expect(opened).toHaveLength(1);
+    // Reached from another computer the server has no way to open a window: asking for one changes nothing.
+    const fromElsewhere = (await edit.run({ file: join(folder, 'My Take.MOV'), graphics: false, open: true }, context([]))) as { link: string; status: string };
+    expect(fromElsewhere.status).toBe('cut ready');
+    expect(fromElsewhere.link).toMatch(/^http:\/\/web\.test\/projects\//);
+    expect(opened).toHaveLength(1);
+  });
+
   it('says so when the file is not there', async () => {
     await expect(edit.run({ file: join(folder, 'missing.mov') }, context([]))).rejects.toThrow(/There is no video at/);
   });
