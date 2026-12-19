@@ -13,9 +13,11 @@ import { ApprovalBadge } from '@/components/approval-badge';
 import { SidebarIcon } from '@/components/shell';
 import { LoadError } from '@/components/query-state';
 import { api, unwrap } from '@/lib/api';
+import { isActive, jobsQuery } from '@/lib/queries/jobs';
 import { themeHref } from '@/lib/queries/library';
 import { projectKeys, projectQuery, revisionsQuery } from '@/lib/queries/projects';
 import { DraftMode } from './draft-mode';
+import { pageFor, type View } from './page-for';
 import { Notes } from './notes';
 import { Renders } from './renders';
 import { ProjectFiles } from './project-files';
@@ -118,8 +120,6 @@ function Details({ project }: { project: Project }) {
   );
 }
 
-type View = 'storyboard' | 'review' | 'details';
-
 /**
  * The project page is the video editor from the start: it plays the storyboard live, scene by scene as it is filled in, and
  * the user has the video made from there. The separate storyboard page is kept: set this to false to bring it back.
@@ -130,6 +130,7 @@ export function ProjectView({ name }: { name: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const project = useQuery(projectQuery(name));
+  const jobs = useQuery(jobsQuery(name));
   const [confirming, confirm] = useDisclosure(false);
   const [chosen, setChosen] = useState<View | null>(null);
   const focus = useReviewFocus();
@@ -186,6 +187,10 @@ export function ProjectView({ name }: { name: string }) {
   // Before there is a video the storyboard is the page; after, the review is.
   const view: View = chosen ?? (EDITOR_FROM_THE_START || made ? 'review' : 'storyboard');
   const valid = data.check.problems.length === 0;
+  // A project with no storyboard shows its draft or the editor by the job that is running: until the jobs are known,
+  // neither is drawn, so one page is not shown for a moment and then the other.
+  const deciding = view === 'review' && Object.keys(data.storyboard).length === 0 && jobs.isPending;
+  const page = pageFor(view, data, jobs.data?.find(isActive)?.kind ?? null);
 
   // What the video is: beside the title, except in the review editor, where the header is one slim row.
   const meta = (
@@ -266,7 +271,7 @@ export function ProjectView({ name }: { name: string }) {
         </Tabs.List>
       </Tabs>
   );
-  const reviewing = view === 'review';
+  const reviewing = page === 'editor' && !deciding;
 
   return (
     <Stack gap={reviewing ? 'sm' : 'md'}>
@@ -311,16 +316,20 @@ export function ProjectView({ name }: { name: string }) {
         </>
       )}
 
-      {/* Before there is a storyboard, the page is the instant draft: the clip, cut, as plain pictures. */}
-      {/* A talking-head video cut from a clip keeps that page as its storyboard, before the video is made and after: the same scenes, player and notes. */}
-      {view === 'storyboard' &&
-        (Object.keys(data.storyboard).length === 0 || (data.kind === 'footage' && (data.storyboard as { template?: { id?: unknown } }).template?.id === 'talking-head') ? (
-          <DraftMode project={data} />
-        ) : (
-          <StoryboardMode project={data} />
-        ))}
-      {view === 'review' && <ReviewMode project={data} />}
-      {view === 'details' && <Details project={data} />}
+      {/* Before there is a storyboard, the page is the instant draft: the clip, cut, as plain pictures (pageFor says when). */}
+      {deciding ? (
+        <Skeleton h={300} />
+      ) : page === 'draft' && jobs.isLoadingError ? (
+        // The draft waits for the jobs: without them it would stay a grey box with nothing to press.
+        <LoadError title="Could not load this video" error={jobs.error} onRetry={() => jobs.refetch()} />
+      ) : (
+        <>
+          {page === 'draft' && <DraftMode project={data} />}
+          {page === 'storyboard' && <StoryboardMode project={data} />}
+          {page === 'editor' && <ReviewMode project={data} />}
+          {page === 'details' && <Details project={data} />}
+        </>
+      )}
 
       <Modal opened={naming !== null} onClose={() => setNaming(null)} title={naming === 'copy' ? 'Make a copy of this video' : 'Rename this video'}>
         <form
