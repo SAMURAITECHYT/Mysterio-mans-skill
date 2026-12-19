@@ -4,7 +4,7 @@ import type { PipelineCommand } from './commands';
 
 export type RunCommand = (
   command: PipelineCommand,
-  options: { pipelineDir: string; onOutput: (chunk: string) => void; env?: Record<string, string>; timeoutMs?: number },
+  options: { pipelineDir: string; onOutput: (chunk: string) => void; env?: Record<string, string>; timeoutMs?: number; /** Stops the command where it is, with everything it started. */ signal?: AbortSignal },
 ) => Promise<number>;
 
 /** The only variables a pipeline process may see. Never the worker's database or storage secrets. */
@@ -19,7 +19,7 @@ export function pipelineEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 }
 
 /** Runs one pipeline script as a child process and reports its exit code. */
-export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput, env, timeoutMs }) =>
+export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput, env, timeoutMs, signal }) =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(pipelineDir, 'pipeline', command.script), ...command.args], {
       cwd: pipelineDir,
@@ -28,18 +28,26 @@ export const runPipelineCommand: RunCommand = (command, { pipelineDir, onOutput,
       // Its own process group, so a stuck render can be stopped together with the browsers and encoders it started.
       detached: true,
     });
+    const stop = () => {
+      try {
+        if (child.pid) process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        child.kill('SIGKILL');
+      }
+    };
     // A piece or shader a user wrote may never finish; no job may hold a worker for ever.
     const timer = timeoutMs
       ? setTimeout(() => {
           onOutput(`\nStopped: the job ran for more than ${Math.round(timeoutMs / 60000)} minutes.\n`);
-          try {
-            if (child.pid) process.kill(-child.pid, 'SIGKILL');
-          } catch {
-            child.kill('SIGKILL');
-          }
+          stop();
         }, timeoutMs)
       : null;
-    child.on('close', () => timer && clearTimeout(timer));
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
+    child.on('close', () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+    });
     child.stdout.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => onOutput(chunk.toString('utf8')));
     child.on('error', reject);

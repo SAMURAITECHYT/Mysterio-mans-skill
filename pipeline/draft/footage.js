@@ -222,6 +222,8 @@ export async function run({project, storyboard, renderMode, embed = false, capti
   window.draft = {duration: timeline.duration, fps: timeline.format.fps, seek, footage: true,
     /** Embed mode: play or pause the clip itself (its sound), while the page drives seek(). */
     play: () => { for (const v of clips()) { v.currentTime = time; v.play().catch(() => {}); } }, pause: () => { for (const v of clips()) v.pause(); },
+    /** Embed mode: how fast the clip plays, and whether it is heard (the copies behind it never are). */
+    rate: speed => { for (const v of clips()) v.playbackRate = speed; }, mute: on => { if (video) video.muted = on; },
     /** Render mode: is anything drawn under the clip at t? Then the combiner takes that layer as a separate picture. */
     hasUnder: t => views.some(({overlay}) => overlay.behind === true && t >= overlay.start && t < overlay.end),
     /** Render mode: is anything drawn behind the person at t? Then the combiner takes that layer as a third picture. */
@@ -240,13 +242,14 @@ export async function run({project, storyboard, renderMode, embed = false, capti
       for (const {overlay, outer, slice} of views) if (overlay.cutaway || /scrim|backdrop/.test(overlay.piece) || (overlay.behind === 'person' && !overlay.region)) for (const node of slice ? [...slice.halves, slice.cutBox] : [outer]) node.style.display = on ? 'none' : '';
     },
     /** What is on screen right now, for pipeline/qa.py: the face (null in a cutaway), the caption (box, words, size, colours),
-     *  whether a cutaway is up or captions are hidden; with `texts`, also the size of the text inside graphics. */
+     *  whether a cutaway is up or captions are hidden; with `texts`, also the size of the text inside graphics, and whether it lies
+     *  behind the person or the clip. */
     layout: texts => {
       const span = spans.find(s => time >= s.start && time < s.end), cap = [...captionSets.values()].find(s => s.host && s.host.style.visibility !== 'hidden' && s.phraseAt?.(time));
       const f = track && !cutawayOn(time) && faceSeen(track, time) ? locate(time) : null;      // no face where the tracker saw none (black under an app screen)
       return {t: time, face: f ? [f.x * width, f.y * height, (f.x + f.w) * width, (f.y + f.h) * height].map(v => Math.round(v)) : null,
         caption: cap ? measureCaption(cap.box, frame, width) : null, cutaway: cutawayOn(time), ...(track && !f && !cutawayOn(time) ? {noFace: true} : {}), hidden: !storyboard.captions || Boolean(span?.hide),
-        ...(texts ? {texts: measureTexts(views.filter(v => v.outer.style.visibility !== 'hidden').map(v => [v.overlay.piece, v.outer]), frame, width)} : {})};
+        ...(texts ? {texts: [false, true].flatMap(behind => measureTexts(views.filter(v => v.outer.style.visibility !== 'hidden' && Boolean(v.overlay.behind) === behind).map(v => [v.overlay.piece, v.outer]), frame, width).map(text => behind ? [...text, true] : text))} : {})};
     },
     /** The words the captions are built from (words.json), for the caption sync check. */
     words: () => timeline.words.map(w => [w.text, w.start, w.end]), captions: !captionsOff && Boolean(storyboard.captions)};

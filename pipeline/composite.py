@@ -26,6 +26,7 @@ from lighting import person_mask
 plan, output = json.loads(Path(sys.argv[1]).read_text()), sys.argv[2] if len(sys.argv) > 2 else None
 for extra in plan.get('accentThemeDirs', []): load_theme(extra)      # themes named by single effects ("theme": "..."), loaded first so the storyboard's theme wins a shared name
 load_theme(plan.get('themeDir'))      # the theme's own effects, if it has any
+if plan.get('threads'): cv2.setNumThreads(int(plan['threads']))      # one of several processes at work at once: OpenCV's own threads take this share of the cores (pipeline/combine.mjs)
 w, h, fps = plan['width'], plan['height'], plan['fps']
 video = cv2.VideoCapture(plan['footage'])
 strength = {'in': lambda p: 1 - smooth(p), 'out': smooth, 'all': lambda p: 1, 'pulse': lambda p: math.sin(math.pi * p) ** 2}

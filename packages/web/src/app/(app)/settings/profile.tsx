@@ -123,8 +123,8 @@ export function Profile() {
           </SimpleGrid>
           <Select
             label="Language of your videos"
-            description="What new videos are written and spoken in: narration, titles, captions and checks. Leave empty to let the agent ask per video (defaults to English)."
-            placeholder="Not set (ask per video)"
+            description="The language you speak in your clips, and the one new videos are written and spoken in. Leave it empty and your clips are heard as English."
+            placeholder="English, unless you choose one"
             clearable
             searchable
             value={language}

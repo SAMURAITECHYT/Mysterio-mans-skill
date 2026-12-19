@@ -15,6 +15,12 @@ it there (`contentskills_update_settings`, `contentskills_save_style` with a new
 storyboard or a piece (`video-rules`, "The user's settings").
 This file is how to get a good video out quickly and change it without wasting the user's time.
 
+> **There is no separate storyboard step.** The project page opens the video editor, which plays the storyboard as it is,
+> with its graphics, captions and sound, before any video is made. A clip of someone talking is filled in scene by
+> scene while the user watches (`contentskills_add_graphics`, or a "graphics" job with `only` where that tool is not
+> offered). Wherever this file says the user approves the storyboard, that is their click on "Make the video" in the
+> editor: send them the link and stop. Only they can click it.
+
 Nothing runs on the user's machine. You call tools on the service; the user reviews and approves in the web app;
 workers render. Long work is a job: `contentskills_start_job` returns a `jobId`, then `contentskills_get_job` about
 every 20 seconds until `status` is `succeeded` or `failed`. One job per project at a time (only `patch` jobs wait in
@@ -43,6 +49,12 @@ frames at the top of the project page), `"kind": "sketch"` if needed, send the l
 
 A video has **one language**: its narration, titles, captions and every word drawn on screen are written in it, and the
 speech transcriber and quality checks follow it. Decide it before you write a single line.
+
+**A clip of someone talking is the exception: nothing comes before `contentskills_edit_clip` (or the "draft" job), and
+that includes this question.** The clip is heard in `settings.me.language` as it is saved (English when it is empty), and
+the graphics you add are written in the language of the transcript you get back. If that transcript is plainly another
+language heard as English (words that make no sentence), say so in one line, offer to save their language
+(`settings.me.language`), and start the draft again: it is heard again in the new language.
 
 1. **Find it.** In this order: what the user said for this video ("in Spanish", "em português"); the language of the script
    or footage they gave you; `settings.me.language` from `contentskills_get_settings`.

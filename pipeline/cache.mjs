@@ -26,7 +26,7 @@ import {register} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {DEFAULT_THEME, projectStats} from './timeline.js';
+import {DEFAULT_THEME, faceInFrame, projectStats} from './timeline.js';
 import {phrases} from '../library/_shared/captions.js';
 import {root, themeFile, themeParent} from './tools.mjs';
 import {COMMON, themePath} from '../library/_shared/themes.js';
@@ -266,14 +266,25 @@ export async function footageFrameKeys(project, storyboard, timeline, {scale, fr
   const {overlays, track} = graphicsOf(storyboard, timeline, edl), spans = storyboard.captionTrack ?? [], captionAt = await captionsOf(storyboard, words);
   // Captions place themselves off the face and clear of graphics (library/_shared/placement.js): what decides where they go.
   // Of the graphics map only the part this caption reads, so a graphic changed in one scene leaves the captions of the others alone.
-  const fixed = storyboard.captionPlacement === 'fixed', placing = fixed ? 0 : sha([track, fileStamp(join(root, 'library/_shared/placement.js'))]);
+  // The same for the face: where it is in the frame from the start of the phrase to one frame ahead, which is all spotAt()
+  // reads, so a zoom or a layout elsewhere leaves this caption alone. Only a caption whose phrase is not known takes them all.
+  const fixed = storyboard.captionPlacement === 'fixed', placer = fixed ? 0 : fileStamp(join(root, 'library/_shared/placement.js')), placing = fixed ? 0 : sha([track, placer]);
+  const facesOf = new Map(), step = 1 / fps;
+  const facesTo = (phrase, time) => {
+    if (!timeline.track) return 'no face';
+    if (!facesOf.has(phrase.start)) facesOf.set(phrase.start, []);
+    const seen = facesOf.get(phrase.start); let n = 0;
+    for (let u = phrase.start; u <= time + step + 1e-6; u = phrase.start + ++n * step) if (n >= seen.length) { const f = faceInFrame(storyboard, timeline.track, u, timeline.format); seen.push([f.x, f.y, f.w, f.h]); }
+    return seen.slice(0, n);
+  };
   let map = null; if (!fixed) try { map = JSON.parse(readFileSync(join(root, 'projects', project, 'out/occupancy.json'), 'utf8')); } catch {}
   const placement = (phrase, time) => {
     if (fixed) return 0;
     const from = phrase ? phrase.start : 0, until = time + 1 / fps, cutaways = overlays.filter(o => o.cutaway && !o.person && o.start <= until && o.end > from).map(o => [o.start, o.end]);      // no face to keep off during one
-    if (!map?.frames?.length) return sha([placing, cutaways, 'no map']);
+    const faces = phrase ? sha([placer, facesTo(phrase, time)]) : placing;
+    if (!map?.frames?.length) return sha([faces, cutaways, 'no map']);
     const [first, last] = mapRange(phrase, time, fps, map.fps, map.frames.length);
-    return sha([placing, cutaways, map.fps, map.cols, map.rows, map.cell, map.frames.slice(first, last + 1)]);
+    return sha([faces, cutaways, map.fps, map.cols, map.rows, map.cell, map.frames.slice(first, last + 1)]);
   };
   const ramp = (t, a, b, len = .16) => Math.max(0, Math.min(1, (t - a) / len, (b - t) / len));
   const keys = [], under = [], person = [];

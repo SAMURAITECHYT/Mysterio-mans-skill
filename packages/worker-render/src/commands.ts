@@ -85,6 +85,8 @@ export function commandsFor(kind: JobKind, context: { project: string; input: Re
       ];
     }
     case 'preview':
+      // The scenes are known only once the project is here: run-job.ts names them, a few at a time.
+      if (context.input.effects === true) return [];
       return [{ label: `Previewing section ${String(context.input.section)}`, script: 'make.mjs', args: [project, '--section', String(context.input.section), ...(context.input.scale === 1 ? ['--scale', '1'] : [])] }];
     case 'frames': {
       const { mode = 'scenes', seconds = [] } = context.input as { mode?: string; seconds?: number[] };
