@@ -282,9 +282,9 @@ Then `npm test`: the fixture tests say what moved. A new pipeline command is a n
 | `packages/library/` | `scripts/build-catalog.mjs`, `src/custom-theme.ts` (validate and resolve a user's theme) |
 | `packages/db/` | `schema.ts` (Kysely types), `client.ts`, `testing.ts` (in-process Postgres with the migrations) |
 | `packages/worker-render/seccomp/`, `chrome-wrapper.sh`, `src/egress-proxy.ts` | The worker's hardening: the seccomp profile that lets Chrome keep its sandbox, and the proxy that keeps pages off private networks |
-| `packages/local/` | `npm start`: the whole service in one process on the user's own computer. The same API, MCP server, preview and worker, with the database (PGlite in `.data/`), file storage (a folder) and queue (in memory) swapped in, and no accounts |
+| `packages/local/` | `npm start`: the whole service in one process on the user's own computer. The same API, MCP server, preview and worker, with the database (PGlite in `.data/`), file storage (a folder) and queue (in memory) swapped in, and no accounts. `config.ts` reads its addresses and decides whether it is reached from other computers (then every request needs a token, `docs/DEPLOYING.md` step 3); `identity.ts` is its two tokens; `web.ts` is how the web app is started (built, never the development server, on a public address) |
 | `scripts/` | `setup.mjs` (one-time setup; `--stack` for the hosted stack), `dev.mjs` (start everything against Supabase and Redis), `smoke.mjs` (end-to-end check, of whichever is running), `pipeline-sync.mjs` (this repository → `.pipeline/`), `theme.mjs` (`theme:new`, `theme:export`, `theme:check`, `theme:test`) |
-| `packages/storage/`, `queue/`, `shared/` | The object-storage port, BullMQ helpers, token verification and env reading |
+| `packages/storage/`, `queue/`, `shared/` | The object-storage port, BullMQ helpers, token verification and env reading; in `shared`, `local-access.ts` is which names a local install answers to and `wrong-token-limit.ts` the limit on wrong tokens |
 | `packages/web/src/app/` | `(app)/` signed-in pages (`projects`, `library`, `studio`, `gallery`, `settings`), `login`, `oauth/consent`, `theme.ts`, `globals.css` |
 | `supabase/migrations/` | The schema, in order. One change per file, with a comment saying why |
 

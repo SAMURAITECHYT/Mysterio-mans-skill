@@ -134,8 +134,15 @@ the second. The launcher refuses that pairing rather than documenting it.
 When remote access is enabled, protected application mode applies to loopback and non-loopback requests:
 
 - API and MCP requests require a valid bearer in the `Authorization` header even when the request uses a loopback host. The
-  intentional unauthenticated exceptions are CORS preflight, MCP metadata/health endpoints, and signed storage links. A
-  public request cannot regain tokenless access by forging a loopback `Host` through a proxy;
+  API checks it before it answers anything, `/health` and `/openapi.json` included. The intentional unauthenticated
+  exceptions are CORS preflight, the agent server's `/health`, and signed storage links. A public request cannot regain
+  tokenless access by forging a loopback `Host` through a proxy;
+- after 300 wrong tokens in a minute from one address, the API and the agent server answer `429` to that address until
+  the minute is over, and look no more API keys up for it. Right tokens are never counted, and this install's own two
+  tokens are still let in over the limit: behind a proxy every caller has the proxy's address, so a stranger's guessing
+  must not lock the owner out. An API key sent through that address waits out the minute;
+- the agent server names no sign-in service: there is none. A request without a right token gets a `401` that says a
+  token is needed, and the OAuth pages (`/.well-known/oauth-protected-resource`) are not served;
 - the web app does not receive the local install token in remote mode. It shows `/access`, validates the operator-provided
   bearer against `/v1/me`, and keeps it in tab-scoped `sessionStorage` only. It is never in a cookie, query string or
   `NEXT_PUBLIC_*` remote build variable. The bearer is the person's `userToken` from `.data/local.json`; `/access`
@@ -152,9 +159,16 @@ When remote access is enabled, protected application mode applies to loopback an
 This is application-level bearer/signed-link protection, not a substitute for an authenticated reverse proxy. Put HTTPS
 and an authenticated reverse proxy in front of any internet- or network-facing deployment, restrict network reachability,
 and never treat `Host`, `Origin` or an `X-Forwarded-*` value as identity. `TRUST_PROXY=true` is only for a proxy that
-sets `X-Forwarded-For` itself. The Next development server may be used for local stack work, but production should serve
-a built web app. The API rate limit is one process-wide bucket (300 requests per minute), so multiple remote users share
-that limit unless the deployment adds an upstream per-user/IP limiter.
+sets `X-Forwarded-For` itself.
+
+With a public address set, `npm start` builds the web app at every start (a few seconds) and serves the built app. It
+never puts Next's development server there: asked by a name it answers to, that server restarts, traces source files and
+opens files in an editor on the computer it runs on, for anyone, token or no token. If the build fails, the start stops
+and nothing is put on the address. The start also stops when `userToken` or `agentToken` in `.data/local.json` is
+shorter than 32 characters, or when the two are the same.
+
+The local API has no limit on requests with a right token (the page asks for updates twice a second while a job runs).
+If more than one person uses the install, put a limit per person or address in the proxy in front.
 
 ### 4. Settings
 
@@ -199,7 +213,13 @@ service environment or a checked-in file.
   them where the web app runs (on Vercel, the project's environment variables, which may be Secrets). If `MCP_URL` is
   not an `http(s)` address, the settings page says so instead of showing a connect command; a value that could not
   name a connection stops the page with a message saying why.
-- Never set `NEXT_PUBLIC_LOCAL_TOKEN`. It belongs to the one-computer mode, where there are no accounts.
+- Never set `NEXT_PUBLIC_LOCAL_TOKEN`. It belongs to the one-computer mode, where there are no accounts, and `npm start`
+  sets it there itself together with `NEXT_PUBLIC_LOCAL_MODE=true`. A web app built or started with the token and
+  without `NEXT_PUBLIC_LOCAL_MODE=true` stops with `NEXT_PUBLIC_LOCAL_TOKEN is only allowed with
+  NEXT_PUBLIC_LOCAL_MODE=true; remove it from this build.`: remove the variable from that environment (a hosting
+  dashboard, a CI secret, the root `.env`). It used to switch the one-computer mode on by itself; now the mode is its own
+  setting, so a token left over in an environment cannot end up in a site that guards nothing. A one-computer build also
+  stops when `WEB_PUBLIC_URL` names anything but this computer.
 - Keep `SUPABASE_DB_SECRET_KEY` and `SUPABASE_DB_POSTGRES_URL` out of the web app and out of anything a browser loads.
 
 ### 5. Build and start the four Node services
