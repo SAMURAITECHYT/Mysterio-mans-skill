@@ -246,10 +246,28 @@ npm run dev
 You do not create a Supabase project or fill in any keys for this. Setup starts a Supabase of your own in Docker and
 writes the `.env` file itself; `npm run dev` starts Redis. Then open `http://localhost:3000` and create an account.
 
+**Protected remote access.** The default `npm start` mode is unchanged: services bind to loopback, local MCP has no
+sign-in, and the generated local identity is used only on this computer. To expose that install through an authenticated
+reverse proxy, set the four `*_PUBLIC_URL` origins and optionally `CONTENTSKILLS_ALLOWED_HOSTS` (hostname entries only;
+non-loopback public URL hosts are included automatically). The launcher then keeps service-to-service calls on loopback,
+requires a valid bearer on public API/MCP requests, keeps signed preview/storage links separate, and never puts the local
+bearer in the remote web bundle. The web app uses a token entered at `/access` in tab-scoped `sessionStorage`; it is
+sent only as an `Authorization` header and is never placed in a cookie or URL. That token is the person's `userToken` in
+`.data/local.json`; the agent token in `.data/mcp.json` is refused there. Connect an agent to a protected remote install
+with an API key made on the settings page
+(`claude mcp add --transport http contentskills <MCP_PUBLIC_URL>/mcp --header "Authorization: Bearer <API key>"`). Do not expose the local mode without an
+authenticated proxy. The launcher refuses a plain-http address for every name but this computer's own (`localhost`,
+`127.0.0.1`, `[::1]`, names under `.localhost`), a home network or a tailnet included, because `/access` sends the
+install's token there; `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` is the explicit opt-in for when another layer already
+encrypts the traffic. `PREVIEW_PUBLIC_URL` must also be a different origin from `WEB_PUBLIC_URL`: the preview runs the video's own
+JavaScript, and one origin would let it read the bearer the web app holds. API CORS allows both loopback web origins and the configured
+public web origin; the remote bearer is still required, so opening the local web URL does not bypass authentication. See [env.example](env.example) and the
+security contract in [docs/DEPLOYING.md](docs/DEPLOYING.md#3-addresses-and-remote-access).
+
 **Put it in production.** You bring a Supabase project, a Redis, and somewhere to run four small Node services (the
 web app, the API, the server agents connect to and the live preview) and the render workers, which come as a Docker
-image. [docs/DEPLOYING.md](docs/DEPLOYING.md) is the step-by-step: the database, sign-in for people and for their
-agents, every setting, the worker's sandbox, and how to check it all works.
+image. [docs/DEPLOYING.md](docs/DEPLOYING.md) is the step-by-step: the database, sign-in, protected remote access,
+every setting, the worker's sandbox, and how to check it all works.
 
 **Ship it under your own name.** The code is MIT-licensed. The web app's name, colours and fonts, what agents are told
 the product is, the themes every user gets and the playbooks are a few files each:

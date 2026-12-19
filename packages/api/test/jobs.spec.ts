@@ -289,6 +289,47 @@ describe('deleting', () => {
 });
 
 
+describe('thumbnail frames', () => {
+  const thumbs = { name: 'thumbs' };
+  const start = (body: Parameters<typeof api.jobs.start>[0]['body']) => api.jobs.start({ params: thumbs, body });
+  const jobs = async () => h.db.selectFrom('jobs').innerJoin('projects', 'projects.id', 'jobs.project_id').select(['jobs.kind', 'jobs.input']).where('projects.name', '=', 'thumbs').execute();
+
+  it('are picked from the finished video: refused in plain words while there is none', async () => {
+    h.as(userA);
+    await api.projects.create({ body: { name: 'thumbs', storyboard: faceless as Record<string, unknown> } });
+    const refused = await start({ kind: 'thumbnails' });
+    expect(refused).toMatchObject({ status: 422, error: { code: 'job_input_missing', message: 'Thumbnail frames are picked from the finished video, and there is none yet. Make the video first.' } });
+    expect(await jobs()).toEqual([]);
+  });
+
+  it('start for the owner’s agent once the video is there, with no approval, and for nobody else', async () => {
+    // What a make job leaves behind: the video, stored and ready.
+    const project = await h.db.selectFrom('projects').select(['id', 'approved_revision']).where('name', '=', 'thumbs').executeTakeFirstOrThrow();
+    expect(project.approved_revision).toBeNull();
+    const key = `users/${USER_A}/projects/${project.id}/out/cut.mp4`;
+    h.storage.put(key, 'video');
+    await h.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path: 'out/cut.mp4', role: 'output', storage_key: key, content_type: 'video/mp4', bytes: 5, status: 'ready' }).execute();
+
+    // How many is a whole number from 4 to 24.
+    for (const count of [3, 25, 99, 8.5]) expect((await start({ kind: 'thumbnails', count })).status, String(count)).toBe(400);
+
+    h.as(await sign(USER_B));
+    expect((await start({ kind: 'thumbnails' })).status).toBe(404);
+    expect(await jobs()).toEqual([]);
+
+    // The pick is a judgment, the shortlist is not: an agent's key may ask for it.
+    h.as(userA);
+    const created = await api.apiKeys.create({ body: { name: 'thumbnail agent' } });
+    h.as(created.ok ? created.data.key : null);
+    const queued = h.queue.messages.length;
+    const started = await start({ kind: 'thumbnails', count: 8 });
+    expect(started).toMatchObject({ ok: true, data: { project: 'thumbs', kind: 'thumbnails', status: 'queued' } });
+    expect(h.queue.messages.slice(queued)).toEqual([{ queue: 'render', message: { jobId: started.ok ? started.data.id : '' } }]);
+    expect(await jobs()).toEqual([{ kind: 'thumbnails', input: { count: 8 } }]);
+    h.as(userA);
+  });
+});
+
 describe('the instant draft', () => {
   const clip = { name: 'clip' };
   /** What an upload or a job leaves behind: a row that is ready. */

@@ -1,11 +1,11 @@
 import { json, type Db } from '@contentskills/db';
 import { mergedSettings } from '@contentskills/engine';
-import { isLocalHost, themeFileEntry, themeFilePath, verifyToken } from '@contentskills/shared';
+import { isAllowedHost, isLocalHost, isLoopbackHost, themeFileEntry, themeFilePath, verifyToken } from '@contentskills/shared';
 import type { ObjectStorage } from '@contentskills/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, normalize, sep } from 'node:path';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize, relative, sep } from 'node:path';
 
 /**
  * The live preview: the open-source draft player, served on an origin of its
@@ -36,6 +36,8 @@ export interface PreviewOptions {
   localFile?: (storageKey: string) => string;
   /** Set on a person's own computer: answer only a request that names this computer, never one sent through another name. */
   localOnly?: boolean;
+  /** Set when a public URL enables remote access: only loopback or configured public hosts are accepted. */
+  remoteAccess?: boolean;
   logLevel?: string;
   isDev?: boolean;
 }
@@ -89,6 +91,18 @@ export const pagePolicy = (hashes: string[], frameAncestors: string[]) =>
 export const inlineHashes = (html: string) =>
   [...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => createHash('sha256').update(match[1] ?? '', 'utf8').digest('base64'));
 
+/** The themes the library ships (library/themes/index.json), or failing that the theme folders found when the server starts. */
+function shippedThemes(pipelineDir: string): Set<string> {
+  const themes = join(pipelineDir, 'library/themes');
+  try {
+    const index = JSON.parse(readFileSync(join(themes, 'index.json'), 'utf8')) as unknown;
+    if (Array.isArray(index) && index.every((name) => typeof name === 'string')) return new Set(index as string[]);
+  } catch {
+    // No list: the folders below.
+  }
+  return new Set(existsSync(themes) ? readdirSync(themes, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : []);
+}
+
 const cookieOf = (request: FastifyRequest, cookie = COOKIE) =>
   (request.headers.cookie ?? '')
     .split(';')
@@ -110,7 +124,13 @@ export function buildPreviewServer(options: PreviewOptions): FastifyInstance {
   // The player posts JSON without a content type.
   app.addContentTypeParser('*', { parseAs: 'string' }, (_request, body, done) => done(null, body));
 
-  if (options.localOnly) {
+  if (options.remoteAccess) {
+    app.addHook('onRequest', async (request, reply) => {
+      if (!isLoopbackHost(request.headers.host) && !isAllowedHost(request.headers.host)) {
+        return reply.status(403).type('text/plain').send('This ContentSkills address is not allowed.');
+      }
+    });
+  } else if (options.localOnly) {
     app.addHook('onRequest', async (request, reply) => {
       if (isLocalHost(request.headers.host)) return;
       return reply.status(403).type('text/plain').send('This ContentSkills runs on one computer and only answers at its own address there (localhost).');
@@ -136,6 +156,20 @@ export function buildPreviewServer(options: PreviewOptions): FastifyInstance {
     const file = join(pipelineDir, relative);
     return file.startsWith(join(pipelineDir, parts[0]!) + sep) ? file : null;
   }
+
+  // On a public address the static folders are also where a job writes, for as long as it runs, what belongs to the
+  // person: their own theme's folder (any folder the library does not ship) and their own music. Those are not public
+  // files. Judged on the file's path on disk, in lower case, so no spelling of the address reaches them another way.
+  const shipped = options.remoteAccess ? shippedThemes(pipelineDir) : null;
+  const jobsOwn = (file: string): boolean => {
+    if (!shipped) return false;
+    const [root, folder, name, ...rest] = relative(pipelineDir, file).toLowerCase().split(sep);
+    if (root !== 'library') return false;
+    if (folder === 'themes') return rest.length > 0 && !shipped.has(name ?? '');
+    return folder === '_shared' && name === 'music';
+  };
+  /** Whoever holds a cookie this service signed: on one person's install, that person. */
+  const viewerOf = (request: FastifyRequest) => sessionOf(request) ?? verifyToken<Record<string, unknown>>(cookieOf(request, LIBRARY_COOKIE), options.secret);
 
   const parentOf = (themeDir: string): string | null => {
     try {
@@ -309,6 +343,11 @@ export function buildPreviewServer(options: PreviewOptions): FastifyInstance {
     if (path.endsWith('/')) path += 'index.html';
     const file = staticFile(path);
     if (!file) return notFound(reply);
+    if (jobsOwn(file)) {
+      if (!viewerOf(request)) return notFound(reply);
+      // Theirs, so never as a public file: no cache between here and them may keep it for the next caller.
+      if (existsSync(file)) return sendOwn(request, reply, file);
+    }
     if (existsSync(file)) return send(reply, file);
 
     const theme = /^\/library\/themes\/([a-z0-9][a-z0-9-]{1,39})\/(.+)$/.exec(path);

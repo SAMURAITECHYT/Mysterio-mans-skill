@@ -5,12 +5,15 @@ function required(name: string, value: string | undefined): string {
 }
 
 export const env = {
-  /**
-   * Set when the whole service runs on the user's own computer (npm start): there are no accounts, and this
-   * token is this install's one user. Empty on a hosted service, where people sign in.
-   */
+  get localMode() {
+    return process.env.NEXT_PUBLIC_LOCAL_MODE === 'true';
+  },
+  /** A local install's token is intentionally browser-visible only in explicit local mode. */
   get localToken() {
-    return process.env.NEXT_PUBLIC_LOCAL_TOKEN ?? '';
+    return this.localMode ? process.env.NEXT_PUBLIC_LOCAL_TOKEN ?? '' : '';
+  },
+  get remoteAccess() {
+    return process.env.NEXT_PUBLIC_REMOTE_ACCESS === 'true';
   },
   /** On npm start with CONTENTSKILLS_AGENT set: the agent's name ("Claude Code"). Requests are sent to it, not copied. */
   get localAgent() {
