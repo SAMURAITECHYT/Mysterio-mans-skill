@@ -444,6 +444,8 @@ describe('POST /local/agent/requests', () => {
   it('refuses anyone but the person, the agent’s own token included (401)', async () => {
     expect((await post(stub({ t: 'sent' }), null)).status).toBe(401);
     expect((await post(stub({ t: 'sent' }), 'agent-token')).body.code).toBe('not_you');
+    // Nothing shorter, longer or nearly right is the person's token.
+    for (const near of ['user-toke', 'user-token ', 'user-tokem', 'USER-TOKEN', 'user-tokenuser-token']) expect((await post(stub({ t: 'sent' }), near)).status, near).toBe(401);
   });
 
   it('says what to run when the agent named cannot run yet (409)', async () => {
