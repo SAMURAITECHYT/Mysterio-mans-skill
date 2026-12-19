@@ -18,7 +18,7 @@ import {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync} from 'node:fs
 import {connect} from 'node:net';
 import {join, resolve} from 'node:path';
 import {effectsPython, root, transcribeModels, transcribePython} from './tools.mjs';
-import {spokenCode} from './cut.mjs';
+import {spokenCode, transcriptMatchesLanguage} from './cut.mjs';
 import {settings} from './settings.mjs';
 
 // A socket's path may not be long (104 characters on a Mac): where it is too long the listener does not start, and every draft loads the model itself.
@@ -53,7 +53,11 @@ try {
   const whisper = spokenCode(language, value('--language') ? '--language' : process.env.CONTENTSKILLS_LANGUAGE ? 'CONTENTSKILLS_LANGUAGE' : 'me.language');
   const since = t => ((Date.now() - t) / 1000).toFixed(1), began = Date.now();
   mkdirSync(out, {recursive: true}); rmSync(join(out, '.cut.json'), {force: true});
-  if (value('--words')) { if (resolve(value('--words')) !== words) copyFileSync(resolve(value('--words')), words); }
+  // The words of an earlier draft are used again only if they were heard in this language: once the language is changed
+  // (in the settings, or with --language), the recording is heard again. Nothing is printed about it: the first line
+  // this prints is the summary of the cut, and the tools read it there.
+  const given = value('--words') ? resolve(value('--words')) : null, usable = given && transcriptMatchesLanguage(given, language);
+  if (usable) { if (given !== words) copyFileSync(given, words); }
   else if (whisper !== 'en') {
     // Parakeet and listen.py are English-only; use the pinned multilingual Whisper model for other languages.
     await sh(transcribePython(), [join(root, 'pipeline/transcribe.py'), source, words, transcribeModels(), '--language', whisper], 'Hearing the words');

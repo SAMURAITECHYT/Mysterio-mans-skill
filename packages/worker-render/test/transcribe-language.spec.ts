@@ -80,6 +80,12 @@ describe('transcribe.mjs project language discovery', () => {
       expect(transcriptMatchesLanguage(legacyEn, 'en-US')).toBe(true);
       expect(transcriptMatchesLanguage(legacyEn, 'pt-BR')).toBe(false);
 
+      // The instant draft's own model, before it wrote a language: English only.
+      const legacyDraft = join(root, 'legacy-draft.json');
+      writeFileSync(legacyDraft, JSON.stringify({ transcriber: 'parakeet-tdt-0.6b-v2 (local, Apple GPU)', words: [] }));
+      expect(transcriptMatchesLanguage(legacyDraft, 'en-GB')).toBe(true);
+      expect(transcriptMatchesLanguage(legacyDraft, 'pt-BR')).toBe(false);
+
       const taggedPt = join(root, 'pt.json');
       writeFileSync(taggedPt, JSON.stringify({ language: 'pt', words: [] }));
       expect(transcriptMatchesLanguage(taggedPt, 'pt-BR')).toBe(true);

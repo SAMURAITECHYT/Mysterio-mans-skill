@@ -65,14 +65,15 @@ export function spokenCode(code, field = 'language') {
 }
 
 /** True when a cached transcript file exists and matches `language`.
- *  A transcript without a `language` field is kept unless it was produced by an English-only Whisper model (`*.en`),
- *  so user-supplied word files are not overwritten while legacy `small.en` caches re-transcribe for non-English videos. */
+ *  A transcript without a `language` field is kept unless it was produced by an English-only model (Whisper `*.en`, or
+ *  the Parakeet of the instant draft), so user-supplied word files are not overwritten while words heard as English
+ *  before a video had a language are heard again for a video in another one. */
 export function transcriptMatchesLanguage(file, language) {
   if (!existsSync(file)) return false;
   try {
     const data = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof data.language === 'string' && data.language.trim()) return data.language.trim() === whisperCode(language);
-    if (typeof data.transcriber === 'string' && /\.en\b/.test(data.transcriber)) return whisperCode(language) === 'en';
+    if (typeof data.transcriber === 'string' && /\.en\b|\bparakeet-tdt-0\.6b-v2\b/.test(data.transcriber)) return whisperCode(language) === 'en';
     return true;
   } catch { return false; }
 }
