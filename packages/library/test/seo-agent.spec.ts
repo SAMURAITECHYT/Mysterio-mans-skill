@@ -106,6 +106,19 @@ describe('seo-agent: the playbook', () => {
     expect(rule).toHaveLength(1);
     for (const source of ['fetched page', 'search result', 'transcript']) expect(rule[0], source).toContain(source);
   });
+
+  // "allowed-tools" is what Claude Code runs without asking the user while the skill is in use. Any command, or any
+  // address, without asking is what a page that got its orders obeyed would need.
+  it('lets the agent run its own four scripts unasked, and no other command', () => {
+    const allowed = /^allowed-tools: (.*)$/m.exec(playbook)?.[1]?.split(/, (?![^(]*\))/) ?? [];
+    const commands = allowed.filter((tool) => tool.startsWith('Bash'));
+    expect(commands.sort()).toEqual(['page-schema', 'project-schema', 'render-image', 'site-snapshot'].map((name) => `Bash(node skills/seo-agent/scripts/${name}.mjs:*)`));
+    expect(allowed.filter((tool) => !tool.startsWith('Bash')).sort()).toEqual(['AskUserQuestion', 'Edit', 'Glob', 'Grep', 'Read', 'WebSearch', 'Write']);
+    // Every command the playbook gives is one of them, so following it asks the user for nothing extra.
+    const given = [...playbook.matchAll(/^\s*(?:`)?(node \S+)/gm), ...playbook.matchAll(/`(node skills\/\S+)/g)].map((match) => match[1]);
+    expect(given.length).toBeGreaterThanOrEqual(4);
+    for (const command of given) expect(commands, command).toContain(`Bash(${command}:*)`);
+  });
 });
 
 const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [fileURLToPath(new URL(script, scripts)), ...args], { encoding: 'utf8' });

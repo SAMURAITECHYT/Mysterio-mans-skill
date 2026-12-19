@@ -2,7 +2,7 @@
 name: seo-agent
 description: SEO agent for social and web content, with four modes. (1) Images from scratch, designed in HTML/CSS/SVG and rendered free to PNG. (2) Video from scratch, a short vertical video through make-video (storyboard, then the user's approval in the web app, then render). (3) Viral research, finding related content that outperformed in the niche, working out why, and reusing its patterns (hooks, formats, keywords, pace) without copying anyone's material. (4) Website SEO for a site the user names: audit it, study the competitors that rank, copy their strategy (not their content) and deliver ready-to-paste fixes. Each mode writes viral, search-optimized descriptions, alt text, hashtags and meta tags. Triggers on "SEO agent", "image and description", "viral description", "SEO caption", "make a video from scratch", "find viral content", "what's working in my niche", "optimize my website", "website SEO", "competitor SEO", "meta description", "alt text".
 argument-hint: "[image|video|viral|website] [topic or URL] [platform]"
-allowed-tools: Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch, AskUserQuestion
+allowed-tools: Read, Write, Edit, Glob, Grep, WebSearch, AskUserQuestion, Bash(node skills/seo-agent/scripts/site-snapshot.mjs:*), Bash(node skills/seo-agent/scripts/render-image.mjs:*), Bash(node skills/seo-agent/scripts/page-schema.mjs:*), Bash(node skills/seo-agent/scripts/project-schema.mjs:*)
 ---
 
 # SEO Agent
