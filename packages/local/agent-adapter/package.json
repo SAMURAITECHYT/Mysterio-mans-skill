@@ -1,0 +1,8 @@
+{
+  "name": "@contentskills/agent-adapter",
+  "private": true,
+  "description": "Claude Code's ACP adapter, for CONTENTSKILLS_AGENT=claude. Installed only by `npm run setup -- --agent`, from this folder's lock file.",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.117.1"
+  }
+}
