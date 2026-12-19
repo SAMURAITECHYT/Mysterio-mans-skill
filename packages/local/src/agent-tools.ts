@@ -23,7 +23,6 @@ export const UNATTENDED_TOOLS: readonly string[] = [
   'contentskills_plan_scenes',
   'contentskills_add_graphics',
   'contentskills_save_words',
-  'contentskills_update_project',
   // Only the kinds in UNATTENDED_JOB_KINDS, and never with a web address: see unattendedTools().
   'contentskills_start_job',
   'contentskills_get_settings',
@@ -56,8 +55,9 @@ export const ATTENDED_ONLY_TOOLS: readonly string[] = [
   'contentskills_save_piece',
   'contentskills_save_shader',
   'contentskills_save_lottie',
-  // Deletes what the person made.
+  // Deletes what the person made, or renames or archives it: a note on one video asks for neither.
   'contentskills_delete_project',
+  'contentskills_update_project',
   'contentskills_delete_theme',
   'contentskills_delete_theme_file',
   'contentskills_delete_style',
@@ -97,8 +97,9 @@ export const ATTENDED_ONLY_TOOLS: readonly string[] = [
 
 /**
  * The jobs a note can need: pictures to check the look, a section made again or taken back, the graphics of a talking
- * clip, the video itself. Not `clip` or `style`, which open a web address (an unattended session must not reach the
- * web), nor the jobs that start a project or change what it is made from.
+ * clip, the video itself. Not `clip` or `style`, which open a web address the agent names, nor the jobs that start a
+ * project or change what it is made from. (A storyboard can still name a picture or clip by a public address, and drawing
+ * the video fetches it, kept off private networks by pipeline/net-guard.mjs: that holds for every agent, watched or not.)
  */
 export const UNATTENDED_JOB_KINDS = ['stills', 'frames', 'sketch', 'preview', 'graphics', 'patch', 'make', 'undo'] as const;
 const jobKinds = new Set<string>(UNATTENDED_JOB_KINDS);

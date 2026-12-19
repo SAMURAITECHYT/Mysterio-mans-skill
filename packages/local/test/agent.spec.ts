@@ -316,7 +316,7 @@ describe('the tools an unattended session may use', () => {
   });
 
   it('keeps out what runs in ContentSkills’ own process, deletes, or changes settings', () => {
-    for (const name of ['contentskills_save_theme_python', 'contentskills_add_theme_file', 'contentskills_save_theme_kit', 'contentskills_delete_project', 'contentskills_update_settings']) expect(UNATTENDED_TOOLS).not.toContain(name);
+    for (const name of ['contentskills_save_theme_python', 'contentskills_add_theme_file', 'contentskills_save_theme_kit', 'contentskills_delete_project', 'contentskills_update_project', 'contentskills_update_settings']) expect(UNATTENDED_TOOLS).not.toContain(name);
   });
 
   it('switches off Claude Code’s own tools and the person’s own settings', () => {
