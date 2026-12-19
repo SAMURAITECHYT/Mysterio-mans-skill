@@ -237,7 +237,9 @@ def main():
     previous = json.loads(index_file.read_text(encoding='utf-8')) if index_file.exists() else {}
     same_voice = all(previous.get(k) == s.get(k) for k in ('provider', 'voice', 'language', 'englishVoice', 'englishTerms', 'englishSpeak'))
     speed = float(s['speed'])
-    shots, sent, synthesis_calls, synthesis_chars = {}, 0, 0, 0
+    # Pass 1 (pre-flight, zero network calls): validate every shot and sum total requests/characters before sending anything.
+    plan = []
+    total_calls, total_chars = 0, 0
     for shot in storyboard['shots']:
         # A shot id becomes a file name here: the same rule as the check (pipeline/timeline.js), so it cannot name a path.
         if not re.fullmatch(r'[a-z0-9-]+', str(shot.get('id') or '')):
@@ -246,29 +248,32 @@ def main():
         if not text: continue
         raw = out / f"{shot['id']}.ms.json"
         old = json.loads(raw.read_text(encoding='utf-8')) if raw.exists() else None
+        parts = None
         if not (same_voice and old and old.get('text') == text):
             if english_terms:
                 try:
                     parts = split_bilingual(text, english_terms)
                 except ValueError as err:
                     fail_config(f"Shot {shot['id']!r}: {err}")
-                needed = len(parts)
-                expanded_chars = sum(len(spoken_english(seg_text, english_speak) if is_en else seg_text) for seg_text, is_en in parts)
-                if synthesis_calls + needed > MAX_SYNTHESIS_CALLS:
-                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CALLS} synthesis requests.')
-                if synthesis_chars + expanded_chars > MAX_SYNTHESIS_CHARS:
-                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CHARS} expanded characters.')
-                audio, words = asyncio.run(synthesize_bilingual(text, s['voice'], english_voice, english_terms, english_speak, parts=parts))
-                synthesis_calls += needed
-                synthesis_chars += expanded_chars
+                total_calls += len(parts)
+                total_chars += sum(len(spoken_english(seg_text, english_speak) if is_en else seg_text) for seg_text, is_en in parts)
             else:
-                if synthesis_calls + 1 > MAX_SYNTHESIS_CALLS:
-                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CALLS} synthesis requests.')
-                if synthesis_chars + len(text) > MAX_SYNTHESIS_CHARS:
-                    fail_config(f'Microsoft narration exceeded the per-run limit of {MAX_SYNTHESIS_CHARS} expanded characters.')
+                total_calls += 1
+                total_chars += len(text)
+        plan.append((shot, text, raw, old, parts))
+    if total_calls > MAX_SYNTHESIS_CALLS:
+        fail_config(f'Microsoft narration would require {total_calls} synthesis requests (maximum {MAX_SYNTHESIS_CALLS}). Nothing was sent.')
+    if total_chars > MAX_SYNTHESIS_CHARS:
+        fail_config(f'Microsoft narration would send {total_chars} expanded characters (maximum {MAX_SYNTHESIS_CHARS}). Nothing was sent.')
+
+    # Pass 2: synthesize uncached shots and encode WAVs.
+    shots, sent = {}, 0
+    for shot, text, raw, old, parts in plan:
+        if not (same_voice and old and old.get('text') == text):
+            if english_terms:
+                audio, words = asyncio.run(synthesize_bilingual(text, s['voice'], english_voice, english_terms, english_speak, parts=parts))
+            else:
                 audio, words = asyncio.run(synthesize(text, s['voice']))
-                synthesis_calls += 1
-                synthesis_chars += len(text)
             old = {'text': text, 'audio': base64.b64encode(audio).decode(), 'words': words}
             raw.write_text(json.dumps(old), encoding='utf-8'); sent += 1
         file = f"{shot['id']}.wav"
