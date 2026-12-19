@@ -205,6 +205,12 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
             </Menu.Target>
             <Menu.Dropdown>
               {state !== 'ready' && <Menu.Item onClick={() => setEditing(mark.note)}>Edit the text</Menu.Item>}
+              {/* The same request "Fix now" hands over, only copied: for an agent other than the one that is connected. */}
+              {state !== 'ready' && mark.kind !== 'keep' && !locked && (
+                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, footage, scene), 'This note', undefined, { project, copyOnly: true })}>
+                  Copy the request
+                </Menu.Item>
+              )}
               <Menu.Item onClick={() => duplicate.mutate()}>Duplicate</Menu.Item>
               {state === 'ready' ? (
                 <Menu.Item onClick={() => update.mutate({ status: 'open' })}>Not right yet: back to to-do</Menu.Item>
@@ -325,16 +331,47 @@ export function Edits({
             </Group>
             {!locked && (listening ? count('queued') + count('editing') > 0 : todo > 0) && (
               <Text size="xs" c="dimmed" mt={2}>
-                {listening ? 'Nothing else to do: your agent fixes them while you watch.' : 'Sending them creates a new version.'}
+                {listening
+                  ? 'Nothing else to do: your agent fixes them while you watch.'
+                  : agent
+                    ? 'Sending them creates a new version.'
+                    : 'Copies one request to paste into your agent’s chat.'}
               </Text>
             )}
           </div>
           {pending.length > 0 && !locked && !listening && (
-            <Tooltip label={agent ? `Sends ${agent} one request for all of these notes. It starts at once. The current video is kept.` : 'Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept.'} multiline w={260}>
-              <Button size="compact-sm" variant={emphasis && todo > 0 ? 'filled' : 'default'} className="cs-act cs-b2 cs-ghost" loading={send.isPending} onClick={() => send.mutate()}>
-                {todo > 0 ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent` : agent ? 'Send the request again' : 'Copy the request again'}
-              </Button>
-            </Tooltip>
+            <Group gap={6} wrap="nowrap">
+              <Tooltip label={agent ? `Sends ${agent} one request for all of these notes. It starts at once. The current video is kept.` : 'Copies one request for all of these notes. Paste it into your agent’s chat: nothing starts until you do. The current video is kept.'} multiline w={260}>
+                <Button size="compact-sm" variant={emphasis && todo > 0 ? 'filled' : 'default'} className="cs-act cs-b2 cs-ghost" loading={send.isPending} onClick={() => send.mutate()}>
+                  {todo > 0
+                    ? agent
+                      ? `Send ${pending.length} note${pending.length === 1 ? '' : 's'} to my agent`
+                      : `Copy ${pending.length} note${pending.length === 1 ? '' : 's'} for my agent`
+                    : agent
+                      ? 'Send the request again'
+                      : 'Copy the request again'}
+                </Button>
+              </Tooltip>
+              {agent && (
+                <Tooltip label="Copies the same request without sending it, to paste into another agent’s chat." multiline w={220}>
+                  <ActionIcon
+                    size="sm"
+                    variant="default"
+                    aria-label="Copy the request for these notes"
+                    onClick={() =>
+                      void handToAgent(
+                        allNotesRequest(project.name, pending.map((mark) => mark.id), footage, project.madeAt === null && project.scenePlan?.planned === true),
+                        `${pending.length} note${pending.length === 1 ? '' : 's'} for your agent`,
+                        undefined,
+                        { project: project.name, copyOnly: true },
+                      )
+                    }
+                  >
+                    ⧉
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
           )}
         </Group>
         {working && (
