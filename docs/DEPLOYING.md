@@ -156,6 +156,14 @@ When remote access is enabled, protected application mode applies to loopback an
 - signed project preview links are a separate credential: preview verifies HMAC and expiry, while signed storage links also
   bind the requested method. Tampering or expiry is rejected. The preview is still a separate origin and its public static
   files do not grant project access;
+- the preview's public static files are the open-source library and player, and nothing of the person's. While a job
+  runs, the worker writes their own theme's folder and their own music into those same folders; on a public address the
+  preview serves those only to a browser holding a preview cookie it signed, never as public or cacheable files. A
+  stranger gets `404`, however the address is spelled;
+- over `https:` the web app and the preview may be any two names. Over plain `http:` (loopback, `.localhost`, or
+  `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true`) give them the same host name on two ports: the preview plays in a frame of
+  the web app, and a browser keeps its cookie from a frame of another site unless the address is `https:`. With two
+  names over `http:` the editor says "The preview could not be opened";
 - API CORS allows the configured public web origin and both loopback web origins (`localhost` and `127.0.0.1`) so local
   diagnostics remain usable. CORS is not authentication; opening the local web URL does not bypass remote authentication;
 
