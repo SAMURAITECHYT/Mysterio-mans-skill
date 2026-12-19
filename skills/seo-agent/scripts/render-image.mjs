@@ -40,13 +40,16 @@ async function findBrowser() {
 /**
  * Serves the designs' own folder, and only that: the one local address the browser may open. A page can send what it
  * reads to the public web, so it is given a design's own files and nothing a folder may also hold: not a hidden file
- * or folder (.env, .git/config), and not a file that is no picture, font, style, script or page (TYPES).
+ * or folder (.env, .git/config), and not a file that is no picture, font, style, script or page (TYPES). It answers only
+ * when asked by its own address: a web page open in the user's own browser can point a name of its own at this computer
+ * and read what answers, and that name is not 127.0.0.1.
  */
 export async function serveFolder(folder) {
   const root = realpathSync(folder);
   const hidden = (path) => path.split(/[\\/]/).some((part) => part.startsWith('.'));
   const server = createServer((request, response) => {
     const refuse = () => response.writeHead(404).end();
+    if (request.headers.host !== `127.0.0.1:${server.address().port}`) return refuse();
     let asked, file;
     try { asked = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); file = realpathSync(join(root, asked)); } catch { return refuse(); }
     const inside = relative(root, file);      // after links are followed, so a link cannot lead out of the folder

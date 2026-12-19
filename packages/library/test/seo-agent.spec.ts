@@ -353,8 +353,8 @@ describe('seo-agent: run from a folder reached through a link', () => {
 describe('seo-agent: serving a design\'s folder to the browser', () => {
   let dir: string, server: Server, port: number;
   /** The path goes out as written: a browser would tidy "/../" away, an attacker's request would not. */
-  const ask = (path: string) => new Promise<{ status: number; type: string; body: string }>((done, fail) => {
-    request({ host: '127.0.0.1', port, path }, (response) => {
+  const ask = (path: string, host?: string) => new Promise<{ status: number; type: string; body: string }>((done, fail) => {
+    request({ host: '127.0.0.1', port, path, ...(host ? { headers: { host } } : {}) }, (response) => {
       let body = ''; response.on('data', (chunk) => { body += chunk; });
       response.on('end', () => done({ status: response.statusCode ?? 0, type: String(response.headers['content-type'] ?? ''), body }));
     }).on('error', fail).end();
@@ -389,6 +389,12 @@ describe('seo-agent: serving a design\'s folder to the browser', () => {
   it('serves no hidden file or folder, and no file that is not part of a design', async () => {
     for (const path of ['/.env', '/.git/config', '/.cache/shot.png', '/art/.hidden.svg', '/%2eenv', '/notes.txt', '/id_rsa', '/key.pem', '/site.db', '/settings.json', '/notes.png', '/', '/art', '/missing.png'])
       expect(await ask(path), path).toEqual({ status: 404, type: '', body: '' });
+  });
+
+  // A page open in the user's own browser can give this computer a name of its own (DNS rebinding) and read the answer.
+  it('answers only when asked by its own address', async () => {
+    for (const host of ['attacker.example', `attacker.example:${port}`, `localhost:${port}`, '127.0.0.1', `127.0.0.1:${port + 1}`]) expect(await ask('/card.html', host), host).toEqual({ status: 404, type: '', body: '' });
+    expect(await ask('/card.html', `127.0.0.1:${port}`)).toMatchObject({ status: 200 });
   });
 
   it('serves nothing outside the folder, by a path or by a link', async () => {
