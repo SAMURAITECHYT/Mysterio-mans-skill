@@ -150,8 +150,9 @@ storyboard back.
 
 ## Sending notes straight to your agent (optional, on your own computer)
 
-Normally the buttons marked ⧉ on a video's page (on a note, **Send my notes**, and the requests under **Changes
-made**) copy a request for you to paste into your agent's chat. On your own computer you can have them send it to your
+Normally the buttons that hand a request to your agent on a video's page (on a note, **Fix now**, **Send my notes**,
+**Ask my agent to choose the graphics**, and the requests under **Changes made**) copy it for you to paste into your
+agent's chat. On your own computer you can have them send it to your
 agent instead, which starts on it at once. It is off unless you turn it on, and only you can send from the web app.
 
 **With Claude Code.** Run these once in this folder (or ask your agent to):
@@ -168,7 +169,12 @@ What it may do, since nobody is watching those requests: Claude Code gets only t
 (reading the project, editing the storyboard, its graphics and notes, starting a render). Its own tools (files, the
 terminal, the web), your own Claude Code settings and your other MCP servers are switched off, and it cannot start a
 job that opens a web page (a source clip or a reel's style). It cannot approve a storyboard, finish a video, change
-your themes, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
+your themes, rename, archive or delete anything, or change your settings: those stay yours. Brand Studio requests are
+always copied.
+
+Two things to know before you turn it on. It can read and change every project on this computer, not only the one the
+note is on. And, as for any agent, a picture or clip that a storyboard names by a public web address is fetched when the
+video is drawn, so what an agent writes into a storyboard can still call out to the web.
 
 **With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
 instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
