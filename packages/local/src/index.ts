@@ -26,6 +26,7 @@ import { runJob } from '@contentskills/worker-render/run-job';
 import { builtinThemesOf, writeThemeFolder } from '@contentskills/worker-render/workspace';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
 import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
@@ -33,7 +34,7 @@ import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
 import { registerAgentRoute } from './agent-route';
-import { isUnattendedTool } from './agent-tools';
+import { unattendedTools } from './agent-tools';
 
 const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
@@ -215,13 +216,23 @@ const agentLine = (() => {
   }
 })();
 // Its sessions get an agent server of their own, on a port of its own, that offers only the tools an unattended
-// session may use (./agent-tools.ts): the limit is ContentSkills', not something the agent is asked to keep.
+// session may use (./agent-tools.ts): the limit is ContentSkills', not something the agent is asked to keep. Its port is
+// a free one, chosen first, so the server knows its own address (it says it when it refuses a request).
+const freePort = () =>
+  new Promise<number>((done, fail) => {
+    const probe = createServer().once('error', fail);
+    probe.listen(0, HOST, () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => done(port));
+    });
+  });
+const unattendedPort = agentLine ? await freePort() : 0;
 const unattendedMcp = agentLine
   ? buildMcpHttpServer({
       verifier,
-      tools: tools.filter((tool) => isUnattendedTool(tool.name)),
+      tools: unattendedTools([...localTools, ...tools]),
       apiUrl: url('api'),
-      publicUrl: url('mcp'),
+      publicUrl: `http://localhost:${unattendedPort}`,
       webUrl: url('web'),
       authorizationServer: url('api'),
       localToken: identity.agentToken,
@@ -229,7 +240,7 @@ const unattendedMcp = agentLine
       isDev: true,
     })
   : null;
-const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: 0, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
+const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: unattendedPort, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
 const agent = agentCode && agentLine ? agentCode.makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
 registerAgentRoute(api, { agent, notReady: agentNotReady, userToken: identity.userToken });
 

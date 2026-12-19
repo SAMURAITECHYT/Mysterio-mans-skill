@@ -3,7 +3,8 @@
 // argv[3] is how it behaves: http (a good agent), no-http, silent (never answers), no-session (answers initialize,
 // never session/new), failing-prompt (answers session/prompt with an error), endless (never ends a prompt whose text
 // starts with "stuck" until it is cancelled), deaf (as endless, but ignores the cancel and SIGTERM, and records that it
-// is still working every 50 ms). Every line it records carries its process id and the time.
+// is still working every 50 ms), closable (as http, and it can close a session). Every line it records carries its
+// process id and the time.
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -32,7 +33,9 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       stuck = null;
       return;
     case 'initialize':
-      return send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: mode !== 'no-http' } }, authMethods: [] } });
+      return send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: mode !== 'no-http' }, ...(mode === 'closable' ? { sessionCapabilities: { close: {} } } : {}) }, authMethods: [] } });
+    case 'session/close':
+      return send({ id: message.id, result: {} });
     case 'session/new':
       if (mode === 'no-session') return;
       return send({ id: message.id, result: { sessionId: `s${nextId++}` } });

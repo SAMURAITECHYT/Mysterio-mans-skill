@@ -165,9 +165,10 @@ The start-up lines say *Your agent  Claude Code*, and the buttons say they send.
 starts as before and the buttons copy.
 
 What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
-(reading the project, editing the storyboard and notes, starting a render). Its own tools (files, the terminal, the
-web), your own Claude Code settings and your other MCP servers are switched off. It cannot approve a storyboard,
-finish a video, change your themes, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
+(reading the project, editing the storyboard, its graphics and notes, starting a render). Its own tools (files, the
+terminal, the web), your own Claude Code settings and your other MCP servers are switched off, and it cannot start a
+job that opens a web page (a source clip or a reel's style). It cannot approve a storyboard, finish a video, change
+your themes, delete anything or change your settings: those stay yours. Brand Studio requests are always copied.
 
 **With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
 instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
@@ -179,6 +180,7 @@ so too.
 - `CONTENTSKILLS_AGENT_NAME="My agent"` sets the name the page and messages use for it.
 - It starts with a short list of settings (your PATH and home folder, and for Claude Code its own sign-in). If it needs
   another, such as an API key, name it: `CONTENTSKILLS_AGENT_ENV=GEMINI_API_KEY`.
+- It keeps a session for each of up to 20 projects. A 21st closes the one left idle longest.
 - A request has 30 minutes. One that takes longer is cancelled. If the agent does not stop when asked, it is stopped
   itself, with anything else it was working on, and the next request starts it again.
 

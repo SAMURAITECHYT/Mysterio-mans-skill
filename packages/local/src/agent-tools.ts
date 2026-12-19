@@ -1,3 +1,6 @@
+import { ToolError, type Tool, type ToolContext } from '@contentskills/mcp-server/tools';
+import { Type, type TObject } from 'typebox';
+
 // What the person's agent may do when a request reaches it from the web app (./agent.ts), with nobody watching.
 //
 // Every ContentSkills tool is named here, in one list or the other, and a test fails while a tool is in neither: a new
@@ -17,8 +20,11 @@ export const UNATTENDED_TOOLS: readonly string[] = [
   'contentskills_add_note',
   'contentskills_update_note',
   'contentskills_save_storyboard',
+  'contentskills_plan_scenes',
+  'contentskills_add_graphics',
   'contentskills_save_words',
   'contentskills_update_project',
+  // Only the kinds in UNATTENDED_JOB_KINDS, and never with a web address: see unattendedTools().
   'contentskills_start_job',
   'contentskills_get_settings',
   'contentskills_list_skills',
@@ -62,7 +68,9 @@ export const ATTENDED_ONLY_TOOLS: readonly string[] = [
   'contentskills_save_style',
   'contentskills_save_reference_style',
   'contentskills_use_style',
-  // New projects and files, music and the brand workspace: not what a note asks for.
+  // New projects and files, music and the brand workspace: not what a note asks for. edit_clip reads a recording from
+  // wherever it lies on this computer.
+  'contentskills_edit_clip',
   'contentskills_create_project',
   'contentskills_duplicate_project',
   'contentskills_create_upload_url',
@@ -82,7 +90,18 @@ export const ATTENDED_ONLY_TOOLS: readonly string[] = [
   'contentskills_copy_to_brand',
   'contentskills_render_carousel',
   'contentskills_get_carousel_job',
+  // Waits for the person's next note in the chat they are watching. From the web app each note is a request of its
+  // own, so a session ends its turn instead of waiting.
+  'contentskills_watch_notes',
 ];
+
+/**
+ * The jobs a note can need: pictures to check the look, a section made again or taken back, the graphics of a talking
+ * clip, the video itself. Not `clip` or `style`, which open a web address (an unattended session must not reach the
+ * web), nor the jobs that start a project or change what it is made from.
+ */
+export const UNATTENDED_JOB_KINDS = ['stills', 'frames', 'sketch', 'preview', 'graphics', 'patch', 'make', 'undo'] as const;
+const jobKinds = new Set<string>(UNATTENDED_JOB_KINDS);
 
 const allowed = new Set(UNATTENDED_TOOLS);
 
@@ -90,4 +109,28 @@ const allowed = new Set(UNATTENDED_TOOLS);
 export function isUnattendedTool(name: string): boolean {
   const bare = name.startsWith('mcp__contentskills__') ? name.slice('mcp__contentskills__'.length) : name;
   return allowed.has(bare);
+}
+
+/**
+ * The tools an unattended session's MCP server offers: the allowed ones, with contentskills_start_job limited to
+ * UNATTENDED_JOB_KINDS and without "url". The MCP server checks every call against a tool's input schema before running
+ * it, and run() checks again, so neither alone holds the limit.
+ */
+export function unattendedTools(all: readonly Tool[]): Tool[] {
+  return all.filter((tool) => isUnattendedTool(tool.name)).map((tool) => (tool.name === 'contentskills_start_job' ? limitedStartJob(tool) : tool));
+}
+
+function limitedStartJob(tool: Tool): Tool {
+  const { url: _url, kind: _kind, ...properties } = tool.input.properties as Record<string, TObject>;
+  const kinds = UNATTENDED_JOB_KINDS.map((kind) => `"${kind}"`).join(', ');
+  return {
+    ...tool,
+    description: `Here, from a request the web app sent, only these kinds: ${kinds}. ${tool.description}`,
+    input: Type.Object({ ...properties, kind: Type.Union(UNATTENDED_JOB_KINDS.map((kind) => Type.Literal(kind))) }, { additionalProperties: false }),
+    run: async (input: Record<string, unknown>, context: ToolContext) => {
+      if (typeof input.kind !== 'string' || !jobKinds.has(input.kind)) throw new ToolError(`From a request the web app sent, a job may only be one of ${kinds}. Ask the user to start it from their own chat.`);
+      if ('url' in input) throw new ToolError('From a request the web app sent, a job may not open a web address.');
+      return tool.run(input, context);
+    },
+  };
 }

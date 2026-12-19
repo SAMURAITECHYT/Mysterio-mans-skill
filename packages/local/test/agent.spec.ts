@@ -1,20 +1,21 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tools } from '@contentskills/mcp-server/tools';
+import { localTools, ToolError, tools, type ToolContext } from '@contentskills/mcp-server/tools';
 import Fastify from 'fastify';
 import pino from 'pino';
+import { Value } from 'typebox/value';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCommand, agentEnv, answerPermission, CLAUDE_SESSION_OPTIONS, makeAgentLink, splitCommandLine, type AgentLink, type SendResult } from '../src/agent';
+import { agentCommand, agentEnv, answerPermission, CLAUDE_SESSION_OPTIONS, makeAgentLink, shownTitle, splitCommandLine, type AgentLink, type SendResult } from '../src/agent';
 import { registerAgentRoute } from '../src/agent-route';
-import { ATTENDED_ONLY_TOOLS, UNATTENDED_TOOLS } from '../src/agent-tools';
+import { ATTENDED_ONLY_TOOLS, UNATTENDED_JOB_KINDS, UNATTENDED_TOOLS, unattendedTools } from '../src/agent-tools';
 
 const fake = join(import.meta.dirname, 'fixtures/fake-agent.mjs');
 const log = pino({ level: 'silent' });
 type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number; at?: number; working?: boolean; ignored?: string };
 
 const links: AgentLink[] = [];
-function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; cancelMs?: number; killMs?: number; env?: NodeJS.ProcessEnv } = {}) {
+function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; cancelMs?: number; killMs?: number; maxSessions?: number; env?: NodeJS.ProcessEnv } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cs-agent-'));
   const record = join(dir, 'received.jsonl');
   const said: string[] = [];
@@ -28,6 +29,7 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnM
     turnMs: more.turnMs,
     cancelMs: more.cancelMs,
     killMs: more.killMs,
+    maxSessions: more.maxSessions,
     env: more.env ?? { PATH: process.env.PATH },
   });
   links.push(link);
@@ -149,6 +151,42 @@ describe('the agent link', () => {
     expect(said.filter((line) => line.startsWith('Your agent finished'))).toHaveLength(2);
   });
 
+  it('makes room for a new project by closing the idle session used least lately', async () => {
+    const { link, received, said, finished } = start('closable', { maxSessions: 2 });
+    const promptOf = (text: string) => received().find((message) => message.method === 'session/prompt' && (message.params?.prompt as { text: string }[])[0]?.text === text);
+    await link.send({ text: 'one', project: 'a' });
+    await finished(1);
+    await link.send({ text: 'two', project: 'b' });
+    await finished(2);
+    // "a" again: now "b" is the one used least lately.
+    await link.send({ text: 'three', project: 'a' });
+    await finished(3);
+    expect(await link.send({ text: 'four', project: 'c' })).toEqual({ t: 'sent' });
+    await finished(4);
+    const closes = received().filter((message) => message.method === 'session/close');
+    expect(closes.map((message) => message.params)).toEqual([{ sessionId: promptOf('two')?.params?.sessionId }]);
+    // "a" kept its session.
+    expect(promptOf('three')?.params?.sessionId).toBe(promptOf('one')?.params?.sessionId);
+    expect(said.filter((line) => line.startsWith('Your agent finished'))).toHaveLength(4);
+  });
+
+  it('sends no session/close to an agent that does not offer it, and still makes room', async () => {
+    const { link, received, finished } = start('http', { maxSessions: 1 });
+    await link.send({ text: 'one', project: 'a' });
+    await finished(1);
+    expect(await link.send({ text: 'two', project: 'b' })).toEqual({ t: 'sent' });
+    await finished(2);
+    expect(received().filter((message) => message.method === 'session/close')).toEqual([]);
+    expect(received().filter((message) => message.method === 'session/new')).toHaveLength(2);
+  });
+
+  it('refuses a new project only while every session is at work', async () => {
+    const { link, received } = start('endless', { maxSessions: 1, turnMs: 60_000 });
+    expect(await link.send({ text: 'stuck', project: 'a' })).toEqual({ t: 'sent' });
+    expect(await link.send({ text: 'next', project: 'b' })).toEqual({ t: 'busy', message: 'Your agent is working on 1 project at once. Send this one when it has finished one.' });
+    expect(received().filter((message) => message.method === 'session/close')).toEqual([]);
+  });
+
   it('ends a request whose prompt the agent refuses, and goes on to the next', async () => {
     const { link, said, finished } = start('failing-prompt');
     await link.send({ text: 'first', project: 'a' });
@@ -249,7 +287,7 @@ describe('permissions', () => {
 
 describe('the tools an unattended session may use', () => {
   it('names every tool the server offers in exactly one list', () => {
-    const names = tools.map((tool) => tool.name);
+    const names = [...localTools, ...tools].map((tool) => tool.name);
     const unclassified = names.filter((name) => UNATTENDED_TOOLS.includes(name) === ATTENDED_ONLY_TOOLS.includes(name));
     // A new tool goes in UNATTENDED_TOOLS or ATTENDED_ONLY_TOOLS (src/agent-tools.ts), once someone has decided which.
     expect(unclassified).toEqual([]);
@@ -262,6 +300,45 @@ describe('the tools an unattended session may use', () => {
 
   it('switches off Claude Code’s own tools and the person’s own settings', () => {
     expect(CLAUDE_SESSION_OPTIONS).toMatchObject({ tools: [], settingSources: [], strictMcpConfig: true, allowDangerouslySkipPermissions: false });
+  });
+});
+
+describe('a tool title the agent wrote', () => {
+  it('is printed without control or direction characters, and cut short', () => {
+    expect(shownTitle('\u001b[2J\u001b[1;1Hcontentskills_get_project\u202eevil\r\nFAKE')).toBe('[2J [1;1Hcontentskills_get_project evil FAKE');
+    expect(shownTitle('x'.repeat(200))).toHaveLength(80);
+    expect(shownTitle('\u0007')).toBe('a tool');
+    expect(shownTitle(undefined)).toBe('a tool');
+  });
+});
+
+describe('the job tool an unattended session gets', () => {
+  const startJob = unattendedTools([...localTools, ...tools]).find((tool) => tool.name === 'contentskills_start_job')!;
+  /** The API the tool calls, recording what it was asked: it answers every call with a refusal, which is enough here. */
+  const api = () => {
+    const asked: unknown[] = [];
+    const context = { webUrl: 'http://localhost:3000', api: { jobs: { start: async (request: unknown) => (asked.push(request), { ok: false, error: { code: 'stub', message: 'stub' } }) } } } as unknown as ToolContext;
+    return { asked, context };
+  };
+
+  it('is offered with every allowed tool and nothing else', () => {
+    expect(unattendedTools([...localTools, ...tools]).map((tool) => tool.name).sort()).toEqual([...UNATTENDED_TOOLS].sort());
+  });
+
+  it('takes only the kinds a note needs, and no web address', () => {
+    for (const kind of UNATTENDED_JOB_KINDS) expect(Value.Check(startJob.input, { name: 'p', kind }), kind).toBe(true);
+    for (const kind of ['clip', 'style', 'template', 'draft', 'cut', 'voice', 'example']) expect(Value.Check(startJob.input, { name: 'p', kind }), kind).toBe(false);
+    expect(Value.Check(startJob.input, { name: 'p', kind: 'make', url: 'https://example.com' })).toBe(false);
+  });
+
+  it('refuses a clip or a web address even past the schema, before the API is asked', async () => {
+    const { asked, context } = api();
+    await expect(startJob.run({ name: 'p', kind: 'clip', url: 'https://example.com' }, context)).rejects.toThrow(ToolError);
+    await expect(startJob.run({ name: 'p', kind: 'style', reel: 'assets/reel.mp4' }, context)).rejects.toThrow('a job may only be one of');
+    await expect(startJob.run({ name: 'p', kind: 'make', url: 'https://example.com' }, context)).rejects.toThrow('may not open a web address');
+    expect(asked).toEqual([]);
+    await expect(startJob.run({ name: 'p', kind: 'make' }, context)).rejects.toThrow('stub');
+    expect(asked).toEqual([{ params: { name: 'p' }, body: { kind: 'make' } }]);
   });
 });
 

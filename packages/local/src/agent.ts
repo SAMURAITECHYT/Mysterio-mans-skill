@@ -27,7 +27,7 @@ import { isUnattendedTool } from './agent-tools';
 export const SERVER_NAME = 'contentskills';
 /** Requests waiting for one project's session, beyond the one it is working on. */
 const MAX_WAITING = 5;
-/** Sessions kept open at once, one a project (and one for the Studio). */
+/** Sessions kept open at once, one a project (and one for the Studio). A new one past it closes the idle one used least lately. */
 const MAX_SESSIONS = 20;
 /** How long the agent has to answer `initialize`, and to open a session. */
 const ANSWER_MS = 60_000;
@@ -172,6 +172,8 @@ export interface AgentLink {
 }
 
 interface Session {
+  /** The project it is for, or "studio". */
+  key: string;
   active: acp.ActiveSession;
   /** The promise the session map holds for it, so a stopped session is dropped only if it is still the current one. */
   made: Promise<Session>;
@@ -180,14 +182,18 @@ interface Session {
   /** The end of this session's line of prompts: each waits for the one before. */
   tail: Promise<void>;
   waiting: number;
+  /** True while a request of its own is with the agent. */
+  running: boolean;
 }
 
 interface Connection {
   agent: acp.ClientContext;
   process: ChildProcess;
   sessions: Map<string, Promise<Session>>;
-  /** Every session opened on this process, so all can be marked when it is stopped. */
+  /** Every session open on this process, least lately used first, so all can be marked when it is stopped. */
   all: Set<Session>;
+  /** The agent can close a session (`session/close`), so one dropped at the limit frees what it held there too. */
+  canClose: boolean;
 }
 
 /** True when a permission request is for a ContentSkills tool an unattended session may use, named exactly. */
@@ -201,6 +207,16 @@ export function isAllowedTool(toolCall: acp.ToolCallUpdate): boolean {
   // Without _meta all there is to go on is what the agent says about its own call: a title that is exactly an allowed
   // tool's name, and never one it marks as running a command.
   return toolCall.kind !== 'execute' && isUnattendedTool(toolCall.title ?? '');
+}
+
+/**
+ * A tool call's title as the agent wrote it, made safe to print in the window and the log: no control or direction
+ * characters (which could rewrite what the window shows), and no longer than 80 characters.
+ */
+export function shownTitle(title: string | null | undefined): string {
+  const clean = (title ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  if (!clean) return 'a tool';
+  return clean.length > 80 ? `${clean.slice(0, 79)}…` : clean;
 }
 
 /** The answer to a permission request: allow an unattended ContentSkills tool once, refuse anything else. */
@@ -250,6 +266,8 @@ export function makeAgentLink(options: {
   /** For tests: how long a cancelled turn has to end, and a stopped process to exit. */
   cancelMs?: number;
   killMs?: number;
+  /** Sessions kept open at once (MAX_SESSIONS). Tests lower it. */
+  maxSessions?: number;
   /** For tests: the environment the agent is started from. */
   env?: NodeJS.ProcessEnv;
 }): AgentLink {
@@ -260,6 +278,7 @@ export function makeAgentLink(options: {
   const turnMs = options.turnMs ?? TURN_MS;
   const cancelMs = options.cancelMs ?? CANCEL_MS;
   const killMs = options.killMs ?? KILL_MS;
+  const maxSessions = options.maxSessions ?? MAX_SESSIONS;
   let connection: Promise<Connection> | null = null;
   /** Held here, not inside `connection`, so close() and a time limit can stop an agent that never answers. */
   let child: ChildProcess | null = null;
@@ -306,11 +325,12 @@ export function makeAgentLink(options: {
     const link = acp
       .client({ name: 'contentskills' })
       .onRequest(acp.methods.client.session.requestPermission, ({ params }) => {
-        if (!isAllowedTool(params.toolCall)) options.say(`Refused your agent "${params.toolCall.title ?? 'a tool'}": from the web app it may use only some ContentSkills tools.`);
+        if (!isAllowedTool(params.toolCall)) options.say(`Refused your agent "${shownTitle(params.toolCall.title)}": from the web app it may use only some ContentSkills tools.`);
         return answerPermission(params);
       })
       .connect(stream);
     const agent = link.agent;
+    let canClose = false;
     try {
       const init = await within(
         Promise.race([
@@ -326,11 +346,12 @@ export function makeAgentLink(options: {
         `Your agent (${label}) did not answer within ${seconds(answerMs)}.`,
       );
       if (!init.agentCapabilities?.mcpCapabilities?.http) throw new Error(`Your agent (${label}) cannot use an MCP server over HTTP, which is how it reaches ContentSkills. Use an agent that can, such as CONTENTSKILLS_AGENT=claude.`);
+      canClose = Boolean(init.agentCapabilities?.sessionCapabilities?.close);
     } catch (error) {
       void stop(started);
       throw error;
     }
-    return { agent, process: started, sessions: new Map(), all: new Set() };
+    return { agent, process: started, sessions: new Map(), all: new Set(), canClose };
   };
 
   const sessionFor = (current: Connection, key: string): Promise<Session> => {
@@ -347,13 +368,28 @@ export function makeAgentLink(options: {
       answerMs,
       `Your agent (${label}) did not open a session within ${seconds(answerMs)}.`,
     ).then((active): Session => {
-      const session: Session = { active, made, stopped: false, tail: Promise.resolve(), waiting: 0 };
+      const session: Session = { key, active, made, stopped: false, tail: Promise.resolve(), waiting: 0, running: false };
       current.all.add(session);
       return session;
     });
     made.catch(() => current.sessions.delete(key));
     current.sessions.set(key, made);
     return made;
+  };
+
+  /** Closes the idle session used least lately, to make room for a new one. False when every session is at work. */
+  const closeIdle = (current: Connection): boolean => {
+    for (const session of current.all) {
+      if (session.running || session.waiting > 0 || current.sessions.get(session.key) !== session.made) continue;
+      current.sessions.delete(session.key);
+      current.all.delete(session);
+      session.stopped = true;
+      session.active.dispose();
+      if (current.canClose) current.agent.request(acp.methods.agent.session.close, { sessionId: session.active.sessionId }).catch(() => {});
+      options.log.info({ project: session.key }, 'closed an idle agent session');
+      return true;
+    }
+    return false;
   };
 
   /** True once a cancelled turn has ended (or the agent has gone), false if it is still going after cancelMs. */
@@ -410,7 +446,7 @@ export function makeAgentLink(options: {
         return;
       }
       const { update } = message;
-      if (update.sessionUpdate === 'tool_call') options.log.info({ project: key, tool: update.title }, 'agent tool call');
+      if (update.sessionUpdate === 'tool_call') options.log.info({ project: key, tool: shownTitle(update.title) }, 'agent tool call');
     }
   };
 
@@ -428,8 +464,12 @@ export function makeAgentLink(options: {
       return { t: 'failed', message: (error as Error).message };
     }
     try {
-      if (!ready.sessions.has(key) && ready.sessions.size >= MAX_SESSIONS) return { t: 'busy', message: `Your agent has ${MAX_SESSIONS} projects open. Start ContentSkills again to begin afresh.` };
+      if (!ready.sessions.has(key) && ready.sessions.size >= maxSessions && !closeIdle(ready)) {
+        return { t: 'busy', message: `Your agent is working on ${maxSessions} project${maxSessions === 1 ? '' : 's'} at once. Send this one when it has finished one.` };
+      }
       const session = await sessionFor(ready, key);
+      // Least lately used first: the one closeIdle() takes.
+      if (ready.all.delete(session)) ready.all.add(session);
       if (session.waiting >= MAX_WAITING) return { t: 'busy', message: `Your agent already has ${MAX_WAITING} requests waiting on this project. Send this one when it has done some.` };
       session.waiting += 1;
       session.tail = session.tail.then(async () => {
@@ -440,11 +480,14 @@ export function makeAgentLink(options: {
           if (again.t !== 'sent') options.say(`Your agent could not take a request on "${key}": ${again.message}`);
           return;
         }
+        session.running = true;
         try {
           await run(ready, session, text, key);
         } catch (error) {
           options.say(`Your agent could not finish a request on "${key}".`);
           options.log.warn({ err: error, project: key }, 'agent request failed');
+        } finally {
+          session.running = false;
         }
       });
       return { t: 'sent' };
