@@ -18,7 +18,7 @@ import { localTools, tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
 import { localMcpConfig, loadLocalConfig } from './config';
-import { loadIdentity, localVerifier } from './identity';
+import { identityProblem, loadIdentity, localVerifier } from './identity';
 import { writePrivateJson } from './private-config';
 import { createFileStorage } from '@contentskills/storage';
 import { isInstantKind, isQuickKind } from '@contentskills/worker-render/commands';
@@ -78,6 +78,12 @@ if (process.env.PIPELINE_DIR === undefined) {
 mkdirSync(dataDir, { recursive: true });
 const identityFile = join(dataDir, 'local.json');
 const identity = loadIdentity(identityFile);
+// On a network the tokens are all that stands between a stranger and this computer: weak ones are not put there.
+const weak = remoteAccess ? identityProblem(identity, identityFile) : null;
+if (weak) {
+  console.error(weak);
+  process.exit(1);
+}
 const localMcpConfigFile = join(dataDir, 'mcp.json');
 writePrivateJson(localMcpConfigFile, localMcpConfig(config, identity.agentToken));
 

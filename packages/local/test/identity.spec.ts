@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadIdentity, localVerifier, sameToken, type Identity } from '../src/identity';
+import { identityProblem, loadIdentity, localVerifier, sameToken, type Identity } from '../src/identity';
 
 const folder = mkdtempSync(join(tmpdir(), 'contentskills-identity-'));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -66,5 +66,24 @@ describe('the tokens of an install', () => {
     expect(sameToken('', '')).toBe(false);
     expect(sameToken('a', 'a')).toBe(true);
     expect(sameToken('a', 'ab')).toBe(false);
+  });
+});
+
+describe('an identity that may guard an address other computers can reach', () => {
+  const strong: Identity = { userId: 'u', userToken: 'p'.repeat(43), agentToken: 'a'.repeat(43), storageSecret: 's', previewSecret: 'p', secretsKey: 'k' };
+
+  it('is the one this install made', () => {
+    expect(identityProblem(loadIdentity(join(folder, 'fresh.json')), '.data/local.json')).toBeNull();
+    expect(identityProblem(strong, '.data/local.json')).toBeNull();
+  });
+
+  it('is not one with a short or missing token, and the message says which and what to do', () => {
+    expect(identityProblem({ ...strong, userToken: 'changeme' }, '.data/local.json')).toMatch(/^userToken in \.data\/local\.json is too short.*at least 32 random characters.*Do not delete the file/);
+    expect(identityProblem({ ...strong, agentToken: 'a'.repeat(31) }, '.data/local.json')).toMatch(/^agentToken in \.data\/local\.json is too short/);
+    expect(identityProblem({ ...strong, agentToken: undefined as unknown as string }, '.data/local.json')).toMatch(/^agentToken/);
+  });
+
+  it('is not one whose agent token is the person’s', () => {
+    expect(identityProblem({ ...strong, agentToken: strong.userToken }, '.data/local.json')).toMatch(/are the same, so an agent could do what only you may/);
   });
 });

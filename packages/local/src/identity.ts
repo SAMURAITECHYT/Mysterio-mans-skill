@@ -56,3 +56,23 @@ export function localVerifier(identity: Pick<Identity, 'userId' | 'userToken' | 
     },
   };
 }
+
+/** The shortest token that may guard an address other computers can reach. The ones made here have 43 characters. */
+const SHORTEST_TOKEN = 32;
+
+/**
+ * Why this identity must not guard an address other computers can reach, or null when it may. The tokens made here
+ * are 32 random bytes; a file edited by hand may hold anything, and on a network the token is all there is.
+ */
+export function identityProblem(identity: Identity, file: string): string | null {
+  for (const name of ['userToken', 'agentToken'] as const) {
+    const token: unknown = identity[name];
+    if (typeof token !== 'string' || token.length < SHORTEST_TOKEN) {
+      return `${name} in ${file} is too short to guard an address other computers can reach: it needs at least ${SHORTEST_TOKEN} random characters. Replace its value with a new one (node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))") and start again. Do not delete the file: it also holds what your videos and stored keys belong to.`;
+    }
+  }
+  if (identity.userToken === identity.agentToken) {
+    return `userToken and agentToken in ${file} are the same, so an agent could do what only you may (approve a video, make API keys). Replace agentToken with a new value (node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))") and start again.`;
+  }
+  return null;
+}
