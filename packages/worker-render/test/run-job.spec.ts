@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PipelineCommand } from '../src/commands';
 import { pipelineEnv, type RunCommand } from '../src/run-command';
 import { commandsFor, isQuickKind } from '../src/commands';
-import { runJob, timingsReport, type JobDeps } from '../src/run-job';
+import { runJob, timingsReport, type FirstVideoReport, type JobDeps } from '../src/run-job';
 
 const USER = '7b0b6a7e-5d1c-4a0e-9a53-0d6c3a1f2b10';
 let db: Db;
@@ -556,6 +556,34 @@ describe('a render job', () => {
     const job = await jobRow(id);
     expect(job.status).toBe('failed');
     expect(job.error).not.toContain('secret');
+  });
+
+  it('reports a project’s first video once, as made or failed, and no other job', async () => {
+    const reports: FirstVideoReport[] = [];
+    const reporting = { ...deps(), reportFirstVideo: async (report: FirstVideoReport) => void reports.push(report) };
+    const run = async (kind: 'make' | 'stills', exitCode: number | 'crash', video: string | null, input = {}) => {
+      behaviour = (dir) => {
+        if (video) writeFileSync(join(dir, 'out/cut.mp4'), video);
+        if (exitCode === 'crash') throw new Error('crashed');
+        return exitCode;
+      };
+      await runJob(reporting, await queueJob(kind, input));
+      return reports.splice(0);
+    };
+    const report = (outcome: FirstVideoReport['outcome'], isDraft = false) => [{ outcome, ownerId: USER, projectId, isDraft }];
+    const forgetVideo = () => db.updateTable('projects').set({ made_at: null }).where('id', '=', projectId).execute();
+
+    await forgetVideo();
+    expect(await run('stills', 1, null)).toEqual([]);
+    expect(await run('make', 1, null)).toEqual(report('failed'));
+    expect(await run('make', 'crash', null)).toEqual(report('failed'));
+    expect(await run('make', 0, 'first video', { scale: 0.5 })).toEqual(report('created', true));
+    expect(await run('make', 0, 'made again')).toEqual([]);
+    expect(await run('make', 1, null)).toEqual([]);
+
+    // A video that fails its quality check is still a video the user can watch.
+    await forgetVideo();
+    expect(await run('make', 1, 'not good enough')).toEqual(report('created'));
   });
 });
 

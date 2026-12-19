@@ -20,6 +20,15 @@ const NEXT_SCENE_WAITS_MS = 25_000;
 /** Where the cut of a project's latest draft is made ahead of its approval (draft.ts starts it, pipeline/graphics.mjs takes it over). */
 export const precutDir = (cacheDir: string, projectId: string) => join(cacheDir, 'precut', projectId);
 
+/** What became of a project's first video. */
+export interface FirstVideoReport {
+  outcome: 'created' | 'failed';
+  ownerId: string;
+  projectId: string;
+  /** Made at half size, to look at. */
+  isDraft: boolean;
+}
+
 export interface JobDeps {
   db: Db;
   storage: ObjectStorage;
@@ -49,6 +58,8 @@ export interface JobDeps {
   nextSceneWaitsMs?: number;
   /** End each job's log with how long every step took (JOB_TIMINGS=true). Off unless asked for: it is for whoever is making the pipeline faster. */
   timings?: boolean;
+  /** Told when a project's first video is made, or could not be (analytics.ts). Left out, nobody is told. Must not reject. */
+  reportFirstVideo?: (report: FirstVideoReport) => Promise<void>;
   log: { info: (details: object, message: string) => void; error: (details: object, message: string) => void };
 }
 
@@ -139,6 +150,8 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     approved: row.approved_revision !== null && (row.approved_revision === job.revision || row.made_at !== null),
   };
 
+  // Failed until there is a video; null for a job that does not make a project's first one.
+  let firstVideo: FirstVideoReport['outcome'] | null = job.kind === 'make' && row.made_at === null ? 'failed' : null;
   let workspace: Workspace | null = null;
   let output = '';
   let flushed = '';
@@ -384,6 +397,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
     // quality check: from here on the user's notes are applied without a new approval.
     if (job.kind === 'make' && files.includes('out/cut.mp4')) {
       await db.updateTable('projects').set({ made_at: new Date() }).where('id', '=', project.id).where('made_at', 'is', null).execute();
+      if (firstVideo) firstVideo = 'created';
     }
     if (exitCode === 0) {
       await finish('succeeded', { files, log });
@@ -399,5 +413,6 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
   } finally {
     clearInterval(ticker);
     if (workspace) await disposeWorkspace(deps, project.id, workspace).catch((error: unknown) => deps.log.error({ err: error, jobId }, 'could not clean up the workspace'));
+    if (firstVideo) await deps.reportFirstVideo?.({ outcome: firstVideo, ownerId: project.ownerId, projectId: project.id, isDraft: job.input.scale === 0.5 });
   }
 }
