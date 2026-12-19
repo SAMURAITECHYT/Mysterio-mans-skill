@@ -75,7 +75,7 @@
       "group": "Edit",
       "src": "clips/schedule_week.mp4",
       "portrait": true,
-      "description": "Her clips (cut from the shot itself) land in a Blotato week calendar, the header flips to \"Scheduled with Blotato\", and nine platform badges snap into a panel and get green checks. The platform marks are simple drawings, not the official logos.",
+      "description": "Her clips (cut from the shot itself) land in a Blotato week calendar, the header flips to \"Scheduled with Blotato\", and thirteen platform badges (Discord, Slack, Telegram and Google Business among them) snap into a panel and get green checks. The platform marks are simple drawings, not the official logos.",
       "usage": "{\"name\": \"schedule_week\", \"at\": 0, \"seconds\": 3, \"where\": \"all\", \"amount\": 1, \"props\": {\"title\": \"This week\", \"headline\": \"Scheduled with\", \"brand\": \"Blotato\", \"pill\": \"Post once. Go everywhere.\", \"url\": \"my.blotato.com / calendar\", \"label\": \"/edit schedule\"}}"
     },
     {

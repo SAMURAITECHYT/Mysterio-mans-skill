@@ -15,6 +15,8 @@
     "chart": "{title, unit, items: [[label, value], ...], figures}: bars. Real figures only; \"figures\": false draws the bars without numbers, for a chart that only illustrates (\"add some charts\")",
     "messages": "[[title, text], ...]: up to four notifications dropping in",
     "picture": "a file of the project, for example \"assets/photo.jpg\"",
+    "piece": "any piece of the library by its id, for what no other kind shows (a 3D scene, a Lottie animation, one you saved to a theme): \"three/bar-chart-3d\", with \"props\" (its options), \"theme\" (when it is in another theme than the video's) and \"place\": \"full\" (the whole screen, the default), \"card\" (the top half, the speaker below) or \"over\" (on the clip, where the piece puts itself)",
+    "only": "scene by scene: [] lays down the cut alone (zooms and captions), [3] fills in scene 3 with its entries and leaves every other scene as it is. {\"scene\": 3} with no graphic leaves scene 3 on the speaker's face. Left out, the whole storyboard is built at once",
     "accent": "the main colour, as #RRGGBB (default: the theme's own)",
     "theme": "default modern",
     "title": "the video's title (default: the first sentence)",

@@ -1,4 +1,4 @@
-import { lanesOf, sectionsOf, type Lane, type Section } from '../vendor/sections.js';
+import { lanesOf, sectionsOf, withoutItem, type Lane, type Section } from '../vendor/sections.js';
 import { buildFootageTimeline, buildTimeline, type Storyboard } from '../vendor/timeline.js';
 
 export interface Outline {
@@ -30,7 +30,7 @@ export function outlineOf(storyboard: Storyboard, context: { voice?: unknown; wo
       lanes = lanesOf(storyboard, timeline).map((lane) => ({
         id: lane.id,
         label: lane.label,
-        items: lane.items.slice(0, MAX_ITEMS).map(({ start, end, label, detail }) => ({ start, end, label: String(label), ...(detail ? { detail: String(detail) } : {}) })),
+        items: lane.items.slice(0, MAX_ITEMS).map(({ start, end, label, detail, ref }) => ({ start, end, label: String(label), ...(detail ? { detail: String(detail) } : {}), ...(ref ? { ref } : {}) })),
       }));
     } catch {
       // The rows are a convenience: a storyboard odd enough to break them still has its sections.
@@ -38,5 +38,18 @@ export function outlineOf(storyboard: Storyboard, context: { voice?: unknown; wo
     return { duration, sections, lanes };
   } catch {
     return NOTHING;
+  }
+}
+
+/**
+ * The storyboard with one item of its timeline taken out: a graphic, a layout, a zoom, an effect, a transition, a sound or a
+ * stretch of captions, named by its `ref` in the outline's lanes. Null when the timeline holds no such item.
+ */
+export function withoutTimelineItem(storyboard: Storyboard, ref: string): Storyboard | null {
+  if (!storyboard.footage) return null;
+  try {
+    return withoutItem(storyboard, buildFootageTimeline(storyboard), ref);
+  } catch {
+    return null; // a storyboard that cannot be laid out has no timeline to take anything from
   }
 }

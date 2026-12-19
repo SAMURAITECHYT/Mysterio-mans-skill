@@ -111,7 +111,7 @@ describe('rendering through MCP', () => {
     await call('contentskills_create_project', { name: 'unapproved', storyboard: faceless });
     const refused = await call('contentskills_start_job', { name: 'unapproved', kind: 'make' });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain('only made from a storyboard the user approved');
+    expect(refused.text).toContain('Only the user can have the video made');
   });
 });
 

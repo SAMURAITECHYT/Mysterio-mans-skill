@@ -48,6 +48,13 @@ def verify_pinned(model_dir, name, *, remove_on_failure=False):
     if not spec:
         return
     base = Path(model_dir)
+    # What the loader reads when it is there, in place of a file checked below (vocabulary.json comes before
+    # vocabulary.txt) or beside them (preprocessor_config.json): a folder holding one is not the pinned model.
+    extra = sorted(p.name for p in base.iterdir() if (p.name == 'preprocessor_config.json' or p.name.startswith('vocabulary.')) and p.name not in spec['files'])
+    if extra:
+        if remove_on_failure:
+            shutil.rmtree(base, ignore_errors=True)
+        sys.exit(f'Whisper model "{name}" in {base} holds "{extra[0]}", which is not part of the pinned model and would be read in place of a verified file. Refusing to load unverified model.')
     for filename, expected in spec['files'].items():
         target = base / filename
         if not target.is_file():
@@ -73,7 +80,11 @@ def load_model(name, models):
             cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=True)
         except Exception:
             print(f'Downloading the pinned {name} speech model ({spec["revision"][:12]}) into {models} (once)…')
-            cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
+            try:
+                cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
+            except Exception as error:
+                what = 'for languages other than English ' if name == 'small' else ''
+                sys.exit(f'The speech model {what}("{name}", about 480 MB) is not on this computer yet and could not be downloaded from huggingface.co ({type(error).__name__}). It is fetched once: check the internet connection and try again.')
             fresh = True
         verify_pinned(cached, name, remove_on_failure=fresh)
         return WhisperModel(str(cached), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)

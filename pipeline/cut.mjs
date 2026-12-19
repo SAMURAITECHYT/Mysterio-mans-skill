@@ -25,11 +25,12 @@ import {fileURLToPath} from 'node:url';
 import {root} from './check.mjs';
 import {effectsPython, transcribePython, transcribeModels} from './tools.mjs';
 import {houseLufs, settings} from './settings.mjs';
-import {languageOf} from './timeline.js';
+import {languageOf, languageProblem} from './timeline.js';
 
 const languages = JSON.parse(readFileSync(join(root, 'pipeline/languages.json'), 'utf8'));
 
-/** The video's language for a project: its storyboard's "language", else CONTENTSKILLS_LANGUAGE, else settings me.language, else en-US. */
+/** The video's language for a project: its storyboard's "language", else CONTENTSKILLS_LANGUAGE, else settings me.language, else en-US.
+ *  A code that is not one stops the command here, in a sentence. */
 export function projectLanguage(project) {
   let storyboard = null;
   if (project) {
@@ -37,9 +38,10 @@ export function projectLanguage(project) {
     if (existsSync(file)) try { storyboard = JSON.parse(readFileSync(file, 'utf8')); } catch { /* broken or partial storyboard: fall back */ }
   }
   const fromStoryboard = typeof storyboard?.language === 'string' && storyboard.language.trim() ? storyboard.language.trim() : null;
-  if (fromStoryboard) return fromStoryboard;
   const fromEnv = typeof process.env.CONTENTSKILLS_LANGUAGE === 'string' && process.env.CONTENTSKILLS_LANGUAGE.trim() ? process.env.CONTENTSKILLS_LANGUAGE.trim() : null;
-  return fromEnv ?? languageOf(null, settings());
+  const code = fromStoryboard ?? fromEnv ?? languageOf(null, settings());
+  spokenCode(code, fromStoryboard ? 'language' : fromEnv ? 'CONTENTSKILLS_LANGUAGE' : 'me.language');
+  return code;
 }
 
 const FADE = .008, HIGHPASS = 'highpass=f=80', CEILING = -1.5, CEILING_MARGIN = 1;
@@ -53,16 +55,25 @@ export function measureLoudness(file, filters = [], target = '') {
   return JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1));
 }
 export const whisperCode = (code = 'en-US') => languages[code]?.whisper ?? code.split('-')[0];
+/** The transcriber's code for a language someone asked for (a flag, CONTENTSKILLS_LANGUAGE, a storyboard, the settings).
+ *  A code that is not one ("pt_br", "zz-ZZ", "../x") is refused here, in a sentence, before a speech model is loaded or
+ *  anything of it reaches a command line. */
+export function spokenCode(code, field = 'language') {
+  const problem = languageProblem(code, field);
+  if (problem) throw Error(problem);
+  return whisperCode(code);
+}
 
 /** True when a cached transcript file exists and matches `language`.
- *  A transcript without a `language` field is kept unless it was produced by an English-only Whisper model (`*.en`),
- *  so user-supplied word files are not overwritten while legacy `small.en` caches re-transcribe for non-English videos. */
+ *  A transcript without a `language` field is kept unless it was produced by an English-only model (Whisper `*.en`, or
+ *  the Parakeet of the instant draft), so user-supplied word files are not overwritten while words heard as English
+ *  before a video had a language are heard again for a video in another one. */
 export function transcriptMatchesLanguage(file, language) {
   if (!existsSync(file)) return false;
   try {
     const data = JSON.parse(readFileSync(file, 'utf8'));
     if (typeof data.language === 'string' && data.language.trim()) return data.language.trim() === whisperCode(language);
-    if (typeof data.transcriber === 'string' && /\.en\b/.test(data.transcriber)) return whisperCode(language) === 'en';
+    if (typeof data.transcriber === 'string' && /\.en\b|\bparakeet-tdt-0\.6b-v2\b/.test(data.transcriber)) return whisperCode(language) === 'en';
     return true;
   } catch { return false; }
 }
@@ -70,7 +81,7 @@ export function transcriptMatchesLanguage(file, language) {
 /** Transcribe a recording locally into {words: [{text, start, end}]}. */
 export function transcribe(video, output, {flags = [], quiet = false, language} = {}) {
   const code = language || process.env.CONTENTSKILLS_LANGUAGE || settings().me?.language || 'en-US';
-  const whisper = whisperCode(code);
+  const whisper = spokenCode(code);
   const langFlags = flags.includes('--language') ? [] : ['--language', whisper];
   const r = spawnSync(transcribePython(), [join(root, 'pipeline/transcribe.py'), video, output, transcribeModels(), ...flags, ...langFlags], {stdio: ['ignore', quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit']});
   if (r.status !== 0) throw Error('Transcribing failed.');

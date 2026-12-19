@@ -1,14 +1,16 @@
-"""schedule_week: her clips land in a Blotato week calendar and nine platform badges get their checks. Original work.
+"""schedule_week: her clips land in a Blotato week calendar and thirteen platform badges get their checks. Original work.
 
 The room turns into Blotato's dark violet (magenta glow left, violet glow right). A calendar window ("my.blotato.com /
 calendar") swings up behind her; nine of her clips fly into the week grid, each with a platform badge. At the payoff the
 header turns over from "This week" to "Scheduled with Blotato" with the logo, the badges burst off the cards, swing in a
-garland under her chin and snap into a "9 platforms" panel, where each gets a green check; a "Post once. Go everywhere."
+garland under her chin and snap into a "13 platforms" panel, where each gets a green check; a "Post once. Go everywhere."
 pill rises. She is scaled down to the lower left and relit violet with a pink rim.
 
 The clip thumbnails are crops of the input frame itself, so it works on any footage. The platform marks are our own simple
 drawings, not the official logo files. The calendar is an illustration in Blotato's look, not a screenshot of the app.
-Blotato posts to these nine (and more): Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Threads, Pinterest, Bluesky.
+Blotato posts to these thirteen: Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Threads, Pinterest, Bluesky, Discord,
+Slack, Telegram and Google Business. One more is a line in PLAT, a drawing in mark(), a place in PLACE, SLOT and ROUND, and
+a card for it to leave from (STAMP).
 
 Options: title ("This week"), headline ("Scheduled with"), brand ("Blotato"), pill ("Post once. Go everywhere."),
 url ("my.blotato.com / calendar"), label.
@@ -140,11 +142,42 @@ def mark(d, name):
     elif name == 'bluesky':
         for p in path_pts('M0 -5C-4 -13 -15 -25 -24 -28C-30 -30 -31 -25 -30 -18C-29 -9 -28 -2 -18 -1C-13 -0.5 -11 -1 -9 -1.5C-20 0 -27 5 -18 15C-9 25 -3 16 0 7C3 16 9 25 18 15C27 5 20 0 9 -1.5C11 -1 13 -0.5 18 -1C28 -2 29 -9 30 -18C31 -25 30 -30 24 -28C15 -25 4 -13 0 -5Z', 10): d.polygon(U(p), fill=wh)
 
+    elif name == 'discord':
+        for p in path_pts('M-11 -22C-17 -21 -21 -19.5 -25 -17.5C-32 -7 -34 4 -33 15C-27 19.5 -21 22 -15.5 23.5L-11.5 17.5C-4 20 4 20 11.5 17.5L15.5 23.5C21 22 27 19.5 33 15C34 4 32 -7 25 -17.5C21 -19.5 17 -21 11 -22L9 -18.5C3 -19.5 -3 -19.5 -9 -18.5Z'): d.polygon(U(p), fill=wh)
+        for x in (-11, 11): d.ellipse(U([(x - 5.4, -3.4)])[0] + U([(x + 5.4, 8.6)])[0], fill=(88, 101, 242, 255))
+    elif name == 'slack':                                          # four bars turning round the middle, each with its drop (square on the inner corner)
+        n, g = 11, 1.4; m, o, far = g + n, 3 * g + n, 3 * g + 2 * n        # a bar's width, half the gap; a bar's far side, a drop's two sides
+        for col, b, p, c in (((224, 30, 90, 255), (-m, g, -g, far), (-far, g, -o, m), (1, 0)), ((54, 197, 240, 255), (-far, -m, -g, -g), (-m, -far, -g, -o), (1, 1)),
+                             ((46, 182, 125, 255), (g, -far, m, -g), (o, -m, far, -g), (0, 1)), ((236, 178, 46, 255), (g, g, far, m), (g, o, m, far), (0, 0))):
+            d.rounded_rectangle(U([b[:2]])[0] + U([b[2:]])[0], radius=n / 2 * S2, fill=col)
+            d.ellipse(U([p[:2]])[0] + U([p[2:]])[0], fill=col)
+            x, y = p[0] + (c[0] * n / 2), p[1] + (c[1] * n / 2); d.rectangle(U([(x, y)])[0] + U([(x + n / 2, y + n / 2)])[0], fill=col)
+    elif name == 'telegram':
+        plane = U([(-32, -1), (27, -25), (17, 25), (0, 12), (-8.5, 20), (-10.5, 6), (15, -14), (-15, 3.5)])
+        d.polygon(plane, fill=wh); d.line(plane + plane[:2], fill=wh, width=int(2.4 * S2), joint='curve')
+    elif name == 'googlebusiness':                                 # a shop: a scalloped awning over a window and a door
+        blue = (66, 133, 244, 255); w = 15
+        d.rounded_rectangle(U([(-24, -6)])[0] + U([(24, 27)])[0], radius=3.5 * S2, fill=wh)
+        for rr, col in ((w / 2 + 3, blue), (w / 2 - .7, wh)):
+            for k in range(4): x = (k - 1.5) * w; d.ellipse(U([(x - rr, -5 - rr)])[0] + U([(x + rr, -5 + rr)])[0], fill=col)
+        for k in range(4):
+            a, b = (k - 2) * w, (k - 1) * w
+            d.polygon(U([(a * .8 + .7, -27), (b * .8 - .7, -27), (b - .7, -5), (a + .7, -5)]), fill=wh)
+        d.rectangle(U([(-17, 10)])[0] + U([(-1, 20)])[0], fill=blue); d.rectangle(U([(6, 10)])[0] + U([(17, 27.5)])[0], fill=blue)
 
-# name, badge fill, trail colour; in panel order
+
+# name, badge fill, trail colour
 PLAT = [('instagram', 'ig', (217, 86, 138)), ('tiktok', (17, 17, 17), (233, 220, 255)), ('youtube', (255, 0, 51), (255, 0, 51)),
         ('x', (11, 11, 11), (233, 220, 255)), ('linkedin', (10, 102, 194), (10, 102, 194)), ('facebook', (24, 119, 242), (24, 119, 242)),
-        ('threads', (16, 16, 16), (233, 220, 255)), ('pinterest', (230, 0, 35), (230, 0, 35)), ('bluesky', (17, 133, 254), (17, 133, 254))]
+        ('threads', (16, 16, 16), (233, 220, 255)), ('pinterest', (230, 0, 35), (230, 0, 35)), ('bluesky', (17, 133, 254), (17, 133, 254)),
+        ('discord', (88, 101, 242), (88, 101, 242)), ('slack', (255, 255, 255), (236, 178, 46)), ('telegram', (38, 165, 228), (38, 165, 228)),
+        ('googlebusiness', (66, 133, 244), (66, 133, 244))]
+N = len(PLAT)
+# the panel (centre, size) and its badges (scale): rows of three and two, so thirteen fit together; which place each network takes
+PX, PY, PW, PH, BS = 748, 1061, 430, 650, .87
+ROW0 = 178                                    # the first row, from the panel's top
+PLACE = [(c * 130, r * 100) for r, row in enumerate(((-1, 0, 1), (-.5, .5), (-1, 0, 1), (-.5, .5), (-1, 0, 1))) for c in row]
+SLOT = [0, 1, 2, 3, 4, 5, 6, 7, 10, 8, 9, 11, 12]
 
 
 @lru_cache(maxsize=16)
@@ -285,17 +318,17 @@ def logo_img(w=322):
 
 @lru_cache(maxsize=4)
 def panel_img():
-    P_ = _vgrad(452, 566, [(0, (53, 35, 95)), (.5, (35, 22, 74)), (1, (25, 15, 54))], 165); P_.putalpha(_rr(452, 566, 40))
+    P_ = _vgrad(PW, PH, [(0, (53, 35, 95)), (.5, (35, 22, 74)), (1, (25, 15, 54))], 165); P_.putalpha(_rr(PW, PH, 40))
     d = ImageDraw.Draw(P_)
-    d.rounded_rectangle((1, 1, 450, 564), radius=40, outline=(255, 86, 168, 158), width=4)
-    d.line((40, 4, 412, 4), fill=(255, 214, 240, 77), width=5)
-    for i in range(9):
-        x, y = 226 + (i % 3 - 1) * 142, 188 + (i // 3) * 142
-        d.ellipse((x - 62, y - 62, x + 62, y + 62), fill=(9, 4, 24, 184), outline=(177, 59, 255, 92), width=2)
-    pad = 80; G_ = Image.new('RGBA', (452 + 2 * pad, 566 + 2 * pad), (0, 0, 0, 0))
-    gl = Image.new('L', G_.size, 0); ImageDraw.Draw(gl).rounded_rectangle((pad, pad, pad + 451, pad + 565), radius=40, fill=int(255 * .42))
+    d.rounded_rectangle((1, 1, PW - 2, PH - 2), radius=40, outline=(255, 86, 168, 158), width=4)
+    d.line((40, 4, PW - 40, 4), fill=(255, 214, 240, 77), width=5)
+    for dx, dy in PLACE:
+        x, y = PW / 2 + dx, ROW0 + dy
+        d.ellipse((x - 54, y - 54, x + 54, y + 54), fill=(9, 4, 24, 184), outline=(177, 59, 255, 92), width=2)
+    pad = 80; G_ = Image.new('RGBA', (PW + 2 * pad, PH + 2 * pad), (0, 0, 0, 0))
+    gl = Image.new('L', G_.size, 0); ImageDraw.Draw(gl).rounded_rectangle((pad, pad, pad + PW - 1, pad + PH - 1), radius=40, fill=int(255 * .42))
     gl = Image.fromarray(cv2.GaussianBlur(np.asarray(gl), (0, 0), 30)); G_.paste((224, 44, 190, 255), (0, 0), gl)
-    sh = Image.new('L', G_.size, 0); ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 40, pad + 451, pad + 565 + 40), radius=40, fill=int(255 * .7))
+    sh = Image.new('L', G_.size, 0); ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 40, pad + PW - 1, pad + PH + 39), radius=40, fill=int(255 * .7))
     sh = Image.fromarray(cv2.GaussianBlur(np.asarray(sh), (0, 0), 30)); G_.paste((2, 0, 12, 255), (0, 0), sh)
     G_.alpha_composite(P_, (pad, pad)); return G_
 
@@ -338,15 +371,17 @@ EDGE = (np.clip(xx / 70, 0, 1) * np.clip((W - xx) / 70, 0, 1) * np.clip((H - yy)
 
 # ---------------------------------------------------------------- the badges' garland (pure function of time)
 OX, OY, RX, RY = 540, 905, 408, 640
-ARC = [40, 51, 62, 84, 95, 73, 128, 117, 106]            # a garland that hangs below her chin
-def DEST(i): return (762 + (i % 3 - 1) * 142, 994 + (i // 3) * 142)
+ROUND = [0, 1, 2, 9, 5, 10, 3, 4, 11, 8, 12, 7, 6]       # the networks in the order they hang, right to left
+ARC = [34 + 8.5 * ROUND.index(i) for i in range(N)]      # a garland that hangs below her chin
+def DEST(i): return (PX + PLACE[SLOT[i]][0], PY - PH / 2 + ROW0 + PLACE[SLOT[i]][1])
 STAMP = {}
 for _c, _r, _t, _p, _k, _f in CARDS: STAMP[_p] = (cx_(_c) - 61 + 101, cy_(_r) - 100 + 181)
+for _new, _from in ((9, 3), (10, 5), (11, 1), (12, 2)): STAMP[_new] = STAMP[_from]      # nine cards, thirteen networks: four cards send two
 def _pol(pt, near):
     X, Y = (pt[0] - OX) / RX, (pt[1] - OY) / RY; a = math.degrees(math.atan2(Y, X))
     if near > 120 and a < 0: a += 360
     return a, math.hypot(X, Y)
-G = [dict(s=_pol(STAMP[i], ARC[i]), d=_pol(DEST(i), 0), t=1.69 + [0, .01, .02, .03, .02, .03, 0, .01, .02][i], b=1.91 + [0, .02, .04, .06, .10, .08, .16, .14, .12][i]) for i in range(9)]
+G = [dict(s=_pol(STAMP[i], ARC[i]), d=_pol(DEST(i), 0), t=1.69 + .003 * ROUND.index(i), b=1.86 + .011 * SLOT[i]) for i in range(N)]
 FLY, SNAP = .22, .26
 def bpos(i, T, drop=0.):
     g = G[i]; u = p3o((T - g['t']) / FLY); drift = 4 * clamp((T - g['t']) / .4)
@@ -545,20 +580,20 @@ class Effect:
         # ------------------------------------------------ the panel, the badges and the front cards
         if T >= 1.74:
             pq = clamp((T - 1.74) / .38); ps_ = .35 + .65 * bout(pq, 1.3); ry = -30 * (1 - bout(pq, 1.3)); rot = 6 * (1 - bout(pq, 1.3))
-            put(front, panel_img(), 536 + 226, 806 + 283, ps_ * 2300 / 2240, rot, max(.1, math.cos(math.radians(ry))))
-            cq = bout((T - 1.82) / .4, 2); cimg = count_img('9', 'platforms', 1)
-            put(front, cimg, 762, 806 + 20 + 46 + 6, (.8 + .2 * cq) * ps_, rot, max(.1, math.cos(math.radians(ry))))
+            put(front, panel_img(), PX, PY, ps_ * 2300 / 2240, rot, max(.1, math.cos(math.radians(ry))))
+            cq = bout((T - 1.82) / .4, 2); cimg = count_img(str(N), 'platforms', .86)
+            put(front, cimg, PX, PY - PH / 2 + 66, (.8 + .2 * cq) * ps_, rot, max(.1, math.cos(math.radians(ry))))
         if T >= 1.69:
             drop = max(0., fyt + fh * H * PS / 2 + 50 - 1316)          # the garland hangs below her chin, whatever the framing
             fd = ImageDraw.Draw(front)
-            for i in range(9):
+            for i in range(N):
                 g = G[i]; qx, qy = bpos(i, T, drop); u = clamp((T - g['t']) / FLY); v = clamp((T - g['b']) / SNAP)
-                s = (.5 + .5 * p3o(u)) * (1 + .26 * p3o(u) * (1 - v ** 3)); land = g['b'] + SNAP
+                s = (.5 + .5 * p3o(u)) * (1 + .14 * p3o(u) * (1 - v ** 3)); land = g['b'] + SNAP
                 if v >= 1: w_ = T - land; s = 1 - .17 * math.exp(-w_ * 13) * math.cos(w_ * 34)
-                c, r = i % 3, i // 3; rt = 2.46 + (c + r) * .055
+                rt = 2.46 + SLOT[i] * .022
                 wv = clamp((T - rt) / .34) if T < rt + .4 else clamp((((T - rt) % 1.9)) / .34)
                 s *= 1 + .14 * math.sin(math.pi * wv)
-                rot = math.sin(math.pi * p3o(u)) * (30 if i > 5 else -30)
+                rot = math.sin(math.pi * p3o(u)) * (30 if ARC[i] > 100 else -30); s *= BS
                 if v < 1:                                                  # comet trail
                     pts = [bpos(i, T - .105 * (1 - n / 8), drop) for n in range(9)]
                     L_ = sum(math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1]) for n in range(1, 9))
@@ -568,11 +603,11 @@ class Effect:
                             wdt = 47 * s * (n / 8) ** .9
                             fd.line([pts[n - 1], pts[n]], fill=tc + (int(150 * al * (n / 8) ** 1.5),), width=max(1, int(wdt)))
                 if 0 < wv < 1:
-                    rr = 62 + 30 * p2o(wv)
+                    rr = 54 + 26 * p2o(wv)
                     fd.ellipse((qx - rr, qy - rr, qx + rr, qy + rr), outline=CHECK + (int(230 * (1 - wv)),), width=max(1, int(10 * (1 - wv) + 1)))
                 put(front, badge(i), qx, qy, s, rot)
                 kq = clamp((T - land - .05) / .24)
-                if kq > 0: put(front, tick(), qx + 47 * s, qy + 45 * s, (bout(kq, 1.70158) * (1 + .3 * math.sin(math.pi * wv))) * 56 / 126)
+                if kq > 0: put(front, tick(), qx + 47 * s, qy + 45 * s, (bout(kq, 1.70158) * (1 + .3 * math.sin(math.pi * wv))) * 42 / 126)
         fc, fa = warp_layer(front, homography(T, 0.))
         # badges that cross her face on their way pass behind her head
         prot = np.zeros((H // 4, W // 4), np.float32)

@@ -53,11 +53,14 @@ which the rough draft fills in.
 - **Language.** `"language"` (a locale code: `"en-US"`, `"pt-BR"`, `"es-MX"`, …) at the top of a storyboard says what the
   video is written and spoken in: narration, titles, captions and on-screen text are all in it. Without it the video uses
   the user's own language (`me.language` in settings, set on the Settings page), and without that, `"en-US"`. Known
-  languages and their Whisper codes live in `pipeline/languages.json`; the check refuses a malformed code. Speech
-  transcription (`cut`, `footage`, recorded `voice`) and the listening check in `qa` all read the storyboard's `"language"`
-  first (falling back to `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the
-  pinned, SHA-256-verified multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English
-  transcription into `.tools/transcribe-models`) for other languages.
+  languages and their Whisper codes live in `pipeline/languages.json`; the check refuses a malformed code, and so does
+  every step that hears speech, before it loads a model. Speech transcription (`cut`, `footage`, `transcribe`, recorded
+  `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
+  `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
+  multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
+  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
+  the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
   word timings. Until then, timing is estimated from the word count. Only shots whose line
   changed are re-narrated. The built-in Kokoro voice (`"provider": "kokoro"`, offline, free) follows the video's
@@ -163,7 +166,13 @@ small mushroom presenter talking along at the bottom.
    `voice/voice.json`, which the voice job writes; `contentskills_list_files {name, prefix: "voice/"}` links it): a stamp, a tile, a tick. `"lead": 0` makes each cut land on the first word; `"emphasis"` marks
    the caption words; `"camera"` adds a slow push and a kick on stressed words; `"sounds"` puts an effect on each beat.
 5. **Extras.** A music bed goes under the voice with `"music": {"name": "<id>"}` once the user has added one of their own (none ship): `contentskills_add_music`, or "Connect and settings" in the web app. `"presenter": {"name": "mushroom", …}` is the
-   character: its mouth follows the narration, and `room` scales the graphics so they sit above it. The hook's wall of
+   character: its mouth follows the narration, and `room` scales the graphics so they sit above it; on a light background
+   give it `"shadow": 0.16` (default 0.45). Give it `acts` and
+   it acts with its whole body, timed to the words: `"acts": [{"at": 0.1, "do": "wave"}, {"at": 2.6, "do": "point", "to": [845, 1200]},
+   {"at": 4, "do": "cheer"}]`, where `at` is the second the gesture lands and `to` the place in the frame it aims at
+   (`point`, `press`, `look`). The others are `talk`, `idle`, `cheer`, `shrug`, `search`, `count` (`n`), `ouch`, `clap`, `relax`,
+   `phone`, `thumbs`, `present` and `you`. `"spots": [{"at": 3, "x": 560, "walk": 0.8}]` makes it walk there, or leap
+   without `walk`. Pick the gesture that shows what is being said, and let it touch or point at the graphic. The hook's wall of
    clips is made from the user's own videos (in the example by a local `make-clips.sh`; here, upload the clips to `assets/`).
 6. **Audition and check.** Save the storyboard (the check runs), then job kind `stills`: one image per shot, candidates side by side.
 7. **Project page, approval, make.** The user watches the storyboard on `/projects/<name>`, leaves a note

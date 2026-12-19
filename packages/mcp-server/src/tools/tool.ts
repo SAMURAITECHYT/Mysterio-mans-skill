@@ -6,6 +6,8 @@ export interface ToolContext {
   api: ApiClient<ApiSpec>;
   /** Address of the web app, for links the user is sent to. */
   webUrl: string;
+  /** How long a tool that waits for the user waits in one call, when not its own time. Tests shorten it. */
+  watchMs?: number;
 }
 
 /** Thrown by a tool to tell the model what went wrong, in words it can act on. */
