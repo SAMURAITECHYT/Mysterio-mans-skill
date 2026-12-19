@@ -5,6 +5,7 @@ import { createSupabaseStorage } from '@contentskills/storage';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pino from 'pino';
+import { makeFirstVideoReporter } from './analytics';
 import { startEgressProxy } from './egress-proxy';
 import { runPipelineCommand } from './run-command';
 import { runJob } from './run-job';
@@ -28,6 +29,9 @@ const env = readEnv({
   ALLOW_THEME_PYTHON: { required: false, default: 'false' },
   // End each job's log with how long every step took. For whoever is making the pipeline faster.
   JOB_TIMINGS: { required: false, default: 'false' },
+  // Counts first videos in your own PostHog project. Empty, nothing is sent anywhere.
+  POSTHOG_KEY: { required: false },
+  POSTHOG_HOST: { required: false, default: 'https://us.i.posthog.com' },
   LOG_LEVEL: { required: false, default: 'info' },
   NODE_ENV: { required: false, default: 'development' },
 });
@@ -55,6 +59,7 @@ const deps = {
   commandTimeoutMs: Number(env.JOB_TIMEOUT_MINUTES) * 60_000,
   allowThemePython: env.ALLOW_THEME_PYTHON === 'true',
   timings: env.JOB_TIMINGS === 'true',
+  reportFirstVideo: env.POSTHOG_KEY ? makeFirstVideoReporter({ key: env.POSTHOG_KEY, host: env.POSTHOG_HOST, log }) : undefined,
   builtinThemes: await builtinThemesOf(pipelineDir),
   musicCatalog: existsSync(resolve(pipelineDir, 'library/_shared/music/catalog.json')) ? readFileSync(resolve(pipelineDir, 'library/_shared/music/catalog.json'), 'utf8') : undefined,
   log,
@@ -66,7 +71,7 @@ const worker = createJobWorker(env.REDIS_URL, RENDER_QUEUE, async (message) => r
   concurrency: 1,
   rejectUnauthorized: env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false',
 });
-worker.on('ready', () => log.info({ queue: RENDER_QUEUE, pipelineDir, egressProxy: egress.url }, 'render worker ready'));
+worker.on('ready', () => log.info({ queue: RENDER_QUEUE, pipelineDir, egressProxy: egress.url, countsVideos: Boolean(env.POSTHOG_KEY) }, 'render worker ready'));
 worker.on('error', (error) => log.error({ err: error }, 'worker error'));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
