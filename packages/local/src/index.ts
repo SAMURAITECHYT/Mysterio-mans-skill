@@ -20,6 +20,7 @@ import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
 import { localMcpConfig, loadLocalConfig } from './config';
 import { identityProblem, loadIdentity, localVerifier } from './identity';
 import { writePrivateJson } from './private-config';
+import { webEnvironment, webStart } from './web';
 import { createFileStorage } from '@contentskills/storage';
 import { isInstantKind, isQuickKind } from '@contentskills/worker-render/commands';
 import { startEgressProxy } from '@contentskills/worker-render/egress-proxy';
@@ -280,29 +281,32 @@ const listener = spawn(process.execPath, [join(pipelineDir, 'pipeline/instant.mj
 process.on('exit', () => void listener.kill());
 
 // --- The web app, told there is nobody to sign in
-const webEnv = {
-  ...process.env,
-  NEXT_PUBLIC_API_URL: url('api'),
-  NEXT_PUBLIC_PREVIEW_URL: url('preview'),
-  MCP_URL: url('mcp'),
-  WEB_URL: url('web'),
-} as NodeJS.ProcessEnv;
-delete webEnv.NEXT_PUBLIC_LOCAL_TOKEN;
-delete webEnv.NEXT_PUBLIC_LOCAL_MODE;
-delete webEnv.NEXT_PUBLIC_REMOTE_ACCESS;
-delete webEnv.CONTENTSKILLS_REMOTE_TOKEN;
-if (remoteAccess) {
-  webEnv.NEXT_PUBLIC_REMOTE_ACCESS = 'true';
-} else {
-  webEnv.NEXT_PUBLIC_LOCAL_MODE = 'true';
-  webEnv.NEXT_PUBLIC_LOCAL_TOKEN = identity.userToken;
+const webEnv = webEnvironment(config, identity.userToken, process.env);
+const next = (...args: string[]) =>
+  spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', ...args], {
+    cwd: join(root, 'packages/web'),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: process.platform === 'win32',
+    env: webEnv,
+  });
+const start = webStart(config, process.env.NODE_ENV);
+if (start.build) {
+  // An address other computers can reach is never given the development server (see webStart).
+  say('  building the web app for its public address…');
+  const build = next('build');
+  let output = '';
+  const keep = (chunk: Buffer) => {
+    output = `${output}${chunk.toString('utf8')}`.slice(-4000);
+  };
+  build.stdout.on('data', keep);
+  build.stderr.on('data', keep);
+  const code = await new Promise<number | null>((done) => build.on('exit', done).on('error', () => done(1)));
+  if (code !== 0) {
+    console.error(`${output}\nThe web app could not be built, so nothing was put on the public address. Fix what is said above and run npm start again.`);
+    process.exit(1);
+  }
 }
-const web = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', process.env.NODE_ENV === 'production' ? 'start' : 'dev', '--port', String(PORTS.web), '--hostname', HOST], {
-  cwd: join(root, 'packages/web'),
-  stdio: ['ignore', 'pipe', 'pipe'],
-  shell: process.platform === 'win32',
-  env: webEnv,
-});
+const web = next(start.serve, '--port', String(PORTS.web), '--hostname', HOST);
 let ready = false;
 const onWeb = (chunk: Buffer) => {
   const text = chunk.toString('utf8');
