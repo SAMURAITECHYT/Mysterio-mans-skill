@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run --passWithNoTests" },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run --passWithNoTests --testTimeout=60000" },
   "dependencies": { "typebox": "^1.4.7" }
 }

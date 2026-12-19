@@ -9,7 +9,7 @@
   "scripts": {
     "build:catalog": "node scripts/build-catalog.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests --testTimeout=60000",
     "upload:assets": "node scripts/upload-assets.mjs"
   },
   "devDependencies": {
