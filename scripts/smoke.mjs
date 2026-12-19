@@ -168,7 +168,7 @@ try {
   step = 'Approval belongs to the person';
   console.log(step);
   const refused = await tool(key, 'contentskills_start_job', { name: PROJECT, kind: 'make' });
-  expect(refused.error?.includes('approved'), 'the video is refused before approval');
+  expect(refused.error?.includes('approval_required'), 'the video is refused before approval');
   expect((await api('POST', `/v1/projects/${PROJECT}/approval`, { token: key ?? LOCAL.agentToken, body: { revision: saved.revision } })).status === 403, 'the agent cannot approve');
   expect((await api('POST', `/v1/projects/${PROJECT}/approval`, { token: session, body: { revision: saved.revision } })).data?.approval?.approved, 'the person can');
 
