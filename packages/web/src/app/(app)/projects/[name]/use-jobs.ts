@@ -50,6 +50,7 @@ const WORDS: Record<JobKind, string> = {
   example: 'Copying the example',
   draft: 'Cutting mistakes and silences',
   graphics: 'Adding the graphics',
+  thumbnails: 'Picking thumbnail frames',
 };
 
 /** A preview that names no scene draws every one that changed since. */

@@ -13,6 +13,7 @@ function jobReport(job: Job, context: ToolContext) {
   else if (job.kind === 'draft') next = `The cut is ready to look at: mistakes and silences are out, with one plain picture per sentence. If the user asked for the edit with graphics, plan them now from the scenes in "log", as an editor would: what the viewer sees at each moment (the "talking-head" entry of contentskills_list_templates says what a plan's "scenes" hold). How much goes on screen is what they asked for: minimal puts something only on the moments that need it, nothing said puts something on most scenes, "lots" on nearly every one; a thing they name is shown as that thing (sirens as police lights, charts as a chart). Then start "graphics" with a "spec" of their look ("theme", "accent", "effects" "lots" or "some" for the template's own cuts and transitions), their words as "request", and your "scenes". It takes seconds. If they only asked to see the cut, send them to ${context.webUrl}/projects/${job.project} and stop; start "graphics" when they say the cut is right. To change the cut, start "draft" again with "drop" or "keep" (word numbers are in "log" and draft.json).`;
   else if (job.kind === 'graphics') next = `The graphics are in. ${context.webUrl}/projects/${job.project} plays the video as it is. Going scene by scene: after scene 1, send the others together the same way ("only" in "spec"). When every scene is in, send the user there and stop: the video is made when they click "Make the video". To change a scene, send it again: the cut is not made again.`;
   else if (job.kind === 'make') next = `The video is made. Send the user to ${context.webUrl}/projects/${job.project} to watch it.`;
+  else if (job.kind === 'thumbnails') next = `The shortlist is ready. Open out/thumbnails/sheet.jpg from "outputs" and look at it: every frame on it has its number and its time, and "log" says why each one is there. Tell the user which numbers you would pick and why, then let them choose: the shortlist is measured (sharp, steady, well lit, a face in frame), the pick is a judgment, and it is theirs. Number N is the file out/thumbnails/NN.jpg (7 is 07.jpg), the frame at the video's full size, with its link in "outputs". They can see the frames at ${context.webUrl}/projects/${job.project} under "Details", "What was made".`;
   else next = 'Done. Look at the outputs before going on.';
   return {
     jobId: job.id,
@@ -24,7 +25,7 @@ function jobReport(job: Job, context: ToolContext) {
     // Links expire after an hour; fetch the job again for fresh ones.
     outputs: job.outputs.map((file) => ({ path: file.path, url: file.url, contentType: file.contentType, bytes: file.bytes })),
     // The log is the answer for a failed job, and for a cut that only lists what it would remove.
-    ...(job.status === 'failed' || job.kind === 'cut' || job.kind === 'draft' || job.kind === 'graphics' || job.kind === 'pace' || job.kind === 'qa' || job.kind === 'transcribe' || job.kind === 'voice' ? { log: job.log?.slice(-6000) ?? null } : {}),
+    ...(job.status === 'failed' || job.kind === 'cut' || job.kind === 'draft' || job.kind === 'graphics' || job.kind === 'pace' || job.kind === 'qa' || job.kind === 'thumbnails' || job.kind === 'transcribe' || job.kind === 'voice' ? { log: job.log?.slice(-6000) ?? null } : {}),
     next,
   };
 }
@@ -66,7 +67,7 @@ const completeUpload = defineTool({
 const listFiles = defineTool({
   name: 'contentskills_list_files',
   title: 'List a project’s files',
-  description: 'Lists the files in a project: what was uploaded and what jobs have made (stills in out/review/, the video at out/cut.mp4, the quality sheet at out/qa.png), each with a link to read it.',
+  description: 'Lists the files in a project: what was uploaded and what jobs have made (stills in out/review/, the video at out/cut.mp4, the quality sheet at out/qa.png, thumbnail frames in out/thumbnails/), each with a link to read it.',
   input: Type.Object({ name, prefix: Type.Optional(Type.String({ description: 'Only paths starting with this, for example "out/review/".' })) }, { additionalProperties: false }),
   readOnly: true,
   run: async (input, { api }) =>
@@ -93,6 +94,7 @@ const startJob = defineTool({
     '"combine" is only the combining step of a make (npm run combine; "partial" / "all"; needs approval). "trial" turns a plain script into a storyboard in a theme (npm run theme-test; create a project named "trial-<theme>" first, then run "voice", "stills" or "make" on it as usual). ' +
     '"example" fills a new, empty project with one of the two worked examples (a video from a script, or a talking-head edit) to open, change and make: where the open-source repo copies examples/<id> into projects/. ' +
     '"transcribe" writes word timings of an uploaded recording (needs "file"; read them in "log" or the output file). "qa" runs the quality check on its own and lists its findings in "log". ' +
+    '"thumbnails", once the video is made, shortlists its best frames for a thumbnail (sharp, steady, well lit, a face in frame; "count" 4 to 24, default 12): a numbered sheet at out/thumbnails/sheet.jpg and each frame at full size as out/thumbnails/01.jpg on. Look at the sheet, say which numbers you would pick and why, and leave the pick to the user (no approval needed). ' +
     '"lean" makes a fast draft of a talking-head video at out/lean/cut.mp4 without touching the real one (no layouts, zooms, effects or shader transitions; no approval needed). "pace" measures a video’s pacing in numbers, to compare a reference with a section of ours (needs "file"). "preview" makes one section as a short clip for a quick look (needs "section"; no approval needed). "frames" draws review stills of a talking-head video. ' +
     '"voice" narrates the script in the user’s usual voice so the preview has sound, or with "recording" cuts their uploaded voiceover to the script. "template" builds the project from a template (needs "template" and "spec"). ' +
     '"clip" captures a public article or post as a source picture (needs "url"). "style" measures an uploaded reel’s pace, grade and palette as the start of a style profile (needs "reel"); read its style.json and sheet, fill in fonts and captions, and save with the style endpoint only if the user wants it. One job per project at a time.',
@@ -111,6 +113,7 @@ const startJob = defineTool({
       noCache: Type.Optional(Type.Boolean({ description: 'For "make", "combine" and "patch": true draws every frame again (--no-cache).' })),
       cols: Type.Optional(Type.Integer({ description: 'For "sketch": panels across the sheet (--cols).' })),
       density: Type.Optional(Type.Integer({ description: 'For "clip": device pixels per CSS pixel, 1 to 3 (clip --scale; default 2).' })),
+      count: Type.Optional(Type.Integer({ description: 'For "thumbnails": how many frames to shortlist, 4 to 24 (default 12).' })),
       relevel: Type.Optional(Type.Boolean({ description: 'For "cut": true redoes only the sound of the existing cut (levelling, loudness; optional "lufs"), then run "footage" again.' })),
       gap: Type.Optional(Type.Number({ description: 'For "cut": --gap, the longest pause kept, in seconds (default 0.15).' })),
       padEnd: Type.Optional(Type.Number({ description: 'For "cut": --pad-end in seconds (default 0.22).' })),

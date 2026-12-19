@@ -104,6 +104,35 @@
    "piece": "overlays/cta-hardening",
    "over": true,
    "description": "Closing security checklist CTA card. Props: title, sub, y."
+  },
+  {
+   "id": "secret-scan",
+   "name": "Secret scan",
+   "file": "pieces/secret-scan.js",
+   "group": "Alerts",
+   "duration": 3.2,
+   "description": "Redacted secret-detection finding panel showing file path, redacted key, and blocked status.",
+   "props": {
+    "label": "Secret scan",
+    "file": "config/example.env",
+    "finding": "API_KEY=[REDACTED]",
+    "status": "BLOCKED"
+   }
+  },
+  {
+   "id": "rate-limit-card",
+   "name": "Rate limit card",
+   "file": "pieces/rate-limit-card.js",
+   "group": "Alerts",
+   "duration": 3.4,
+   "description": "Animated sliding-window request counter with threshold colour coding (signal, amber, crimson).",
+   "props": {
+    "label": "Rate limit",
+    "endpoint": "POST /api/login",
+    "used": 88,
+    "limit": 100,
+    "note": "Example window \u2014 60s sliding bucket"
+   }
   }
  ]
 }

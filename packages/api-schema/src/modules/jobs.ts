@@ -32,6 +32,8 @@ const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T)
  * scene: `[]` lays down the cut alone, `[3]` fills in scene 3 with the entries sent for it and leaves the rest as it is.
  * `pace`: measure a video's pacing in numbers (words per second, how often the picture changes).
  * `frames`: review stills of a talking-head project: one per section, a strip of the whole video, or chosen moments.
+ * `thumbnails`: after the video is made, its best frames for a thumbnail: `out/thumbnails/sheet.jpg` (numbered) and the
+ * frames themselves at full size, `out/thumbnails/01.jpg` on. The shortlist is measured; which one to use is the user's pick.
  */
 export const JobKind = Type.Union([
   Type.Literal('stills'),
@@ -58,6 +60,7 @@ export const JobKind = Type.Union([
   Type.Literal('example'),
   Type.Literal('draft'),
   Type.Literal('graphics'),
+  Type.Literal('thumbnails'),
 ]);
 export type JobKind = Static<typeof JobKind>;
 
@@ -149,6 +152,8 @@ export const jobs = {
         /** For `sketch`: how many panels across the sheet. For `clip`: device pixels per CSS pixel (default 2). */
         cols: Type.Optional(Type.Integer({ minimum: 1, maximum: 8 })),
         density: Type.Optional(Type.Integer({ minimum: 1, maximum: 3 })),
+        /** For `thumbnails`: how many frames to shortlist (default 12). */
+        count: Type.Optional(Type.Integer({ minimum: 4, maximum: 24 })),
         /** For `example`: which worked example. */
         example: Type.Optional(Type.Union([Type.Literal('faceless-ai-voice'), Type.Literal('talking-head')])),
         /** For `transcribe`: make the transcript the project's own word timings (`words.json`). */

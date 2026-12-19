@@ -1,8 +1,8 @@
 """Word-level transcript of a recording, made locally with faster-whisper (nothing leaves this machine once cached).
   python pipeline/transcribe.py <video or audio> <words.json> <models dir> [--model small.en] [--language pt] [--clean] [--names "Claude Code, ChatGPT"]
 Writes {"source", "transcriber", "language", "duration", "words": [{"text", "start", "end"}]}, times in seconds.
-Built-in models (small.en for English, multilingual small for other languages) are pinned to immutable Hugging Face
-revisions and verified against SHA-256 checksums before loading. By default the transcript is VERBATIM: Whisper is nudged
+Built-in models (small.en for English, multilingual small for other languages, and large-v3 for a language whose row in
+pipeline/languages.json names it as its "transcriber", such as Greek) are pinned to immutable Hugging Face revisions and verified against SHA-256 checksums before loading. By default the transcript is VERBATIM: Whisper is nudged
 to write down fillers and restarts (um, uh, repeated words) so the clean-up edit can find and cut them.
 --clean turns that off. A short recording (one line of a voiceover) is only heard reliably without it. --names gives
 the recogniser the spelling of names it could not know. Word times are its estimates, good to a few hundredths of a second.
@@ -23,6 +23,16 @@ PINNED_MODELS = {
             'vocabulary.txt': 'ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf',
         },
     },
+    'large-v3': {
+        'revision': 'edaa852ec7e145841d8ffdb056a99866b5f0a478',
+        'files': {
+            'config.json': 'a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9',
+            'model.bin': '69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1',
+            'preprocessor_config.json': '7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711',
+            'tokenizer.json': '6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca',
+            'vocabulary.json': 'c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1',
+        },
+    },
     'small': {
         'revision': '536b0662742c02347bc0e980a01041f333bce120',
         'files': {
@@ -33,6 +43,21 @@ PINNED_MODELS = {
         },
     },
 }
+
+SIZES = {'small.en': 'about 470 MB', 'small': 'about 480 MB', 'large-v3': 'about 3 GB'}
+# A language whose row in pipeline/languages.json names a "transcriber" is heard by that model; any other language by
+# the multilingual small one.
+LANGUAGES = json.loads((Path(__file__).resolve().parent / 'languages.json').read_text(encoding='utf-8'))
+TRANSCRIBERS = {row['whisper']: row['transcriber'] for row in LANGUAGES.values() if isinstance(row, dict) and row.get('transcriber')}
+# A prompt written the way the speech should be transcribed, in its language, keeps the hesitations in.
+VERBATIM = {
+    'en': 'Um, uh, so, like, you know, I, I mean, uh, okay.',
+    'el': 'Εμ, εεε, λοιπόν, δηλαδή, ξέρεις, εγώ, εγώ, εεε, εντάξει.',
+}
+
+
+def model_for(language):
+    return 'small.en' if language == 'en' else TRANSCRIBERS.get(language, 'small')
 
 
 def sha256_file(path):
@@ -84,7 +109,7 @@ def load_model(name, models):
                 cached = download_model(name, cache_dir=str(models), revision=spec['revision'], local_files_only=False)
             except Exception as error:
                 what = 'for languages other than English ' if name == 'small' else ''
-                sys.exit(f'The speech model {what}("{name}", about 480 MB) is not on this computer yet and could not be downloaded from huggingface.co ({type(error).__name__}). It is fetched once: check the internet connection and try again.')
+                sys.exit(f'The speech model {what}("{name}", {SIZES.get(name, "a large download")}) is not on this computer yet and could not be downloaded from huggingface.co ({type(error).__name__}). It is fetched once: check the internet connection and try again.')
             fresh = True
         verify_pinned(cached, name, remove_on_failure=fresh)
         return WhisperModel(str(cached), device='cpu', compute_type='int8', cpu_threads=4, local_files_only=True)
@@ -97,11 +122,10 @@ def main():
     if len(args) < 3: sys.exit(__doc__)
     source, output, models = args[0], args[1], Path(args[2])
     language = sys.argv[sys.argv.index('--language') + 1] if '--language' in sys.argv else 'en'
-    # English has its own, smaller model; any other language uses the pinned multilingual model (downloaded once on first use).
-    name = sys.argv[sys.argv.index('--model') + 1] if '--model' in sys.argv else ('small.en' if language == 'en' else 'small')
+    # English has its own, smaller model; any other language uses a pinned multilingual model (downloaded once on first use).
+    name = sys.argv[sys.argv.index('--model') + 1] if '--model' in sys.argv else model_for(language)
     model = load_model(name, models)
-    # A prompt written the way the speech should be transcribed keeps the hesitations in.
-    verbatim = None if '--clean' in sys.argv or language != 'en' else 'Um, uh, so, like, you know, I, I mean, uh, okay.'
+    verbatim = None if '--clean' in sys.argv else VERBATIM.get(language)
     names = sys.argv[sys.argv.index('--names') + 1] if '--names' in sys.argv else None
     # Decode with FFmpeg so word times are clip times: a recording's audio track often starts a little after its
     # picture (0.13 s on a phone), and first_pts=0 pads that gap instead of silently dropping it.

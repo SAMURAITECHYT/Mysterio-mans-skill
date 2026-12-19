@@ -68,3 +68,20 @@ test('a model that is not on this computer and cannot be fetched says so in a se
   assert.match(r.said, /^The speech model for languages other than English \("small", about 480 MB\) is not on this computer yet and could not be downloaded from huggingface\.co/m);
   assert.doesNotMatch(r.said, /Traceback/);
 });
+
+test('Greek is heard by the large-v3 model its row in languages.json names, other languages by small', {skip}, () => {
+  const greek = hear(mkdtempSync(join(dir, 'empty-')), '--language', 'el');
+  assert.equal(greek.status, 1);
+  assert.match(greek.said, /^The speech model \("large-v3", about 3 GB\) is not on this computer yet and could not be downloaded from huggingface\.co/m);
+  const portuguese = hear(mkdtempSync(join(dir, 'empty-')), '--language', 'pt');
+  assert.match(portuguese.said, /\("small", about 480 MB\)/);
+});
+
+test('a large-v3 folder whose files are not the pinned ones is refused before anything is loaded', {skip}, () => {
+  const {models, to} = folder('large-v3');
+  for (const file of ['config.json', 'model.bin', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json']) writeFileSync(join(to, file), 'not the model');
+  const r = hear(models, '--language', 'el');
+  assert.equal(r.status, 1);
+  assert.match(r.said, /^Whisper model "large-v3" checksum mismatch for config\.json .*Refusing to load unverified model\.$/m);
+  assert.doesNotMatch(r.said, /Traceback/);
+});

@@ -377,6 +377,10 @@ You cannot watch video or hear sound. Look at stills, and say so: ask the user t
   the first frame is already interesting; neighbours look different.
 - Read `out/sound-report.json` (`contentskills_list_files` `{"name", "prefix": "out/"}`): true peak at or under −1.5 dBTP
   and the mix within half a LU of the voice, or a `note` saying why not.
+- A thumbnail, once the video is made and the user wants one: `"kind": "thumbnails"` (`"count"`, 4 to 24) puts its
+  sharpest, steadiest, best-lit frames, a face in frame first, on a numbered sheet, `out/thumbnails/sheet.jpg`. Look at
+  the sheet, say which numbers you would pick and why, and let the user choose: the shortlist is measured, the pick is
+  theirs. Number 7 is `out/thumbnails/07.jpg`, at full size.
 
 ## 9. Pitfalls already paid for
 
@@ -422,6 +426,7 @@ What each local command is here. A `kind` is `contentskills_start_job` `{"name",
 | `npm run sfx` / `npm run setup` | Not available: the sound effects and the tools are the service's own. To connect an agent, see the skill `setup` |
 | `npm run combine <name> [-- --partial \| --all]` | kind `combine` with `"partial": true` or `"all": true` (shot storyboards; needs approval like `make`): only the combining step, no narration and no quality check |
 | `npm run lean-make <name>` / `npm run qa <name> [-- --preview]` / `npm run pace <video>` | kind `lean` (`"from"`, `"to"`, `"noSound"`, `"scale": 0.5`; talking-head only, writes `out/lean/cut.mp4`), kind `qa` (`"preview": true` before the make), kind `pace` with `"file"` |
+| `node pipeline/thumbnails.mjs <name> [--count N]` | kind `thumbnails` with `"count"` (4 to 24, default 12), after the video is made: its best frames for a thumbnail, numbered on `out/thumbnails/sheet.jpg`, each at full size as `out/thumbnails/NN.jpg` |
 | `npm run theme-test -- <theme> [--script <file>]` | kind `trial` with `"theme"` and `"script": ["one line per shot", …]`, on a project named `trial-<theme>` (create it first; classic built-in themes only) |
 | `npm run style -- from <file or link> --name <name>` / `use` / `show` | kind `style` with `"reel"` (uploaded) or `"url"` (a public link) and `"styleName"`; then `contentskills_list_styles`, `contentskills_save_reference_style`, `contentskills_use_style`, `contentskills_delete_style`. A storyboard names one with `"style": "<name>"`, the profile with `"style": "profile"` |
 | `npm run clip <name> <url> [-- --name <file> --quote "<passage>" --selector "<css>"]` | kind `clip` with `"url"`, `"source"`, `"quotes": [...]`, `"selector"`: capture a public article or post into `sources/` with where every word is, for `overlays/source-clip` (`video-rules`, "Showing a source") |

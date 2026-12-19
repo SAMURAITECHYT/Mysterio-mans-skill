@@ -53,6 +53,25 @@ export function rawSvg(parent, css, markup) {
   parent.appendChild(node);
   return node;
 }
+export function fit(text, maxWidth, baseSize, minSize = 36, ratio = 0.56) {
+  const len = Math.max(1, String(text ?? '').length);
+  return Math.max(minSize, Math.min(baseSize, Math.floor(maxWidth / (len * ratio))));
+}
+/** Renders plain text with optional *accent* markers safely (no innerHTML). */
+export function appendMarked(node, text, accentColor) {
+  const parts = String(text ?? '').split(/(\*[^*]+\*)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      const spanEl = document.createElement('span');
+      spanEl.textContent = part.slice(1, -1);
+      spanEl.style.color = accentColor;
+      node.appendChild(spanEl);
+    } else {
+      node.appendChild(document.createTextNode(part));
+    }
+  }
+}
 export function txt(parent, x, y, text, size, css = {}) {
   return h(parent, {left: x, top: y, fontSize: size, lineHeight: 1.2, whiteSpace: 'nowrap', ...css}, text);
 }

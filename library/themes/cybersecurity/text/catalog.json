@@ -14,7 +14,16 @@
    "group": "Title cards",
    "piece": "text/headline-slam",
    "tall": true,
-   "description": "Mono kicker, bold headline, and supporting note. Props: kicker, headline, note, ground."
+   "description": "Mono kicker, bold headline, and supporting note. Props: kicker, headline, note, ground.",
+   "props": {
+    "kicker": "SECURITY BRIEF",
+    "lines": [
+     "How prompt injection",
+     "*leaks data.*"
+    ],
+    "note": "Example walkthrough \u2014 illustrative only",
+    "ground": "dark"
+   }
   },
   {
    "id": "statement",
@@ -22,7 +31,13 @@
    "group": "Title cards",
    "piece": "text/statement",
    "tall": true,
-   "description": "Single tactical statement with emerald bar. Props: text, ground."
+   "description": "Single tactical statement with emerald bar. Props: text, ground.",
+   "props": {
+    "statement": "Assume every external input is untrusted.",
+    "tag": "",
+    "foot": "",
+    "ground": "dark"
+   }
   },
   {
    "id": "big-number",
@@ -30,7 +45,13 @@
    "group": "Title cards",
    "piece": "text/big-number",
    "tall": true,
-   "description": "Animated monospace count-up figure. Props: value, label, note, ground."
+   "description": "Animated monospace count-up figure. Props: value, label, note, ground.",
+   "props": {
+    "value": "99.9%",
+    "label": "of automated probes fail when MFA is enforced",
+    "note": "Example figure \u2014 illustrative only",
+    "ground": "dark"
+   }
   },
   {
    "id": "quote-card",
@@ -46,7 +67,16 @@
    "group": "Title cards",
    "piece": "text/end-card",
    "tall": true,
-   "description": "Closing defensive security card. Props: title, sub, tag, ground."
+   "description": "Closing defensive security card. Props: title, sub, tag, ground.",
+   "props": {
+    "lines": [
+     "Verify",
+     "*everything.*"
+    ],
+    "action": "Follow for AppSec, SOC, and privacy breakdowns.",
+    "tag": "Defense first",
+    "ground": "dark"
+   }
   },
   {
    "id": "keyword-slam",
@@ -62,7 +92,13 @@
    "group": "Overlays",
    "piece": "text/corner-labels",
    "over": true,
-   "description": "Two tactical badges in the top corners. Props: left, right, y."
+   "description": "Two tactical badges in the top corners. Props: left, right, y.",
+   "props": {
+    "topLeft": "SEC-ADVISORY",
+    "topRight": "DEFENSE",
+    "bottomLeft": "",
+    "bottomRight": ""
+   }
   }
  ]
 }
