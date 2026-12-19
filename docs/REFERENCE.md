@@ -149,7 +149,13 @@ small mushroom presenter talking along at the bottom.
    `voice/voice.json`, which the voice job writes; `contentskills_list_files {name, prefix: "voice/"}` links it): a stamp, a tile, a tick. `"lead": 0` makes each cut land on the first word; `"emphasis"` marks
    the caption words; `"camera"` adds a slow push and a kick on stressed words; `"sounds"` puts an effect on each beat.
 5. **Extras.** A music bed goes under the voice with `"music": {"name": "<id>"}` once the user has added one of their own (none ship): `contentskills_add_music`, or "Connect and settings" in the web app. `"presenter": {"name": "mushroom", …}` is the
-   character: its mouth follows the narration, and `room` scales the graphics so they sit above it. The hook's wall of
+   character: its mouth follows the narration, and `room` scales the graphics so they sit above it; on a light background
+   give it `"shadow": 0.16` (default 0.45). Give it `acts` and
+   it acts with its whole body, timed to the words: `"acts": [{"at": 0.1, "do": "wave"}, {"at": 2.6, "do": "point", "to": [845, 1200]},
+   {"at": 4, "do": "cheer"}]`, where `at` is the second the gesture lands and `to` the place in the frame it aims at
+   (`point`, `press`, `look`). The others are `talk`, `idle`, `cheer`, `shrug`, `search`, `count` (`n`), `ouch`, `clap`, `relax`,
+   `phone`, `thumbs`, `present` and `you`. `"spots": [{"at": 3, "x": 560, "walk": 0.8}]` makes it walk there, or leap
+   without `walk`. Pick the gesture that shows what is being said, and let it touch or point at the graphic. The hook's wall of
    clips is made from the user's own videos (in the example by a local `make-clips.sh`; here, upload the clips to `assets/`).
 6. **Audition and check.** Save the storyboard (the check runs), then job kind `stills`: one image per shot, candidates side by side.
 7. **Project page, approval, make.** The user watches the storyboard on `/projects/<name>`, leaves a note
@@ -680,6 +686,7 @@ names its theme (`"theme": "gta6"`).
 | `modern` | Fast editorial opener: near-black charcoal canvas around full-bleed vertical pictures, colour only from the footage; staggered strips, mosaics, slot reveals. The default. |
 | `gta6` | Comic-panel coastal sunset, inspired by GTA VI cover art: angled panels with pale gutters, pink-violet-orange skies, ink outlines, chunky gradient lettering. |
 | `minimal` | Quiet product-launch explainer: one hero object on near-black (or warm light grey), the caption is one line at the top revealed word by word (bold, italic-serif or blue-highlight emphasis), Apple-like cards, chips, gauges and ticking numbers. Full-frame `scenes/` timed to the voice. |
+| `cupertino` | Quiet phone and desktop look: white system cards (a note, an alert, a chat, notifications, widgets, a dock, a profile grid) that drop in on a spring above the speaker, small white captions, a blurred backdrop; keynote title cards when there is no speaker. |
 | `editorial` | Magazine page: colours measured on the footage (daylight paper, aubergine ink, wine, blush), a condensed high-contrast serif with an italic accent word, Didone numerals, small tracked labels, hairline rules and folios; text rises behind a rule, cards glide, soft focus pulls and glides between pictures. Nothing bounces or flashes. |
 | `glass` | Polished frosted glass for fast, professional talking-head edits: milky or smoked glass cards with big rounded corners. Extends `fashion`, so it shares that theme's pieces. |
 | `fashion` | Footage-first and restrained: one white word at a time, letter-by-letter reveals, soft zoom-blur transitions, framed insets. Also the theme for fast edits: operated mock-UI cards, kinetic type, charts read from the project, hard-hitting cuts. |

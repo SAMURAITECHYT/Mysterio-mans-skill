@@ -66,3 +66,14 @@ test('a caption span that changes only the size draws its captions again', async
   assert.ok(redrawn.length > 0);
   assert.ok(redrawn.every(t => t >= 2 && t < 4), `${redrawn[0]} to ${redrawn.at(-1)}`);
 });
+
+test('a caption is drawn again only when the face moves under its own phrase', async () => {
+  const bare = s => { delete s.captionTrack; s.zooms = []; s.layouts = []; s.overlays = []; }, at = words[10].start;
+  const before = await keysOf(board(bare));
+  const zoomed = changed(before, await keysOf(board(s => { bare(s); s.zooms = [{start: at, end: at + 1, scale: 1.3}]; }))).map(i => i / 30);
+  const split = changed(before, await keysOf(board(s => { bare(s); s.layouts = [{at: at + 1, to: 'bottom', ramp: 0}, {at: at + 2, to: 'full', ramp: 0}]; }))).map(i => i / 30);
+  for (const redrawn of [zoomed, split]) {
+    assert.ok(redrawn.length > 0);
+    assert.ok(redrawn.every(t => t > at - .1 && t < at + 5), `${redrawn[0]} to ${redrawn.at(-1)}`);
+  }
+});

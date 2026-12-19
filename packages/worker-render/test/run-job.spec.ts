@@ -1,5 +1,6 @@
 import type { Db } from '@contentskills/db';
 import { startTestDatabase } from '@contentskills/db/testing';
+import { sceneKey, windowsOf } from '@contentskills/engine/scenes';
 import { sealSecret } from '@contentskills/shared';
 import { createMemoryStorage, storageKey, type MemoryStorage } from '@contentskills/storage';
 import { spawnSync } from 'node:child_process';
@@ -46,7 +47,7 @@ const runCommand: RunCommand = async (command, { pipelineDir: root, onOutput, en
 
 const deps = (): JobDeps => ({ db, storage, pipelineDir, cacheDir: join(pipelineDir, '.worker-cache'), runCommand, builtinThemes: new Set(['glass']), log: { info: () => {}, error: () => {} } });
 
-async function queueJob(kind: 'make' | 'stills' | 'footage' | 'trim' | 'patch' | 'template' | 'clip' | 'style', input: Record<string, unknown> = {}) {
+async function queueJob(kind: 'make' | 'stills' | 'footage' | 'trim' | 'patch' | 'template' | 'clip' | 'style' | 'graphics' | 'preview', input: Record<string, unknown> = {}) {
   await db.updateTable('jobs').set({ status: 'failed' }).where('status', 'in', ['queued', 'running']).execute();
   const project = await db.selectFrom('projects').select(['revision', 'storyboard', 'plan']).where('id', '=', projectId).executeTakeFirstOrThrow();
   // As the API does on every save: the storyboard of this revision, kept for the job to run.
@@ -584,5 +585,170 @@ describe('the pipeline’s environment', () => {
   it('never includes the worker’s database or storage secrets', () => {
     const env = pipelineEnv({ PATH: '/bin', HOME: '/home/w', SUPABASE_DB_SECRET_KEY: 's', SUPABASE_DB_POSTGRES_URL: 'p', REDIS_URL: 'r', CONTENTSKILLS_JOBS: '2', ELEVENLABS_API_KEY: 'k' });
     expect(env).toEqual({ PATH: '/bin', HOME: '/home/w', CONTENTSKILLS_JOBS: '2' });
+  });
+});
+
+describe('filling in one scene', () => {
+  const section = (n: number) => ({ id: `scene-${n}`, title: `Scene ${n}`, start: (n - 1) * 4, end: n * 4 });
+  const graphic = (start: number, text: string) => ({ start, end: start + 1, piece: 'captions/x', props: { text } });
+  const board = (overlays: object[], more: object = {}) => ({ title: 'Take', theme: 'glass', footage: { file: 'footage.mp4', duration: 8 }, layouts: [{ at: 0, to: 'full', ramp: 0 }], overlays, captionTrack: [], sections: [section(1), section(2)], ...more });
+  const plan = { look: {}, current: 1, touchedAt: '2026-12-01T00:00:00.000Z', scenes: [1, 2].map((scene) => ({ scene, idea: `Idea ${scene}`, state: 'waiting', problems: [], entries: [] })) };
+  const project = () => db.selectFrom('projects').select(['storyboard', 'revision', 'scene_plan']).where('id', '=', projectId).executeTakeFirstOrThrow();
+  const texts = async () => ((await project()).storyboard.overlays as { props: { text: string } }[]).map((overlay) => overlay.props.text);
+  const reset = () => db.updateTable('projects').set({ storyboard: JSON.stringify(board([])), scene_plan: JSON.stringify(plan) }).where('id', '=', projectId).execute();
+  /** The user changes the storyboard while the job runs. */
+  const meanwhile: { change: (() => Promise<unknown>) | null } = { change: null };
+  const withUser: RunCommand = async (command, options) => {
+    const code = await runCommand(command, options);
+    await meanwhile.change?.();
+    meanwhile.change = null;
+    return code;
+  };
+  const fills = (found: object, draw: string[] = []) => (dir: string) => {
+    if (ran.at(-1)!.command.script !== 'graphics.mjs') return 0;
+    mkdirSync(join(dir, 'out'), { recursive: true });
+    writeFileSync(join(dir, 'storyboard.json'), JSON.stringify(board([graphic(5, 'from the job')])));
+    writeFileSync(join(dir, 'out/scene-check.json'), JSON.stringify(found));
+    writeFileSync(join(dir, 'out/scene-draw.json'), JSON.stringify(draw));
+    return 0;
+  };
+
+  it('puts its scene into the storyboard the user changed meanwhile, and keeps their change', async () => {
+    await reset();
+    behaviour = fills({ 'scene-2': [] });
+    const id = await queueJob('graphics', { spec: { only: [2], scenes: [] } });
+    const { revision } = await project();
+    meanwhile.change = () => db.updateTable('projects').set({ storyboard: JSON.stringify(board([graphic(1, 'from the user')], { title: 'Theirs' })), revision: revision + 1 }).where('id', '=', projectId).execute();
+    await runJob({ ...deps(), runCommand: withUser }, id);
+    expect((await jobRow(id)).status).toBe('succeeded');
+    expect(await texts()).toEqual(['from the user', 'from the job']);
+    expect(await project()).toMatchObject({ revision: revision + 2, storyboard: { title: 'Theirs' }, scene_plan: { current: 1, scenes: [{ state: 'waiting' }, { state: 'ready' }] } });
+  });
+
+  it('says what the check found, and which scene is next', async () => {
+    await reset();
+    behaviour = fills({ 'scene-2': [{ level: 'FAIL', msg: 'captions on the face', fix: 'move them' }] });
+    await runJob(deps(), await queueJob('graphics', { spec: { only: [2], scenes: [] } }));
+    expect((await project()).scene_plan).toMatchObject({ current: 1, scenes: [{ state: 'waiting' }, { state: 'fix', problems: ['captions on the face. Fix: move them'] }] });
+  });
+
+  it('asks for the scene again when the video was trimmed under it', async () => {
+    await reset();
+    behaviour = fills({ 'scene-2': [] });
+    const id = await queueJob('graphics', { spec: { only: [2], scenes: [] } });
+    const { revision } = await project();
+    meanwhile.change = () => db.updateTable('projects').set({ storyboard: JSON.stringify(board([], { sections: [{ ...section(1), end: 3 }, { ...section(2), start: 3, end: 7 }] })), revision: revision + 1 }).where('id', '=', projectId).execute();
+    await runJob({ ...deps(), runCommand: withUser }, id);
+    expect(await jobRow(id)).toMatchObject({ status: 'failed', error: expect.stringContaining('send this one once more') });
+    expect(await texts()).toEqual([]);
+    expect((await project()).scene_plan).toMatchObject({ scenes: [{ state: 'waiting' }, { state: 'waiting' }] });
+  });
+
+  it('draws the effects afterwards, unless something is waiting', async () => {
+    await reset();
+    behaviour = fills({}, ['scene-2', '../x', 'scene-1']);
+    await runJob(deps(), await queueJob('graphics', { spec: { only: [2], scenes: [] } }));
+    // As the video runs, whatever order they came in; the first alone, so that there is something to watch soon.
+    expect(ran.map(({ command }) => `${command.script} ${command.args.slice(1).join(' ')}`).slice(1)).toEqual(['make.mjs --section scene-1 --scale 1', 'make.mjs --section scene-2 --scale 1']);
+
+    await reset();
+    const id = await queueJob('graphics', { spec: { only: [2], scenes: [] } });
+    const { revision } = await project();
+    await db.insertInto('jobs').values({ owner_id: USER, project_id: projectId, kind: 'make', revision, input: '{}' }).execute();
+    const handed: string[] = [];
+    await runJob({ ...deps(), handOff: async (next) => void handed.push(next) }, id);
+    expect(ran.map(({ command }) => command.script)).toEqual(['graphics.mjs']);
+    expect(handed).toHaveLength(1);
+  });
+
+  it('draws a few scenes in one pass once there is something to watch: a scene with a note or a change first', async () => {
+    const drawn = () => ran.map(({ command }) => `${command.script} ${command.args.slice(1).join(' ')}`).slice(1);
+    const clip = async (scene: number) => {
+      const path = `out/sections/scene-${scene}.mp4`, key = storageKey(USER, projectId, path);
+      storage.put(key, 'a clip');
+      await db.insertInto('files').values({ owner_id: USER, project_id: projectId, path, role: 'output', storage_key: key, status: 'ready' }).execute();
+    };
+    const again = async () => {
+      await reset();
+      behaviour = fills({}, ['scene-2', 'scene-1']);
+      await runJob(deps(), await queueJob('graphics', { spec: { only: [2], scenes: [] } }));
+      return drawn();
+    };
+    await clip(1);
+    expect(await again()).toEqual(['make.mjs --section scene-1,scene-2 --scale 1']);
+    // The user wrote a note on scene 2: it is the one they are looking at.
+    await db.insertInto('review_marks').values({ project_id: projectId, number: 91, section: 'scene-2', start_seconds: 5, end_seconds: 6, note: 'bigger' }).execute();
+    expect(await again()).toEqual(['make.mjs --section scene-2,scene-1 --scale 1']);
+    await db.deleteFrom('review_marks').where('project_id', '=', projectId).where('number', '=', 91).execute();
+    // Scene 2 was drawn before and is sent again: a change somebody asked for.
+    await clip(2);
+    expect(await again()).toEqual(['make.mjs --section scene-2,scene-1 --scale 1']);
+    await db.deleteFrom('files').where('project_id', '=', projectId).where('path', 'like', 'out/sections/scene-%.mp4').execute();
+  });
+
+  it('draws again only the scenes the user changed since', async () => {
+    const effect = (at: number) => ({ at, effect: 'sunset', seconds: 1 });
+    const storyboard = board([], { effects: [effect(1), effect(5)] });
+    await reset();
+    await db.updateTable('projects').set({ storyboard: JSON.stringify(storyboard) }).where('id', '=', projectId).execute();
+    for (const [id, from] of [['scene-1', storyboard], ['scene-2', board([graphic(5, 'since deleted')], { effects: [effect(1), effect(5)] })]] as const) {
+      const window = windowsOf(storyboard, [id])![0]!;
+      const path = `out/sections/${id}.json`, key = storageKey(USER, projectId, path);
+      storage.put(key, JSON.stringify({ key: sceneKey(from, window) }));
+      await db.insertInto('files').values({ owner_id: USER, project_id: projectId, path, role: 'output', storage_key: key, status: 'ready' }).execute();
+    }
+    behaviour = () => 0;
+    await runJob(deps(), await queueJob('preview', { effects: true }));
+    expect(ran.map(({ command }) => `${command.script} ${command.args.slice(1).join(' ')}`)).toEqual(['make.mjs --section scene-2 --scale 1']);
+  });
+
+  /** A drawing during which the agent sends its next scene. It ends by itself after `ms`, or when it is stopped. */
+  const drawsWhileNextSceneArrives = async (ms: number, nextSceneWaitsMs?: number) => {
+    await reset();
+    behaviour = fills({}, ['scene-2', 'scene-1']);
+    const id = await queueJob('graphics', { spec: { only: [2], scenes: [] } });
+    const { revision } = await project();
+    const ended: string[] = [];
+    const slow: RunCommand = async (command, options) => {
+      if (command.script !== 'make.mjs') return runCommand(command, options);
+      await db.insertInto('jobs').values({ owner_id: USER, project_id: projectId, kind: 'graphics', revision, input: JSON.stringify({ spec: { only: [1], scenes: [] } }) }).execute();
+      return new Promise((resolve) => {
+        const done = setTimeout(() => (ended.push('finished'), resolve(0)), ms);
+        options.signal?.addEventListener('abort', () => (clearTimeout(done), ended.push('stopped'), resolve(1)));
+      });
+    };
+    const handed: string[] = [];
+    await runJob({ ...deps(), ...(nextSceneWaitsMs ? { nextSceneWaitsMs } : {}), runCommand: slow, handOff: async (next) => void handed.push(next) }, id);
+    expect((await jobRow(id)).status).toBe('succeeded');
+    expect(handed).toHaveLength(1);
+    return ended;
+  };
+
+  it('finishes the scene it is drawing when the agent’s next scene is what waits, then hands over to it', async () => {
+    expect(await drawsWhileNextSceneArrives(900)).toEqual(['finished']);
+  });
+
+  it('does not keep the next scene waiting for a drawing that takes too long', async () => {
+    expect(await drawsWhileNextSceneArrives(20_000, 400)).toEqual(['stopped']);
+  });
+
+  it('stops a drawing as soon as something else is asked for, and hands over to it', async () => {
+    await reset();
+    behaviour = fills({}, ['scene-2', 'scene-1']);
+    const id = await queueJob('graphics', { spec: { only: [2], scenes: [] } });
+    const { revision } = await project();
+    let drawings = 0;
+    const slow: RunCommand = async (command, options) => {
+      if (command.script !== 'make.mjs') return runCommand(command, options);
+      drawings++;
+      await db.insertInto('jobs').values({ owner_id: USER, project_id: projectId, kind: 'graphics', revision, input: '{}' }).execute();
+      // A drawing that would go on for ever: only being stopped ends it.
+      return new Promise((resolve) => options.signal?.addEventListener('abort', () => resolve(1)));
+    };
+    const handed: string[] = [];
+    await runJob({ ...deps(), runCommand: slow, handOff: async (next) => void handed.push(next) }, id);
+    expect(drawings).toBe(1);
+    expect((await jobRow(id)).status).toBe('succeeded');
+    expect(handed).toHaveLength(1);
   });
 });

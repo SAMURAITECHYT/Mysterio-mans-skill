@@ -83,27 +83,31 @@ const soundFor = name => SOUND_KEYS.find(([, re]) => re.test(String(name).toLowe
 const pick = (entry, fallback) => entry.sound === null ? null : entry.sound ?? fallback;
 
 /** Event sounds for a storyboard, already thinned by the taste filter, plus its own "sounds"; sorted by time. */
-export function soundCues(storyboard, duration, cutTimes = []) {
-  const own = objectsOf(storyboard.sounds).map(x => ({name: x.name, at: x.at, ...(x.gain != null ? {gain: x.gain} : {})}));   // no gain: the mixer's default (settings audio.effects.gain)
+export const soundCues = (storyboard, duration, cutTimes = []) => soundPlan(storyboard, duration, cutTimes).map(({from, ...cue}) => cue);
+
+/** soundCues, each with the storyboard entry it comes from: {list, index}, or null for a cut between shots. */
+export function soundPlan(storyboard, duration, cutTimes = []) {
+  // objectsOf, keeping each entry's place: the check calls this before it has named a malformed entry, so such an entry gets no sound here.
+  const placed = list => (Array.isArray(storyboard[list]) ? storyboard[list] : []).flatMap((entry, index) => isObject(entry) ? [[entry, {list, index}]] : []);
+  const own = placed('sounds').map(([x, from]) => ({name: x.name, at: x.at, ...(x.gain != null ? {gain: x.gain} : {}), from}));   // no gain: the mixer's default (settings audio.effects.gain)
   const autoOn = storyboard.autoSounds ?? !storyboard.sounds;      // off: only sounds chosen on an entry play, besides "sounds"
   const auto = [];
   // A sound named on purpose ("sound" on an entry, usually from the visual plan) always plays; a build-up sound starts
   // early so it peaks on its moment (a riser builds for ~1.6 s into the reveal).
   const LEAD = {riser: 1.6};
-  const add = (name, at, trim = 0, chosen = false) => {   // trim: dB against the default effect level (settings audio.effects.gain)
+  const add = (name, at, from, trim = 0, chosen = false) => {   // trim: dB against the default effect level (settings audio.effects.gain)
     if (!name || (!autoOn && !chosen)) return; at -= chosen ? LEAD[name] ?? 0 : 0;
-    if (at >= -.5 && at < duration) auto.push({name, at: +Math.max(0, at).toFixed(3), ...(trim ? {trim} : {}), auto: true, ...(chosen ? {chosen} : {})});
+    if (at >= -.5 && at < duration) auto.push({name, at: +Math.max(0, at).toFixed(3), ...(trim ? {trim} : {}), auto: true, ...(chosen ? {chosen} : {}), from});
   };
   const own_ = (entry, fallback) => [pick(entry, fallback), entry.sound !== undefined && entry.sound !== null];
-  for (const at of cutTimes) add('whoosh', at - .08);
-  // objectsOf: the check calls this before it has named a malformed entry, so such an entry gets no sound here.
-  for (const t of objectsOf(storyboard.transitions)) { const [n, c] = own_(t, 'whoosh'); add(n, c ? t.at : t.at - .08, 0, c); }
-  objectsOf(storyboard.layouts).filter(l => l.at > .2).forEach((l, i) => { const [n, c] = own_(l, ['swish', 'whoosh_low'][i % 2]); add(n, l.at, 0, c); });   // alternate, so a run of moves does not repeat one sound
-  for (const o of objectsOf(storyboard.overlays)) {
+  for (const at of cutTimes) add('whoosh', at - .08, null);
+  for (const [t, from] of placed('transitions')) { const [n, c] = own_(t, 'whoosh'); add(n, c ? t.at : t.at - .08, from, 0, c); }
+  placed('layouts').filter(([l]) => l.at > .2).forEach(([l, from], i) => { const [n, c] = own_(l, ['swish', 'whoosh_low'][i % 2]); add(n, l.at, from, 0, c); });   // alternate, so a run of moves does not repeat one sound
+  for (const [o, from] of placed('overlays')) {
     if (o.end - o.start > 8 && !o.cutaway && o.sound === undefined) continue;      // furniture that stays up (corner labels, a frame): no sound
-    const [n, c] = own_(o, o.cutaway ? 'whoosh' : soundFor(o.piece)); add(n, o.start, o.cutaway || c ? 0 : -2, c);
+    const [n, c] = own_(o, o.cutaway ? 'whoosh' : soundFor(o.piece)); add(n, o.start, from, o.cutaway || c ? 0 : -2, c);
   }
-  for (const e of objectsOf(storyboard.effects)) { const [n, c] = own_(e, /glitch|flash|shake|impact|tear|poster|fly|slice/.test(e.name) ? soundFor(e.name) : null); add(n, e.at, 0, c); }
+  for (const [e, from] of placed('effects')) { const [n, c] = own_(e, /glitch|flash|shake|impact|tear|poster|fly|slice/.test(e.name) ? soundFor(e.name) : null); add(n, e.at, from, 0, c); }
   const kept = [], last = {}, light = [], own_at = own.map(x => x.at);
   let lastAny = -9;
   for (const c of auto.sort((a, b) => a.at - b.at)) {

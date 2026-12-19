@@ -43,4 +43,8 @@ itself never reads meaning into the words: the job stays a fast, fixed build.
 
 ## Change it afterwards
 
+**Scene by scene** (`"only"`): the video editor opens on the cut alone (`"only": []`) and each scene is filled in on its own
+(`"only": [3]`), while the user watches and changes things. Only that scene's graphics, zooms, effects, transitions and
+layouts are replaced (`pipeline/scenes.js`); everything else in the storyboard stays as it is at that moment.
+
 The result is an ordinary storyboard: change any entry, or run `graphics` again with another spec. The cut is not made again, so that takes seconds.

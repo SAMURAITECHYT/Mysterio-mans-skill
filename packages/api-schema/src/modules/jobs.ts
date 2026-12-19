@@ -28,7 +28,8 @@ const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T)
  * pictures, voice and footage), to open, change and make.
  * `draft`: the instant first draft of a raw take (`raw`): mistakes and silences out, and one plain picture per sentence, in
  * seconds. Nothing is rendered: `out/draft/draft.json` lists the stretches that stay. `drop` and `keep` change the cut.
- * `graphics`: once the user is happy with that cut: makes exactly it and builds the storyboard with graphics (`spec`).
+ * `graphics`: makes exactly that cut and builds the storyboard with graphics (`spec`). With `only` in the spec, scene by
+ * scene: `[]` lays down the cut alone, `[3]` fills in scene 3 with the entries sent for it and leaves the rest as it is.
  * `pace`: measure a video's pacing in numbers (words per second, how often the picture changes).
  * `frames`: review stills of a talking-head project: one per section, a strip of the whole video, or chosen moments.
  */
@@ -164,6 +165,8 @@ export const jobs = {
         seconds: Type.Optional(Type.Array(Type.Number({ minimum: 0, maximum: 36000 }), { minItems: 1, maxItems: 12 })),
         /** For `patch` and `preview`: a section id, or a range in seconds such as `18.2-20.4`. */
         section: Type.Optional(Type.String({ pattern: '^([a-z0-9][a-z0-9-]{0,59}|[0-9]{1,5}(\\.[0-9]{1,3})?-[0-9]{1,5}(\\.[0-9]{1,3})?)$' })),
+        /** For `preview`, in place of `section`: every scene whose effects or transitions changed since they were drawn. */
+        effects: Type.Optional(Type.Boolean()),
         /** For `patch`: what changed, in a few words, and the review notes it answers. */
         label: Type.Optional(Type.String({ maxLength: 120, pattern: '^[^-].*$' })),
         marks: Type.Optional(Type.Array(Type.String({ pattern: '^m[1-9][0-9]{0,8}$' }), { maxItems: 20 })),

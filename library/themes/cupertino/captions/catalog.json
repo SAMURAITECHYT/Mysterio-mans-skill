@@ -1,0 +1,41 @@
+{
+ "id": "captions",
+ "title": "Captions",
+ "summary": "Small system type that stays out of the way: white with a soft shadow (the default), on a dark glass pill, with the spoken word brighter and key words in a note's yellow highlighter, and one bigger style for a fast hook.",
+ "usage": "In a storyboard: {\"captions\": \"native-white\", \"captionPlacement\": \"fixed\"}. Over a light picture give those words \"tone\": \"light\" (captionTrack), or use native-pill. Styles: library/themes/cupertino/captions/styles.js.",
+ "groups": [
+  "Phrase",
+  "Word"
+ ],
+ "items": [
+  {
+   "id": "native-white",
+   "name": "Native white",
+   "group": "Phrase",
+   "piece": "captions/native-white",
+   "description": "Small white system type with a soft shadow, no box. The theme default."
+  },
+  {
+   "id": "native-pill",
+   "name": "Native pill",
+   "group": "Phrase",
+   "piece": "captions/native-pill",
+   "backed": true,
+   "description": "The phrase on one dark glass pill: for bright footage and white screens."
+  },
+  {
+   "id": "key-word",
+   "name": "Key word",
+   "group": "Word",
+   "piece": "captions/key-word",
+   "description": "The spoken word brighter than the rest; words marked in \"emphasis\" in a note's yellow highlighter."
+  },
+  {
+   "id": "big-word",
+   "name": "Big word",
+   "group": "Word",
+   "piece": "captions/big-word",
+   "description": "One or two larger words at a time on a small spring, for a fast hook."
+  }
+ ]
+}
