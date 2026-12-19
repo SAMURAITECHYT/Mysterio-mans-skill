@@ -14,9 +14,9 @@
  * The pages are someone else's writing. One is read once from end to end however it is built, and only its first
  * 2 MB; what is printed and written carries no control characters, so a page cannot act on the terminal it is shown in.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { publicGet } from './public-fetch.mjs';
 
 const MAX_SITEMAPS = 50;
@@ -190,4 +190,6 @@ async function main() {
   const out = opt('--out');
   if (out) { mkdirSync(dirname(resolve(out)), { recursive: true }); writeFileSync(out, JSON.stringify(results, null, 2)); console.log(`\nFull data: ${resolve(out)}`); }
 }
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+// Run as a command, not imported. By the real path of both: a folder reached through a link still counts.
+const asCommand = () => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (asCommand()) await main();

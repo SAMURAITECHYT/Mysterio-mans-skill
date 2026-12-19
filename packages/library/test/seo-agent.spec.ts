@@ -331,6 +331,23 @@ describe('seo-agent: auditing a page', () => {
   });
 });
 
+// A script that is also imported asks whether it was run as a command. Asked by the path as typed, a repository reached
+// through a link (/tmp on a Mac, a linked projects folder) got "no": the script did nothing and reported success.
+describe('seo-agent: run from a folder reached through a link', () => {
+  it('still runs every script', () => {
+    const dir = temporary();
+    try {
+      symlinkSync(fileURLToPath(scripts), join(dir, 'scripts'));
+      const linked = (script: string, ...args: string[]) => spawnSync(process.execPath, [join(dir, 'scripts', script), ...args], { encoding: 'utf8' });
+      expect(linked('site-snapshot.mjs', 'http://127.0.0.1/').stdout).toContain('refused: 127.0.0.1');
+      expect(linked('site-snapshot.mjs')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: site-snapshot.mjs') });
+      expect(linked('render-image.mjs')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: render-image.mjs') });
+      expect(linked('page-schema.mjs')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: page-schema.mjs') });
+      expect(linked('project-schema.mjs')).toMatchObject({ status: 1, stderr: expect.stringContaining('Usage: project-schema.mjs') });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 // What the page being rendered can read, it can also send to the public web. The folder a design is in may hold more
 // than the design.
 describe('seo-agent: serving a design\'s folder to the browser', () => {
