@@ -9,10 +9,10 @@ import {C, F, STEP, clamp, span, snap, io, up} from '../../kit.js';
 // the whole picture by default), focus (a second crop the view pushes in to) with pushAt / push (seconds), marks
 // [{x, y, width, height, at, style}] (boxes in screenshot pixels, one per line of text; style marker | underline | box),
 // sweep (seconds a mark takes to draw), color (the marker), tilt (degrees), enter (rise | drop | left | right | pop |
-// cut), label (the source tab), labelAt (top | bottom), backdrop (a colour behind the sheet, for a full-screen cutaway).
+// cut), exit (slide | cut: gone whole on its last frame, for a sheet something else lies on), label (the source tab), labelAt (top | bottom), backdrop (a colour behind the sheet, for a full-screen cutaway).
 export const meta = {duration: 3.5, live: true};
 export const defaults = {src: '', imgWidth: 1170, imgHeight: 900, x: 60, y: 230, width: 960, height: null, crop: null, focus: null, pushAt: .5, push: 1.6,
-  marks: [], sweep: .32, color: '#FFE04A', tilt: 0, enter: 'rise', label: '', labelAt: 'top', backdrop: ''};
+  marks: [], sweep: .32, color: '#FFE04A', tilt: 0, enter: 'rise', exit: 'slide', label: '', labelAt: 'top', backdrop: ''};
 
 const NS = 'http://www.w3.org/2000/svg';
 let ids = 0;
@@ -61,7 +61,7 @@ export async function mount(el, props = defaults) {
   const off = {rise: [0, 260], drop: [0, -260], left: [-420, 0], right: [420, 0], pop: [0, 0], cut: [0, 0]}[p.enter] ?? [0, 260];
   return {
     seek(t) {
-      const a = arrive ? snap(span(t, 0, arrive)) : 1, b = span(t, life - leave, leave), k = a * (1 - b * b);
+      const a = arrive ? snap(span(t, 0, arrive)) : 1, b = p.exit === 'cut' ? 0 : span(t, life - leave, leave), k = a * (1 - b * b);
       const scale = p.enter === 'pop' ? .78 + .22 * a : 1, tilt = p.tilt + (1 - a) * (p.tilt >= 0 ? 4 : -4) * (arrive ? 1 : 0);
       sheet.setAttribute('opacity', clamp(k * 1.6).toFixed(3));
       sheet.setAttribute('transform', `translate(${(off[0] * (1 - a)).toFixed(1)} ${(off[1] * (1 - a) + 40 * b * b).toFixed(1)}) translate(${cx} ${cy}) rotate(${tilt.toFixed(2)}) scale(${scale.toFixed(4)}) translate(${-cx} ${-cy})`);
@@ -69,7 +69,7 @@ export async function mount(el, props = defaults) {
       const e = io(span(t, p.pushAt, p.push)), v = {x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, width: from.width + (to.width - from.width) * e, height: from.height + (to.height - from.height) * e};
       view.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.width.toFixed(1)} ${v.height.toFixed(1)}`);
       for (const mk of marks) mk.draw(snap(span(t, mk.m.at ?? .6, mk.m.sweep ?? p.sweep)));
-      if (tab) tab.setAttribute('opacity', clamp(span(t, STEP, STEP)).toFixed(3));
+      if (tab) tab.setAttribute('opacity', arrive ? clamp(span(t, STEP, STEP)).toFixed(3) : '1');      // cut in, the sheet is whole on its first frame
     },
   };
 }

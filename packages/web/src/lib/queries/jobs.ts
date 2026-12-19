@@ -11,5 +11,6 @@ export const jobsQuery = (name: string) =>
     queryKey: jobKeys.list(name),
     queryFn: async () => (await unwrap(api.jobs.list({ params: { name } }))).jobs,
     // Quick while something is running, slow otherwise (an agent may start a job at any time).
-    refetchInterval: (query) => (query.state.data?.some(isActive) ? 2000 : 10_000),
+    // A draft is done in seconds, so it is asked about more often.
+    refetchInterval: (query) => (query.state.data?.some((job) => isActive(job) && job.kind === 'draft') ? 400 : query.state.data?.some(isActive) ? 2000 : 10_000),
   });

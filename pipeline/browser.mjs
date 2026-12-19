@@ -11,11 +11,13 @@ import {browserBinary} from './tools.mjs';
 /**
  * @returns {evaluate(js), screenshot() -> Buffer (JPEG, or PNG with alpha when `transparent`), close()}
  * The page is the draft player in render mode: window.draft.seek(t) and window.draft.view(shot, n).
+ * `plain`: pages are painted without the graphics card's path, which takes a picture in under half the time but smooths edges a
+ * touch differently. Only for pictures that are measured, never shown (the map of where graphics sit).
  */
-export async function openDraft(project, {width, height, scale = 1, cut = 'all', transparent = false, captions = undefined}) {
+export async function openDraft(project, {width, height, scale = 1, cut = 'all', transparent = false, captions = undefined, plain = false}) {
   const {server, port} = await start(0), guard = await guardBrowser({ownPort: port});
   const profile = mkdtempSync(join(tmpdir(), 'faceless-chrome-'));
-  const chrome = spawn(browserBinary(), ['--headless', '--remote-debugging-port=0', '--hide-scrollbars', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', ...guard.flags, `--user-data-dir=${profile}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
+  const chrome = spawn(browserBinary(), ['--headless', '--remote-debugging-port=0', '--hide-scrollbars', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', ...(plain ? ['--disable-gpu'] : []), ...guard.flags, `--user-data-dir=${profile}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
   const close = async () => {
     server.close(); server.closeAllConnections?.();      // do not wait for the browser's idle connections to time out
     chrome.kill(); await new Promise(r => chrome.exitCode === null ? chrome.once('exit', r) : r());

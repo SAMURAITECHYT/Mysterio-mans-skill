@@ -17,6 +17,8 @@ export const ProjectFile = Type.Object({
   /** A link that reads the file for a short time; null until the file is ready. */
   url: Nullable(Type.String()),
   createdAt: Timestamp,
+  /** When it was last made or sent again: a file that is made again keeps its path. */
+  updatedAt: Timestamp,
 });
 export type ProjectFile = Static<typeof ProjectFile>;
 

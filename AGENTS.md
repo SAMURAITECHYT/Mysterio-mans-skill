@@ -2,6 +2,18 @@
 
 This file is for every coding agent. `CLAUDE.md` only imports it, so there is one source.
 
+**Asked to edit a video ("edit this video: take.mov", a clip of someone talking)?** Your first action is the tool
+`contentskills_edit_clip` (from code: `tools.mcp__contentskills__contentskills_edit_clip({...})`), with `file` exactly
+as the user gave it (it finds the file itself), `accent` (`#RRGGBB`) for a colour they name, `effects: "lots"` or
+`"some"` when they ask for effects, `theme` for a look, and what they asked for, word for word, as `request`. Nothing
+before it: do not look the tool up, search for the file, check the app, read a skill or playbook, or start a log. It
+cuts the take, times every step and returns the transcript scene by scene: then do what its `next` says (read it, plan
+what the viewer sees at each moment, as much as they asked for, and fill in the scenes with
+`contentskills_add_graphics`: scene 1 first, then the others together). The project page opens the video editor, which plays
+the cut from the start and shows each scene as it arrives: go straight on, and look nothing up in between. When every scene
+is in, wait for the user's notes with `contentskills_watch_notes` while the effects are drawn, then send the link and stop.
+The video is made when the user clicks "Make the video" there; only they can. The rest of this file is not needed for that.
+
 It has two parts, for two different jobs:
 
 - **Part 1, "Set me up"**: the user cloned this repository and wants it running. They may be a beginner. Do it for them.
@@ -103,7 +115,8 @@ version of what they decide. A change to how a video looks or is checked is made
    `npm run engine:sync`; `packages/library/src/catalog.gen.json` is built from `library/` by `npm run library:build`;
    `.pipeline/` is the run folder, filled from this repository by `npm run pipeline:sync`. Change the source, then
    re-run the command.
-2. **Never let anything but the user approve a storyboard.** Approval is the user's sign-off, given in the web app.
+2. **Never let anything but the user approve a storyboard.** Approval is the user's sign-off, given in the web app: the
+   click on "Make the video".
    Routes that need the person are declared `auth: 'session'`; an API key or an OAuth client is refused. Do not add
    an approve tool to the MCP server, and do not move a human-only route to `auth: 'user'`.
 3. **Never put user-written text into code.** Storyboards, piece source, shaders, specs and notes are data. They are

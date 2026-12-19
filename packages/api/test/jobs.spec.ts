@@ -100,7 +100,7 @@ describe('jobs', () => {
     await h.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path: 'out/review/01-hook.jpg', role: 'output', storage_key: key, content_type: 'image/jpeg', bytes: 3, status: 'ready' }).execute();
     await h.db.updateTable('jobs').set({ status: 'succeeded', finished_at: new Date(), result: JSON.stringify({ files: ['out/review/01-hook.jpg'] }) }).where('id', '=', jobId).execute();
 
-    const job = await api.jobs.get({ params: { id: jobId } });
+    const job = await api.jobs.get({ params: { id: jobId }, query: {} });
     if (!job.ok) throw new Error(job.error.message);
     expect(job.data.status).toBe('succeeded');
     expect(job.data.outputs).toMatchObject([{ path: 'out/review/01-hook.jpg', role: 'output', status: 'ready' }]);
@@ -111,7 +111,7 @@ describe('jobs', () => {
     expect((await api.files.delete({ params: { ...params, id: made.id } })).status).toBe(409);
 
     h.as(await sign(USER_B));
-    expect((await api.jobs.get({ params: { id: jobId } })).status).toBe(404);
+    expect((await api.jobs.get({ params: { id: jobId }, query: {} })).status).toBe(404);
     h.as(userA);
   });
 
@@ -165,7 +165,7 @@ describe('jobs that stop without finishing', () => {
 
     const again = await api.jobs.start({ params: stuck, body: { kind: 'stills' } });
     expect(again).toMatchObject({ ok: true, data: { status: 'queued' } });
-    const old = await api.jobs.get({ params: { id: started.data.id } });
+    const old = await api.jobs.get({ params: { id: started.data.id }, query: {} });
     expect(old).toMatchObject({ ok: true, data: { status: 'failed' } });
     expect(old.ok && old.data.error).toContain('stopped before the job finished');
   });
@@ -182,7 +182,7 @@ describe('jobs that stop without finishing', () => {
     h.storage.put(key, 'video');
     await h.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path: 'out/cut.mp4', role: 'output', storage_key: key, status: 'ready' }).execute();
     const job = await h.db.insertInto('jobs').values({ owner_id: USER_A, project_id: project.id, kind: 'make', status: 'failed', revision: 1, input: '{}', error: 'FAIL: quality check', result: JSON.stringify({ files: ['out/cut.mp4'] }) }).returning('id').executeTakeFirstOrThrow();
-    const shown = await api.jobs.get({ params: { id: job.id } });
+    const shown = await api.jobs.get({ params: { id: job.id }, query: {} });
     expect(shown.ok && shown.data.outputs.map((file) => file.path)).toEqual(['out/cut.mp4']);
   });
 
@@ -288,3 +288,51 @@ describe('deleting', () => {
   });
 });
 
+
+describe('the instant draft', () => {
+  const clip = { name: 'clip' };
+  /** What an upload or a job leaves behind: a row that is ready. */
+  const have = async (path: string) => {
+    const project = await h.db.selectFrom('projects').select('id').where('name', '=', 'clip').executeTakeFirstOrThrow();
+    await h.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path, role: path.startsWith('raw/') ? 'upload' : 'output', storage_key: `clip/${path}`, content_type: 'video/mp4', bytes: 1, status: 'ready' }).execute();
+  };
+  beforeAll(async () => {
+    h.as(userA);
+    await api.projects.create({ body: { name: 'clip', storyboard: {} } });
+  });
+
+  it('needs the take, and graphics need a draft', async () => {
+    expect(await api.jobs.start({ params: clip, body: { kind: 'draft', raw: 'raw/take.mov' } })).toMatchObject({ status: 422, error: { message: expect.stringContaining('raw/take.mov') } });
+    expect(await api.jobs.start({ params: clip, body: { kind: 'graphics' } })).toMatchObject({ status: 422, error: { message: expect.stringContaining('no draft') } });
+  });
+
+  it('answers a waiting reader the moment the job ends, not when the time is up', async () => {
+    await have('raw/take.mov');
+    const started = await api.jobs.start({ params: clip, body: { kind: 'draft', raw: 'raw/take.mov' } });
+    if (!started.ok) throw new Error(started.error.message);
+    const { id } = started.data;
+    const began = Date.now();
+    setTimeout(() => void h.db.updateTable('jobs').set({ status: 'succeeded', finished_at: new Date() }).where('id', '=', id).execute(), 500);
+    expect(await api.jobs.get({ params: { id }, query: { wait: 20 } })).toMatchObject({ ok: true, data: { status: 'succeeded' } });
+    expect(Date.now() - began).toBeGreaterThanOrEqual(450);
+    expect(Date.now() - began).toBeLessThan(5000);
+
+    // Somebody else's job is not waited for.
+    h.as(await sign(USER_B));
+    const asked = Date.now();
+    expect((await api.jobs.get({ params: { id }, query: { wait: 20 } })).status).toBe(404);
+    expect((await api.jobs.start({ params: clip, body: { kind: 'draft', raw: 'raw/take.mov' } })).status).toBe(404);
+    expect(Date.now() - asked).toBeLessThan(5000);
+    h.as(userA);
+  });
+
+  it('never replaces a storyboard that graphics did not write, nor reads files outside the project', async () => {
+    await have('out/draft/draft.json');
+    expect(await api.jobs.start({ params: clip, body: { kind: 'graphics', spec: { scenes: [{ scene: 1, picture: '../../other/x.png' }] } } })).toMatchObject({ status: 422, error: { message: expect.stringContaining('outside the project') } });
+    const row = h.db.updateTable('projects').where('name', '=', 'clip');
+    await row.set({ storyboard: JSON.stringify({ title: 'Mine' }) }).execute();
+    expect(await api.jobs.start({ params: clip, body: { kind: 'graphics' } })).toMatchObject({ status: 422, error: { message: expect.stringContaining('already has a storyboard') } });
+    await row.set({ storyboard: JSON.stringify({ title: 'Mine', template: { id: 'talking-head' } }) }).execute();
+    expect((await api.jobs.start({ params: clip, body: { kind: 'graphics' } })).ok).toBe(true);
+  });
+});

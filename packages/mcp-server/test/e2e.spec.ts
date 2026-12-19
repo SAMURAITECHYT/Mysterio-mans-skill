@@ -98,7 +98,10 @@ describe('rendering through MCP', () => {
     const job = (await call('contentskills_start_job', { name: 'demo', kind: 'make' })).json();
     expect(job).toMatchObject({ kind: 'make', status: 'queued' });
     expect(harness.queue.messages.at(-1)).toEqual({ queue: 'render', message: { jobId: job.jobId } });
-    expect((await call('contentskills_get_job', { jobId: job.jobId })).json().next).toContain('Still working');
+    // A job that is still going is waited for, then reported as it stands.
+    const waited = Date.now();
+    expect((await call('contentskills_get_job', { jobId: job.jobId, wait: 1 })).json().next).toContain('Still working');
+    expect(Date.now() - waited).toBeGreaterThanOrEqual(900);
 
     const second = await call('contentskills_start_job', { name: 'demo', kind: 'stills' });
     expect(second.text).toContain('already has a job');
@@ -108,7 +111,7 @@ describe('rendering through MCP', () => {
     await call('contentskills_create_project', { name: 'unapproved', storyboard: faceless });
     const refused = await call('contentskills_start_job', { name: 'unapproved', kind: 'make' });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain('only made from a storyboard the user approved');
+    expect(refused.text).toContain('Only the user can have the video made');
   });
 });
 
@@ -159,7 +162,7 @@ describe('writing skills through MCP', () => {
     const note = (await call('contentskills_add_note', { name: 'demo', note: 'make the chart bigger', start: 3, end: 5 })).json();
     await call('contentskills_update_note', { name: 'demo', id: note.id, status: 'done', reply: 'Chart is bigger.' });
     expect((await call('contentskills_list_notes', { name: 'demo', status: 'done' })).json()).toMatchObject([{ id: note.id, reply: 'Chart is bigger.' }]);
-    expect((await call('contentskills_list_templates')).json()).toHaveLength(7);
+    expect((await call('contentskills_list_templates')).json()).toHaveLength(9);
   });
 });
 

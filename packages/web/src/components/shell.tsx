@@ -22,6 +22,14 @@ const LINKS = [
   { href: '/settings', label: 'Connect and settings', icon: 'M5 7h9M18 7h1M5 17h1M10 17h9M16 5v4M8 15v4' },
 ];
 
+function NavIcon({ path, size = 18 }: { path: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flex: 'none', opacity: 0.75 }}>
+      <path d={path} />
+    </svg>
+  );
+}
+
 export function SidebarIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -97,13 +105,20 @@ export function Shell({ children }: { children: ReactNode }) {
           {LINKS.map((link) => (
             <Link key={link.href} href={link.href} data-active={(link.href === '/' ? pathname === '/' || pathname.startsWith('/projects') : pathname.startsWith(link.href)) || undefined} onClick={close}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flex: 'none', opacity: 0.75 }}>
-                  <path d={link.icon} />
-                </svg>
+                <NavIcon path={link.icon} />
                 {link.label}
               </span>
             </Link>
           ))}
+          {env.oldVideoCreatorUrl && (
+            <a href={env.oldVideoCreatorUrl} target="_blank" rel="noopener" onClick={close}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <NavIcon path="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5M12 8v4l3 2" />
+                Old Video Creator
+              </span>
+              <NavIcon path="M8 16L16 8M9 8h7v7" size={14} />
+            </a>
+          )}
         </nav>
         </AppShell.Section>
 

@@ -15,6 +15,9 @@ const plan = Type.Record(Type.String(), Type.Unknown(), {
     'The visual plan, written before the storyboard: {"beats": [{"at", "said", "idea", "visual", "kind": talk|text|ui|diagram|chart|object|demo|footage, "piece"}]}.',
 });
 
+/** The idea for each scene of a talking-head video, as the timeline shows it. */
+export const PlannedIdeas = Type.Array(Type.Object({ scene: Type.Integer({ minimum: 1, maximum: 999 }), idea: Type.String({ maxLength: 80 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 300 });
+
 /** What the agent should do next, so it stops for the user's approval instead of pressing on. */
 function report(project: Project, context: ToolContext) {
   const reviewUrl = `${context.webUrl}/projects/${project.name}`;
@@ -23,7 +26,7 @@ function report(project: Project, context: ToolContext) {
   if (problems.length > 0) {
     next = `Fix the ${problems.length} problem(s) listed in "problems" and save the storyboard again.`;
   } else if (!project.approval.approved) {
-    next = `The storyboard is valid but not approved. Send the user this link with a short beat-by-beat summary, then stop and wait: ${reviewUrl} . Only the user can approve, on that page; you cannot approve for them.`;
+    next = `The storyboard is valid. Send the user this link with a short beat-by-beat summary, then stop and wait: ${reviewUrl} . The page opens the video editor, which plays the video as it is; it is made when they click "Make the video" there. Only they can click it; you cannot do it for them.`;
   } else {
     next = 'The storyboard is valid and approved. Make the video with contentskills_start_job, kind "make".';
   }
@@ -36,6 +39,8 @@ function report(project: Project, context: ToolContext) {
     approval: project.approval.state,
     problems,
     runningOrder: summary,
+    // A video filled in scene by scene: what is planned and how far it is, to go on from.
+    ...(project.scenePlan?.planned ? { scenes: project.scenePlan.scenes.map(({ scene, idea, state, problems }) => ({ scene, idea, state, ...(problems.length > 0 ? { problems } : {}) })) } : {}),
     reviewUrl,
     next,
   };
@@ -136,4 +141,19 @@ const duplicateProject = defineTool({
   },
 });
 
-export const projectTools = [listProjects, createProject, getProject, saveStoryboard, updateProject, duplicateProject, deleteProject];
+const planScenes = defineTool({
+  name: 'contentskills_plan_scenes',
+  title: 'Say what goes on each scene',
+  description:
+    'For a clip of someone talking that is filled in scene by scene: your idea for every scene that gets something, in two to five plain words each, before you build any. The user sees them on the timeline of the video editor while you work. ' +
+    'A scene left out shows only the speaker. When the plan changes, call it again with only the scenes whose idea changed; an empty "idea" leaves that scene to the speaker. Scenes that are done stay done. (contentskills_add_graphics, where it is offered, takes the same list as "plan", which saves a call.)',
+  input: Type.Object({ name, scenes: PlannedIdeas }, { additionalProperties: false }),
+  readOnly: false,
+  run: async (input, context) => {
+    const { scenePlan } = unwrap(await context.api.projects.planScenes({ params: { name: input.name }, body: { scenes: input.scenes } }));
+    const first = scenePlan?.scenes.find((scene) => scene.state === 'waiting' || scene.state === 'working');
+    return { scenes: scenePlan?.scenes.map(({ scene, idea, state }) => ({ scene, idea, state })) ?? [], next: first ? `Fill in scene ${first.scene}: contentskills_add_graphics where it is offered, else contentskills_start_job "graphics" with "spec": {"only": [${first.scene}], "scenes": [its entries]}.` : 'Every scene is in.' };
+  },
+});
+
+export const projectTools = [listProjects, createProject, getProject, saveStoryboard, planScenes, updateProject, duplicateProject, deleteProject];

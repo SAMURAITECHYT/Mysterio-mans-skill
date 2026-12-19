@@ -13,6 +13,7 @@ const ROOT = join(import.meta.dirname, '../../..');
 const PAGE = readFileSync(join(import.meta.dirname, '../static/storyboard-player.html'), 'utf8');
 const AUDIO = (JSON.parse(readFileSync(join(ROOT, 'settings/defaults.json'), 'utf8')) as { audio: object }).audio;
 const timeline = (await import(/* @vite-ignore */ pathToFileURL(join(ROOT, 'pipeline/timeline.js')).href)) as object;
+const scenes = (await import(/* @vite-ignore */ pathToFileURL(join(ROOT, 'pipeline/scenes.js')).href)) as { sceneKey: (storyboard: object, section: object) => string };
 
 /** A file's sound: a 1 kHz tone (which the loudness meter hears as loud as it is) at a level that may change over time. */
 interface Tone {
@@ -134,14 +135,30 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
     }
   }
 
-  const draft = { playing: false, seek: (t: number) => void (time = t), play: () => void (draft.playing = true), pause: () => void (draft.playing = false) };
+  /** A drawn scene's clip: it loads at once, and lands on the moment it is sent to. */
+  class Clip extends Sound {
+    muted = false;
+    playbackRate = 1;
+    readyState = 2;
+    style = { visibility: 'hidden' };
+    gone = false;
+    addEventListener() {}
+    removeAttribute() {}
+    load() {}
+    remove() {
+      this.gone = true;
+    }
+  }
+  const clips: Clip[] = [];
+  const draft = { rate: (value: number) => void (draft.speed = value), mute: (on: boolean) => void (draft.muted = on), speed: 1, muted: false, playing: false, seek: (t: number) => void (time = t), play: () => void (draft.playing = true), pause: () => void (draft.playing = false) };
   const elements: Record<string, object> = {
     player: { style: {}, contentWindow: { __ready: true, draft }, addEventListener: (_: string, loaded: () => void) => setImmediate(loaded) },
     screen: { getBoundingClientRect: () => ({ width: 540 }) },
     safe: {},
     note: {},
+    drawn: { append: (clip: Clip) => void clips.push(clip) },
   };
-  const said: { ready?: boolean; failed?: string; duration?: number }[] = [];
+  const said: { ready?: boolean; failed?: string; duration?: number; scenes?: { missing: string[]; begins: Record<string, number> } }[] = [];
   const parent = { postMessage: (message: object) => void said.push(message) };
   const answers: Record<string, unknown> = { '/projects/video/storyboard.json': storyboard, ...files };
   const browser: Record<string, unknown> = {
@@ -153,7 +170,7 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
       sounds.push(sound);
       return sound;
     },
-    document: { getElementById: (id: string) => elements[id] },
+    document: { getElementById: (id: string) => elements[id], createElement: () => new Clip() },
     location: { search: '?project=video' },
     parent,
     performance: { now: () => clock.ms },
@@ -168,7 +185,7 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
       if (found && 'seconds' in (found as object)) toneOf.set(bytes, found as Tone);
       return { ok: Boolean(found), status: found ? 200 : 404, headers: new Headers(), json: async () => found, arrayBuffer: async () => bytes };
     },
-    bring: (path: string) => (path === '/pipeline/timeline.js' ? timeline : { settings: { audio: AUDIO } }),
+    bring: (path: string) => (path === '/pipeline/timeline.js' ? timeline : path === '/pipeline/scenes.js' ? scenes : { settings: { audio: AUDIO } }),
   };
   const script = /<script type="module">([\s\S]*?)<\/script>/.exec(PAGE)![1]!.replace(/^import (\{[^}]+\}) from ('[^']+');$/gm, 'const $1 = bring($2);');
   const AsyncFunction = (async () => undefined).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
@@ -180,9 +197,13 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
   const bed = () => find('/music/');
   return {
     ready: said.find((message) => message.ready),
+    /** What it last said of the scenes: whose effects are not seen yet, and where the clips in use begin. */
+    scenes: () => said.findLast((message) => message.scenes)?.scenes,
     effects,
     bed,
     voice: () => find('/voice/'),
+    /** The drawn clip on screen, over the live picture, or null. */
+    clip: () => clips.find((clip) => !clip.gone && clip.style.visibility === 'visible') ?? null,
     draft,
     time: () => time,
     tell: async (message: object) => {
@@ -197,6 +218,16 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
         frames = [];
         for (const frame of due) frame(clock.ms);
         await new Promise((next) => setImmediate(next));      // an effect starts once its file is at hand, not in the frame itself
+      }
+      await settle();
+    },
+    /** Turns the browser's clock by so many pictures, thirty a second. */
+    tick: async (pictures: number) => {
+      for (let i = 0; i < pictures; i++) {
+        clock.ms += 1000 / 30;
+        const due = frames;
+        frames = [];
+        for (const frame of due) frame(clock.ms);
       }
       await settle();
     },
@@ -339,5 +370,87 @@ describe('the sound of a video made of scenes on the storyboard page', () => {
     expect(page.effects.at(-1)!.at).toBeCloseTo(5, 1);
     await page.tell({ pause: true });
     expect(page.bed()!.paused).toBe(true);
+  });
+});
+
+describe('scenes with effects on the live picture', () => {
+  const sections = [
+    { id: 'scene-1', start: 0, end: 4 },
+    { id: 'scene-2', start: 4, end: 8 },
+  ];
+  const storyboard = footage({
+    music: undefined,
+    sections,
+    effects: [{ effect: 'cop_lights', at: 5, seconds: 1 }],
+    transitions: [{ transition: 'whip', at: 4, seconds: 0.4 }],
+  });
+  const note = (of: object) => ({ key: scenes.sceneKey(of, { id: 'scene-2', start: 4, end: 8 }), begins: 3.5, from: 3.8, to: 8 });
+  const NOTE = '/projects/video/out/sections/scene-2.json';
+
+  it('lays a scene’s drawn clip over the live picture while that scene is on, in step with it and silent', async () => {
+    const page = await open(storyboard, { [CLIP]: take, [NOTE]: note(storyboard) });
+    await page.tell({ clips: [{ id: 'scene-2', version: 'a' }] });
+    await page.tell({ seek: 3 });
+    expect(page.clip()).toBeNull();
+    await page.tell({ seek: 5 });
+    await page.tell({ seek: 5 });
+    expect(page.clip()).toMatchObject({ muted: true, currentTime: 1.5 });
+    expect(page.clip()!.src).toContain('/projects/video/out/sections/scene-2.mp4?v=a');
+
+    // From the start of the transition into it, which the clip holds too.
+    await page.tell({ seek: 3 });
+    await page.tell({ play: true });
+    await page.runTo(3.9);
+    expect(page.clip()).not.toBeNull();
+    await page.runTo(6);
+    expect(Math.abs(page.clip()!.currentTime - (page.time() - 3.5))).toBeLessThan(0.15);
+    await page.runTo(8.1);
+    expect(page.clip()).toBeNull();
+  });
+
+  it('leaves out a clip that was drawn from an earlier version of the scene, until it is drawn again', async () => {
+    const files: Record<string, object> = { [CLIP]: take, [NOTE]: note({ ...storyboard, effects: [] }) };
+    const page = await open(storyboard, files);
+    await page.tell({ clips: [{ id: 'scene-2', version: 'a' }] });
+    await page.tell({ seek: 5 });
+    await page.tell({ seek: 5 });
+    expect(page.clip()).toBeNull();
+  });
+
+  it('says which scenes have effects that are not seen yet, until a clip of the scene as it is now is there', async () => {
+    const files: Record<string, object> = { [CLIP]: take };
+    const page = await open(storyboard, files);
+    await page.tell({ clips: [] });
+    const without = page.scenes()!;
+    expect(without.missing).toContain('scene-2');
+    expect(without.begins).toEqual({});
+
+    // Drawn from an earlier version of the scene: not what the viewer will get, so still missing.
+    const old = await open(storyboard, { ...files, [NOTE]: note({ ...storyboard, effects: [] }) });
+    await old.tell({ clips: [{ id: 'scene-2', version: 'a' }] });
+    expect(old.scenes()!.missing).toContain('scene-2');
+
+    const drawn = await open(storyboard, { ...files, [NOTE]: note(storyboard) });
+    await drawn.tell({ clips: [{ id: 'scene-2', version: 'a' }] });
+    expect(drawn.scenes()!.missing).not.toContain('scene-2');
+    expect(drawn.scenes()!.begins).toEqual({ 'scene-2': 3.5 });
+  });
+
+  it('never calls a scene missing that the live picture shows whole', async () => {
+    const plain = footage({ music: undefined, sections });
+    const page = await open(plain, { [CLIP]: take });
+    await page.tell({ clips: [] });
+    expect(page.scenes()).toEqual({ missing: [], begins: {} });
+  });
+
+  it('plays faster and silently when asked, the clip and its sound alike', async () => {
+    const page = await open(storyboard, { [CLIP]: take });
+    await page.tell({ rate: 2, muted: true });
+    expect(page.draft).toMatchObject({ speed: 2, muted: true });
+    await page.tell({ seek: 0 });
+    const began = page.time();
+    await page.tell({ play: true });
+    await page.tick(30);
+    expect(page.time() - began).toBeCloseTo(2, 1);
   });
 });

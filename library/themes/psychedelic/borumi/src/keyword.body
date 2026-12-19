@@ -17,7 +17,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
   const onLeft = String(params.side || "right").trim().toLowerCase() === "left";
   const num = (v, d) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
   const sky = blPic(media, params.background);
-  const jA = blPic(media, params.jellyfishA), jB = blPic(media, params.jellyfishB);
+  const jA = blPic(media, params.mushroomA), jB = blPic(media, params.mushroomB);
   const words = line.split(" ");
   let track = 0.03;
 
@@ -42,8 +42,8 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
       ctx.applyShader(FADE, { a: [0, 0], b: [0, bandH], soft: 0.35 });
     });
     // 1 line straight across behind the speaker's head
-    blJelly(ctx, jA, W * 0.04, H * 0.02, H * 0.34, time, 1, 0.9 * lift);
-    blJelly(ctx, jB, W * 0.962, H * 0.05, H * 0.3, time, 2, 0.9 * lift);
+    blMushroom(ctx, jA, W * 0.04, H * 0.02, H * 0.34, time, 1, 0.9 * lift);
+    blMushroom(ctx, jB, W * 0.962, H * 0.05, H * 0.3, time, 2, 0.9 * lift);
     blStars(ctx, blPic(media, params.sparkle), 12, { x: W * 0.03, y: H * 0.02, w: W * 0.94, h: H * 0.3 }, time, unit, 3, lift);
     size = H * 0.25;
     let w = runW(words, size);
@@ -62,7 +62,7 @@ export function render({ ctx, media, time, duration, width: W, height: H, params
       ctx.applyShader(FADE, onLeft ? { a: [0, 0], b: [panelW, 0], soft: 0.55 } : { a: [W, 0], b: [W - panelW, 0], soft: 0.55 });
     });
     const jx = onLeft ? W * 0.05 : W * 0.95;
-    blJelly(ctx, onLeft ? jA : jB, jx, H * 0.62, H * 0.3, time, onLeft ? 1 : 2, 0.9 * lift);
+    blMushroom(ctx, onLeft ? jA : jB, jx, H * 0.62, H * 0.3, time, onLeft ? 1 : 2, 0.9 * lift);
     blStars(ctx, blPic(media, params.sparkle), 8, { x: x0 + panelW * 0.1, y: H * 0.05, w: panelW * 0.8, h: H * 0.7 }, time, unit, 3, lift);
     // stack on up to 3 lines, balanced by width
     const colW = W * 0.29, cx = onLeft ? W * 0.18 : W * 0.82;

@@ -2,7 +2,8 @@ import {card, heavy, short, figure, SERIES, C, STEP, panel, label, rule, up, spa
 
 // Bars as picture strips: each bar is a studio-tone panel that snaps up from the baseline on the beat
 // (left to right, half a beat apart), its value counting up above it in heavy type. The tallest bar's
-// value is white, the rest grey. Thin hairline grid, labels in small tracked capitals.
+// value is white, the rest grey. Thin hairline grid, labels in small tracked capitals. "values": false
+// leaves the figures off, for a chart that only illustrates.
 export const meta = {duration: 6};
 export const defaults = {title: 'Weekly views', unit: 'Thousands of views', clear: false,
   items: [{label: 'W1', value: 12}, {label: 'W2', value: 18}, {label: 'W3', value: 15}, {label: 'W4', value: 27}, {label: 'W5', value: 34}, {label: 'W6', value: 46}]};
@@ -28,7 +29,7 @@ export function mount(el, props = defaults) {
     for (const b of bars) {
       const a = snap(span(t, b.at, STEP * 2)), hh = b.h * a;
       b.p.set({y: base - hh, h: hh, opacity: a > 0 ? 1 : 0});
-      b.val.attr('opacity', a > 0 ? 1 : 0).attr('y', base - hh - 22).selectAll('tspan').text(figure(b.d.value, a));
+      b.val.attr('opacity', a > 0 ? 1 : 0).attr('y', base - hh - 22).selectAll('tspan').text(props.values === false ? '' : figure(b.d.value, a));
       b.lab.attr('opacity', t >= b.at ? .9 : 0);
     }
   }};

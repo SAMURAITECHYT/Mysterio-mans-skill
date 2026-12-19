@@ -68,17 +68,46 @@ export const ProjectSummary = Type.Object({
 });
 export type ProjectSummary = Static<typeof ProjectSummary>;
 
+/** How far a video is that is filled in scene by scene, while the user watches. */
+export const ScenePlan = Type.Object({
+  /** False while what goes on each scene is still being decided. */
+  planned: Type.Boolean(),
+  /** Whether the agent is working on it now: it planned, sent or finished a scene in the last minutes. */
+  active: Type.Boolean(),
+  scenes: Type.Array(
+    Type.Object({
+      scene: Type.Integer(),
+      /** The section of the storyboard it is. */
+      section: Type.String(),
+      /** What the viewer will see, in a few words. Empty: nothing but the speaker. */
+      idea: Type.String(),
+      /** `fix`: it can be watched, and the check found something that has to be put right. */
+      state: Type.Union([Type.Literal('waiting'), Type.Literal('working'), Type.Literal('ready'), Type.Literal('fix')]),
+      problems: Type.Array(Type.String()),
+    }),
+  ),
+});
+export type ScenePlan = Static<typeof ScenePlan>;
+
+/** One item of a video's timeline, as its rows name it: `effects.2`, or `effects.2.sound` for the sound that effect brings. */
+export const TimelineRef = Type.String({ pattern: '^(overlays|layouts|zooms|effects|transitions|sounds|captionTrack|captions)\\.[0-9]{1,4}(\\.sound)?$' });
+
 export const Project = Type.Object({
   ...ProjectSummary.properties,
   storyboard: Storyboard,
   plan: Nullable(Plan),
   check: CheckResult,
+  /** Scene by scene, what is planned and what is done; null for a video that is not filled in that way. */
+  scenePlan: Nullable(ScenePlan),
   /** The video's length in seconds, when the storyboard is valid. */
   duration: Nullable(Type.Number()),
   /** The video's sections with their times, when the storyboard is valid. */
   sections: Type.Array(Section),
-  /** What is on screen over time, row by row (graphics, layout, effects, transitions, sounds, captions, words). */
-  lanes: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), items: Type.Array(Type.Object({ start: Type.Number(), end: Type.Number(), label: Type.String(), detail: Type.Optional(Type.String()) })) })),
+  /**
+   * What is on screen over time, row by row (graphics, layout, effects, transitions, sounds, captions, words).
+   * An item with a `ref` can be taken out on its own (removeItem).
+   */
+  lanes: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), items: Type.Array(Type.Object({ start: Type.Number(), end: Type.Number(), label: Type.String(), detail: Type.Optional(Type.String()), ref: Type.Optional(TimelineRef) })) })),
 });
 export type Project = Static<typeof Project>;
 
@@ -136,6 +165,42 @@ export const projects = {
         /** The revision this edit was based on. A mismatch is refused, so two editors cannot overwrite each other. */
         expectedRevision: Type.Optional(Type.Integer()),
         source: Source,
+      },
+      { additionalProperties: false },
+    ),
+    response: Project,
+  }),
+  removeItem: defineRoute({
+    method: 'POST',
+    path: '/v1/projects/:name/timeline/remove',
+    auth: 'user',
+    summary: 'Take one item off the timeline: a graphic, a layout, a zoom, an effect, a transition, a sound or a stretch of captions',
+    tags: ['projects'],
+    params: Params,
+    body: Type.Object(
+      {
+        item: TimelineRef,
+        /** The revision the timeline was read from: an item is named by its place, which another edit may have moved. */
+        expectedRevision: Type.Integer(),
+        source: Source,
+      },
+      { additionalProperties: false },
+    ),
+    response: Project,
+  }),
+  planScenes: defineRoute({
+    method: 'PUT',
+    path: '/v1/projects/:name/scenes',
+    auth: 'user',
+    summary: 'Say what goes on each scene of a talking-head video, before the scenes are filled in one by one',
+    tags: ['projects'],
+    params: Params,
+    body: Type.Object(
+      {
+        /** Every scene that gets something, in a few words each. A scene left out shows only the speaker. What is done stays done. */
+        scenes: Type.Array(Type.Object({ scene: Type.Integer({ minimum: 1, maximum: 999 }), idea: Type.String({ maxLength: 80 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 300 }),
+        /** The look of the whole video, as a "graphics" job's spec takes it: theme, accent, effects, request. */
+        look: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
       },
       { additionalProperties: false },
     ),

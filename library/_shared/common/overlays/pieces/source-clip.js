@@ -116,7 +116,7 @@ export async function mount(el, props = defaults, {look: given} = {}) {
       const z = io(span(t, p.pushAt, p.push)), v = {x: from.x + (to.x - from.x) * z, y: from.y + (to.y - from.y) * z, width: from.width + (to.width - from.width) * z, height: from.height + (to.height - from.height) * z};
       view.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.width.toFixed(1)} ${v.height.toFixed(1)}`);
       for (const mk of marks) mk.draw(glide(span(t, mk.m.at ?? .6, mk.m.sweep ?? p.sweep)));
-      if (tab) tab.setAttribute('opacity', clamp(span(t, .1, .15)).toFixed(3));
+      if (tab) tab.setAttribute('opacity', arrive ? clamp(span(t, .1, .15)).toFixed(3) : '1');      // cut in, the sheet is whole on its first frame
     },
   };
 }

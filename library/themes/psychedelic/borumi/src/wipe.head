@@ -18,8 +18,8 @@
     "background": { "type": "media", "level": 2, "order": 1, "accept": ["image"], "default": null, "label": "Background art (bg-forest)" },
     "mushroomsLeft": { "type": "media", "level": 2, "order": 2, "accept": ["image"], "default": null, "label": "Mushrooms left" },
     "mushroomsRight": { "type": "media", "level": 2, "order": 3, "accept": ["image"], "default": null, "label": "Mushrooms right" },
-    "jellyfishA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Jellyfish A" },
-    "jellyfishB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Jellyfish B" },
+    "mushroomA": { "type": "media", "level": 2, "order": 4, "accept": ["image"], "default": null, "label": "Mushroom A" },
+    "mushroomB": { "type": "media", "level": 2, "order": 5, "accept": ["image"], "default": null, "label": "Mushroom B" },
     "sparkle": { "type": "media", "level": 2, "order": 6, "accept": ["image"], "default": null, "label": "Sparkle sprite" }
   }
 }
@@ -28,7 +28,7 @@
 // Before/after wipe for a talking-head opener, blacklight poster style. A neon
 // line sweeps left to right; behind it the room is replaced by the painted
 // moonlit mushroom forest (slow parallax, pulsing moon glow, drifting painted
-// jellyfish, painted mushrooms in the corners, twinkling sparkles), and words
+// mushrooms, painted mushrooms in the corners, twinkling sparkles), and words
 // slam in on either side of the speaker in dark-blue neon lettering. Use two
 // segments over the same range: layer "back" with behind-subject on, and
 // layer "line" on top.

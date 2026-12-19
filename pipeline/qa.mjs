@@ -26,8 +26,8 @@ export async function qa(args) {
   }
   return check(args);
 }
-/** The preview check: step through the draft (pipeline/inspect.mjs), then check what it recorded. */
-export async function preview(project) { console.log('\n— Quality check (preview)'); await inspect(project); return check([project, '--preview']); }
+/** The preview check: step through the draft (pipeline/inspect.mjs), then check what it recorded. `scenes`: only these sections, into out/scene-check.json. */
+export async function preview(project, scenes = null) { console.log(scenes ? '\n— Checking the scene' : '\n— Quality check (preview)'); await inspect(project); return check([project, '--preview', ...(scenes ? ['--scenes', scenes.join(',')] : [])]); }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try { const args = process.argv.slice(2); process.exitCode = args.includes('--preview') ? await preview(args.find(a => !a.startsWith('--'))) : await qa(args); } catch (error) { console.error(error.message); process.exitCode = error.exitCode ?? 1; }

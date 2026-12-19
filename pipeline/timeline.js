@@ -83,27 +83,31 @@ const soundFor = name => SOUND_KEYS.find(([, re]) => re.test(String(name).toLowe
 const pick = (entry, fallback) => entry.sound === null ? null : entry.sound ?? fallback;
 
 /** Event sounds for a storyboard, already thinned by the taste filter, plus its own "sounds"; sorted by time. */
-export function soundCues(storyboard, duration, cutTimes = []) {
-  const own = objectsOf(storyboard.sounds).map(x => ({name: x.name, at: x.at, ...(x.gain != null ? {gain: x.gain} : {})}));   // no gain: the mixer's default (settings audio.effects.gain)
+export const soundCues = (storyboard, duration, cutTimes = []) => soundPlan(storyboard, duration, cutTimes).map(({from, ...cue}) => cue);
+
+/** soundCues, each with the storyboard entry it comes from: {list, index}, or null for a cut between shots. */
+export function soundPlan(storyboard, duration, cutTimes = []) {
+  // objectsOf, keeping each entry's place: the check calls this before it has named a malformed entry, so such an entry gets no sound here.
+  const placed = list => (Array.isArray(storyboard[list]) ? storyboard[list] : []).flatMap((entry, index) => isObject(entry) ? [[entry, {list, index}]] : []);
+  const own = placed('sounds').map(([x, from]) => ({name: x.name, at: x.at, ...(x.gain != null ? {gain: x.gain} : {}), from}));   // no gain: the mixer's default (settings audio.effects.gain)
   const autoOn = storyboard.autoSounds ?? !storyboard.sounds;      // off: only sounds chosen on an entry play, besides "sounds"
   const auto = [];
   // A sound named on purpose ("sound" on an entry, usually from the visual plan) always plays; a build-up sound starts
   // early so it peaks on its moment (a riser builds for ~1.6 s into the reveal).
   const LEAD = {riser: 1.6};
-  const add = (name, at, trim = 0, chosen = false) => {   // trim: dB against the default effect level (settings audio.effects.gain)
+  const add = (name, at, from, trim = 0, chosen = false) => {   // trim: dB against the default effect level (settings audio.effects.gain)
     if (!name || (!autoOn && !chosen)) return; at -= chosen ? LEAD[name] ?? 0 : 0;
-    if (at >= -.5 && at < duration) auto.push({name, at: +Math.max(0, at).toFixed(3), ...(trim ? {trim} : {}), auto: true, ...(chosen ? {chosen} : {})});
+    if (at >= -.5 && at < duration) auto.push({name, at: +Math.max(0, at).toFixed(3), ...(trim ? {trim} : {}), auto: true, ...(chosen ? {chosen} : {}), from});
   };
   const own_ = (entry, fallback) => [pick(entry, fallback), entry.sound !== undefined && entry.sound !== null];
-  for (const at of cutTimes) add('whoosh', at - .08);
-  // objectsOf: the check calls this before it has named a malformed entry, so such an entry gets no sound here.
-  for (const t of objectsOf(storyboard.transitions)) { const [n, c] = own_(t, 'whoosh'); add(n, c ? t.at : t.at - .08, 0, c); }
-  objectsOf(storyboard.layouts).filter(l => l.at > .2).forEach((l, i) => { const [n, c] = own_(l, ['swish', 'whoosh_low'][i % 2]); add(n, l.at, 0, c); });   // alternate, so a run of moves does not repeat one sound
-  for (const o of objectsOf(storyboard.overlays)) {
+  for (const at of cutTimes) add('whoosh', at - .08, null);
+  for (const [t, from] of placed('transitions')) { const [n, c] = own_(t, 'whoosh'); add(n, c ? t.at : t.at - .08, from, 0, c); }
+  placed('layouts').filter(([l]) => l.at > .2).forEach(([l, from], i) => { const [n, c] = own_(l, ['swish', 'whoosh_low'][i % 2]); add(n, l.at, from, 0, c); });   // alternate, so a run of moves does not repeat one sound
+  for (const [o, from] of placed('overlays')) {
     if (o.end - o.start > 8 && !o.cutaway && o.sound === undefined) continue;      // furniture that stays up (corner labels, a frame): no sound
-    const [n, c] = own_(o, o.cutaway ? 'whoosh' : soundFor(o.piece)); add(n, o.start, o.cutaway || c ? 0 : -2, c);
+    const [n, c] = own_(o, o.cutaway ? 'whoosh' : soundFor(o.piece)); add(n, o.start, from, o.cutaway || c ? 0 : -2, c);
   }
-  for (const e of objectsOf(storyboard.effects)) { const [n, c] = own_(e, /glitch|flash|shake|impact|tear|poster|fly|slice/.test(e.name) ? soundFor(e.name) : null); add(n, e.at, 0, c); }
+  for (const [e, from] of placed('effects')) { const [n, c] = own_(e, /glitch|flash|shake|impact|tear|poster|fly|slice/.test(e.name) ? soundFor(e.name) : null); add(n, e.at, from, 0, c); }
   const kept = [], last = {}, light = [], own_at = own.map(x => x.at);
   let lastAny = -9;
   for (const c of auto.sort((a, b) => a.at - b.at)) {
@@ -375,6 +379,41 @@ export function zoomAt(storyboard, track, t) {
 }
 /** Where a point (0..1) of the footage lands once the zoom at time t is applied. */
 export const zoomed = (zoom, x, y) => ({x: (x - zoom.cx) * zoom.scale + zoom.cx, y: (y - zoom.cy) * zoom.scale + zoom.cy});
+
+/** The tallest punch-in that keeps the face, with its forehead, below the app's top bar for the whole of [a, b]: the
+ *  zoom pushes toward the face's middle, so its top rises as the scale grows. 1 where even no zoom keeps it there. */
+export function zoomRoom(track, a, b, top = 220, margin = 16) {
+  if (!track?.length) return 2;
+  let room = 2;
+  for (let t = a; t <= b + 1e-6; t += 1 / 15) {
+    const face = faceAt(track, t), cy = face.y + face.h / 2, reach = .7 * face.h;      // the face's middle to its top, forehead included (pipeline/qa.py face_box)
+    if (reach > 0) room = Math.min(room, (cy - (top + margin) / 1920) / reach);
+  }
+  return Math.max(1, room);
+}
+/**
+ * Where the face, with its forehead, would sit under the app's top bar in the finished video: in a full-frame layout the
+ * zooms push toward the face, and a close one lifts a high face under the bar. pipeline/qa.py measures the same thing
+ * after the make (face-top-bar); caught here so the storyboard the user approves is the video they get.
+ */
+export function faceHighProblems(storyboard, faces, top = 220) {
+  const track = faces?.track;
+  if (!storyboard?.footage || !track?.length || !(storyboard.zooms ?? []).length) return [];
+  const end = storyboard.footage.duration ?? faces.duration ?? 0, high = [];
+  for (let t = 0; t < end; t += 1 / 15) {
+    if (!layoutAt(storyboard, t).full) continue;
+    const zoom = zoomAt(storyboard, track, t);
+    if (zoom.scale <= 1.001) continue;
+    const face = faceAt(track, t), y = (zoom.cy - .7 * face.h * zoom.scale) * 1920;
+    if (y < top - 6) high.push(t);
+  }
+  // A blip shorter than 0.3 s (leaning in, a nod) is not a fault, as in pipeline/qa.py (BLIP).
+  const spans = []; for (const t of high) { const last = spans.at(-1); if (last && t - last[1] < .2) last[1] = t; else spans.push([t, t]); }
+  const long = spans.filter(([a, b]) => b - a + 1 / 15 >= .3);
+  if (!long.length) return [];
+  const zooms = (storyboard.zooms ?? []).filter(z => long.some(([a, b]) => z.start < b + .05 && z.end > a - .05)).map(z => `${+z.start.toFixed(2)}-${+z.end.toFixed(2)}s (${z.scale})`);
+  return [`The face, with its forehead, would be under the app's top bar (above y ${top}) at ${long.map(([a, b]) => `${a.toFixed(1)}-${(b + 1 / 15).toFixed(1)}s`).join(', ')}: lower the scale of the zoom${zooms.length > 1 ? 's' : ''} ${zooms.join(', ')}, so the quality check after the make does not fail.`];
+}
 
 export function buildFootageTimeline(storyboard, words = [], faces = null) {
   const format = {...DEFAULT_FORMAT, ...storyboard.format}, duration = storyboard.footage.duration;

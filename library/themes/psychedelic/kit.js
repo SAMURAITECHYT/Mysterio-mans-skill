@@ -5,7 +5,7 @@
 // THE STYLE (full spec: STYLE.md beside this file)
 //   Idea      An image model paints the art; code only animates it and draws the letters.
 //   Art       UV blacklight poster art in art/: a deep space sky with a ringed planet, and a moonlit
-//             mushroom forest, each in 16:9 and 9:16, plus transparent cutouts (jellyfish, sparkle).
+//             mushroom forest, each in 16:9 and 9:16, plus transparent cutouts (mushrooms, sparkle).
 //             Every ground that stands in for footage is one of the two paintings, never a flat wash.
 //   Darkness  Deep navy and indigo carry the frame. There are no light grounds: cards and panels are
 //             navy with a thin cyan edge. Neon is an accent, not a fill.
@@ -14,7 +14,7 @@
 //             Never a rainbow or coloured fill. Small print is plain white.
 //   Colour    Cyan rims, magenta glow. Highlighter yellow marks the ONE emphasised word or mark
 //             (the accent). Hot pink is a tiny accent only: the inner letter line, sparkle halos.
-//   Motion    Subtle and slow: the painting drifts, sways and breathes; jellyfish float and bob;
+//   Motion    Subtle and slow: the painting drifts, sways and breathes; mushrooms float and bob;
 //             9 to 16 sparkles twinkle; text arrives letter by letter out of a soft blur.
 //
 // Everything here is a pure function of its inputs: pieces set every animated value from t.
@@ -106,8 +106,8 @@ async function picture(file) {
     return {url, w: img.naturalWidth, h: img.naturalHeight};
   } catch { return null; }      // a missing image falls back to the field's colours
 }
-const [tallSpace, tallForest, wideSpace, wideForest, SPARKLE, JELLY_A, JELLY_B] = await Promise.all(
-  ['9x16/bg-space.jpg', '9x16/bg-forest.jpg', '16x9/bg-space.jpg', '16x9/bg-forest.jpg', 'cutouts/sparkle.png', 'cutouts/jellyfish-pink.png', 'cutouts/jellyfish-cyan.png'].map(picture));
+const [tallSpace, tallForest, wideSpace, wideForest, SPARKLE, MUSH_A, MUSH_B] = await Promise.all(
+  ['9x16/bg-space.jpg', '9x16/bg-forest.jpg', '16x9/bg-space.jpg', '16x9/bg-forest.jpg', 'cutouts/sparkle.png', 'cutouts/mushroom-pink.png', 'cutouts/mushroom-cyan.png'].map(picture));
 const TALL = {space: tallSpace, forest: tallForest}, WIDE = {space: wideSpace, forest: wideForest};
 
 // ---------------------------------------------------------------- stage
@@ -164,7 +164,7 @@ export function glow(st, color, opacity = 1) {
 /**
  * The stand-in for footage. On a painted ground it is the painting itself (the tall one, or the wide
  * one in a box clearly wider than tall), drifting, swaying and breathing very slowly, with sparkles
- * twinkling over it and, in a full frame, two jellyfish floating at the edges. On a flat ground it is
+ * twinkling over it and, in a full frame, two mushrooms floating at the edges. On a flat ground it is
  * three soft lights over a navy base. set(t) moves it. `gain` > 1 enlarges and softens it (the copy
  * behind a card); `dim` 0..1 darkens it; `other` shows the other painting (a card over the ground).
  */
@@ -178,7 +178,7 @@ export function backdrop(g, st, x, y, w, h, name = 'noir', {gain = 1, dim = 0, s
     pic.append('image').attr('href', art.url).attr('x', -iw / 2).attr('y', -ih / 2).attr('width', iw).attr('height', ih).attr('preserveAspectRatio', 'none').style('filter', gain > 1.05 ? `blur(${Math.round(w * .014)}px)` : null);
     movers.push(t => pic.attr('transform', `translate(${cx + Math.sin(t * .18 + seed) * w * .018} ${cy + Math.cos(t * .13 + seed) * h * .01}) rotate(${Math.sin(t * .11 + seed) * .25}) scale(${1 + .01 * Math.sin(t * .35 + seed)})`));
     const full = gain <= 1.05 && w >= 900 && h >= 900;
-    if (full) [[JELLY_A, .075, .2, 0], [JELLY_B, .925, .7, 1]].forEach(([j, fx, fy, i]) => {
+    if (full) [[MUSH_A, .075, .2, 0], [MUSH_B, .925, .7, 1]].forEach(([j, fx, fy, i]) => {
       if (!j) return;
       const jw = w * .15, jh = jw * j.h / j.w, node = box.append('image').attr('href', j.url).attr('width', jw).attr('height', jh).attr('opacity', .9);
       movers.push(t => node.attr('x', x + w * fx - jw / 2 + Math.sin(t * .5 + i * 2 + seed) * w * .008).attr('y', y + h * fy - jh / 2 - t * h * .003 + Math.sin(t * .8 + i * 1.7 + seed) * h * .007));
