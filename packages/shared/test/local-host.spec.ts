@@ -187,3 +187,96 @@ describe('public origin parser', () => {
     expect(bearerToken('Bearer two tokens')).toBeNull();
   });
 });
+
+/**
+ * What a person's own computer answered to before there was an allow-list: the whole rule, as it was. With nothing
+ * configured the new classifier must give the same answer for every Host and every Origin, so that an install nobody
+ * opened up is exactly as closed as it was.
+ */
+describe('with no public address set, the same answers as before there was an allow-list', () => {
+  const BEFORE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
+  const hostBefore = (host: string | null | undefined) => typeof host === 'string' && BEFORE.test(host);
+  const originBefore = (origin: string | null | undefined) => {
+    if (origin === undefined || origin === null || origin === '') return true;
+    try {
+      const url = new URL(origin);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && hostBefore(url.host);
+    } catch {
+      return false;
+    }
+  };
+
+  /** Hosts a browser, a proxy or an attacker could send: every spelling of this computer, and what only looks like one. */
+  const NAMES = [
+    'localhost', 'LOCALHOST', 'LocalHost', 'localhost.', 'localhost..', '.localhost', 'a.localhost', 'localhost.example', 'localhost.localdomain', 'localhostx', 'xlocalhost', 'local-host',
+    '127.0.0.1', '127.0.0.2', '127.1', '127.0.1', '127.000.000.001', '127.0.0.01', '0127.0.0.1', '0x7f.0.0.1', '0x7f000001', '2130706433', '017700000001', '127.0.0.1.', '127.0.0.1.example', '0.0.0.0', '0', '1.2.3.4', '192.168.1.20', '10.0.0.1', '169.254.169.254',
+    '[::1]', '[::1', '::1]', '::1', '[0:0:0:0:0:0:0:1]', '[::0001]', '[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[::]', '[::1%lo0]', '[::1%25lo0]', '[fe80::1]', '[2001:db8::1]', '[[::1]]', '[]', '[', ']',
+    '', ' ', 'localhost ', ' localhost', 'local host', 'localhost\t', 'localhost\n', 'localhost\r\n', 'localhost\u0000', 'localhost%00', 'localhost#', 'localhost?', 'localhost/', 'localhost\\', 'localhost@evil.example', 'evil.example@localhost', 'evil.example#localhost', 'evil.example/localhost',
+    'localhost,evil.example', 'localhost, evil.example', 'evil.example', 'studio.example', 'xn--lcalhost-m1a', 'lоcalhost', 'ｌｏｃａｌｈｏｓｔ', '１２７.0.0.1', 'localhost\u200b', '%6c%6f%63%61%6c%68%6f%73%74', 'http://localhost', '//localhost', 'null', 'undefined',
+  ];
+  const PORTS = ['', ':', ':0', ':1', ':80', ':3000', ':65535', ':65536', ':99999', ':100000', ':000080', ':-1', ':+1', ':1e3', ':80a', ':a', ': 80', ':80 ', ':80:80', ':８０', '::', ':80/', ':80#', ':80?x'];
+
+  it('answers every Host as before, and never lets in one that was refused', () => {
+    let checked = 0;
+    let letIn = 0;
+    for (const name of NAMES) {
+      for (const port of PORTS) {
+        const host = `${name}${port}`;
+        expect(isLocalHost(host), JSON.stringify(host)).toBe(hostBefore(host));
+        expect(isLoopbackHost(host), JSON.stringify(host)).toBe(hostBefore(host));
+        // Nothing is allowed that is not this computer: the allow-list is empty.
+        expect(isAllowedHost(host), JSON.stringify(host)).toBe(false);
+        expect(isTrustedHost(host), JSON.stringify(host)).toBe(hostBefore(host));
+        checked++;
+        if (hostBefore(host)) letIn++;
+      }
+    }
+    for (const missing of [undefined, null]) expect(isLocalHost(missing)).toBe(hostBefore(missing));
+    // The table is doing its work: thousands of hosts, and only this computer's three names with a port or without are in.
+    expect(checked).toBe(NAMES.length * PORTS.length);
+    expect(letIn).toBe(5 * 8);
+  });
+
+  it('answers every Host made of the same letters in another order as before', () => {
+    // No table foresees everything: strings are made from the pieces a loopback Host is made of, by a fixed sequence.
+    const PIECES = ['localhost', 'LOCALHOST', '127.0.0.1', '127', '.', '0', '1', '[::1]', '[', ']', ':', '::', '80', '65535', '123456', ' ', '\t', '%', '@', '/', 'a', 'example', '-', 'x'];
+    let seed = 20240607;
+    const next = (below: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      // The high bits: the low ones of such a sequence repeat after a few steps.
+      return Math.floor((seed / 2 ** 32) * below);
+    };
+    let letIn = 0;
+    for (let round = 0; round < 20_000; round++) {
+      let host = '';
+      for (let piece = 1 + next(4); piece > 0; piece--) host += PIECES[next(PIECES.length)];
+      const before = hostBefore(host);
+      if (before) letIn++;
+      if (isLocalHost(host) !== before || isTrustedHost(host) !== before) throw new Error(`${JSON.stringify(host)} was ${before ? 'let in' : 'refused'} before and is ${before ? 'refused' : 'let in'} now`);
+    }
+    // Some of them are this computer, or the comparison says nothing about the hosts that are let in.
+    expect(letIn).toBeGreaterThan(100);
+  });
+
+  it('answers every Origin as before', () => {
+    const SCHEMES = ['http://', 'https://', 'HTTP://', 'ws://', 'wss://', 'file://', 'ftp://', 'chrome-extension://', 'blob:http://', 'data:', 'javascript:', 'about:', '//', '', 'http:', 'http:/', 'http:\\\\'];
+    const TAILS = ['', '/', '/x', '?x', '#x', '.evil.example', '@evil.example', ':80@evil.example'];
+    let checked = 0;
+    let letIn = 0;
+    for (const scheme of SCHEMES) {
+      for (const name of NAMES) {
+        for (const port of ['', ':3000', ':99999', ':']) {
+          for (const tail of TAILS) {
+            const origin = `${scheme}${name}${port}${tail}`;
+            expect(isLocalOrigin(origin), JSON.stringify(origin)).toBe(originBefore(origin));
+            checked++;
+            if (origin !== '' && originBefore(origin)) letIn++;
+          }
+        }
+      }
+    }
+    for (const origin of [undefined, null, '', 'null']) expect(isLocalOrigin(origin), String(origin)).toBe(originBefore(origin));
+    expect(checked).toBeGreaterThan(40_000);
+    expect(letIn).toBeGreaterThan(100);
+  });
+});
