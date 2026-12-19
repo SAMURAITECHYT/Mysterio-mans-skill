@@ -250,6 +250,7 @@ Your agent has these skills. You do not install anything; just say something lik
 | reverse-engineer | "Reverse engineer this video." Drop a video or image into the chat: it breaks down the hook and the style, frame by frame. |
 | post-scheduler | "Schedule this to LinkedIn." Posts through Blotato. |
 | personal-brand-os | "Schedule my week." Plans a week of posts from your brand brief, draws the carousels and makes the videos. You watch it in the Brand Studio. |
+| seo-agent | "Make an image and a viral description for X." Designs images from scratch, writes SEO captions, alt text and hashtags, finds what is going viral in your niche, and audits a website against the competitors that rank. |
 | generate | AI-generated clips through kie.ai (a paid service). This one runs on your own computer with your own key. For videos made free by the service, just ask for a video. |
 
 The **Brand Studio** page shows what your agent planned and lets you choose your defaults. Its buttons that ask for

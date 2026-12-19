@@ -57,11 +57,12 @@ language heard as English (words that make no sentence), say so in one line, off
 (`settings.me.language`), and start the draft again: it is heard again in the new language.
 
 1. **Find it.** In this order: what the user said for this video ("in Spanish", "em português"); the language of the script
-   or footage they gave you; `settings.me.language` from `contentskills_get_settings`.
-2. **If `settings.me.language` is empty and the request does not settle it, ask once, in one line**: "Which language are
-   your videos in (for example English, Português do Brasil, Español)?" Never guess from the user's name or country.
-   When they answer, offer to keep it for every video and, on a yes, set `settings.me.language` (pass `me`, `audio`,
-   `captions` and `voice` from `settings` as `own` to `contentskills_update_settings`, so their other preferences stay).
+   or footage they gave you; `settings.me.language` from `contentskills_get_settings`; the language they are writing to
+   you in.
+2. **Do not ask.** One of those always settles it, and never guess from the user's name or country. When the language is
+   not English and `settings.me.language` is empty, offer once, after the storyboard is saved, to keep it for every
+   video and, on a yes, set `settings.me.language` (pass `me`, `audio`, `captions` and `voice` from `settings` as `own`
+   to `contentskills_update_settings`, so their other preferences stay).
 3. **Write it into the storyboard**: `"language": "pt-BR"` at the top, next to `"title"`, on every new storyboard, even when it
    equals the user's default, so the project does not change if the default does. Codes: `en-US`, `en-GB`, `pt-BR`, `pt-PT`,
    `es-ES`, `es-MX`, `fr-FR`, `it-IT`, `de-DE`, `ja-JP`, `zh-CN`, `hi-IN` (`pipeline/languages.json`).
