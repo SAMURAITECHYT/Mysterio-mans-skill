@@ -9,7 +9,7 @@ Writes qa.json (the report) and qa.png (a contact sheet: face box green, caption
 app safe zone grey) next to the video. Exit code 0 = PASS (warnings allowed), 1 = FAIL. Every problem has a `fix`.
 The checks and the loop around them are described in skills/quality-check/SKILL.md.
 """
-import argparse, difflib, json, os, re, subprocess, sys
+import argparse, difflib, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 import cv2
 import numpy as np
@@ -245,7 +245,8 @@ NUMBER_WORDS.update(thirty='30', forty='40', fifty='50', sixty='60', seventy='70
 
 
 def norm(w):
-    w = re.sub(r"[^a-z0-9']", '', w.lower()).strip("'")
+    w = unicodedata.normalize('NFC', w).lower()
+    w = ''.join(ch for ch in w if ch == "'" or ch.isalnum() or unicodedata.category(ch).startswith('M')).strip("'")
     return NUMBER_WORDS.get(w, w)
 def tokens(text): return [x for x in (norm(w) for w in text.split()) if x]
 def similar(a, b): return a == b or (min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= .8)
@@ -281,19 +282,39 @@ def check_sync(lay, issues, info):
                               fix='the words end earlier than the caption: re-transcribe, or add a captionBreaks entry at the next word'))
 
 
+def heard_language(folder):
+    """The speech language of the video being checked, as the transcriber names it (pipeline/languages.json):
+    the storyboard's "language", else CONTENTSKILLS_LANGUAGE, else the user's me.language, else English."""
+    try: table = json.load(open(os.path.join(ROOT, 'pipeline/languages.json'), encoding='utf-8'))
+    except OSError: table = {}
+    sb_lang = None
+    try:
+        raw = json.load(open(os.path.join(os.path.dirname(folder), 'storyboard.json'), encoding='utf-8')).get('language')
+        if isinstance(raw, str) and raw.strip(): sb_lang = raw.strip()
+    except (OSError, ValueError, AttributeError): pass
+    code = sb_lang or os.environ.get('CONTENTSKILLS_LANGUAGE') or settings().get('me', {}).get('language') or 'en-US'
+    return table.get(code, {}).get('whisper') or code.split('-')[0]
+
+
 def transcribe(video, folder):
     """What is actually heard in the finished video (local faster-whisper, cached in out/heard.json). None if the transcriber is not installed."""
     cache, stamp_file = os.path.join(folder, 'heard.json'), os.path.join(folder, 'heard-audio.txt')
-    if os.path.isfile(cache) and os.path.getmtime(cache) >= os.path.getmtime(video): return json.load(open(cache))['words']
+    language = heard_language(folder)
+    # what was heard holds while the video is unchanged and it was heard in this language (the stamp ends with the language;
+    # older stamps written before language support have no space and were always heard as English)
+    raw_stamp = open(stamp_file).read().strip() if os.path.isfile(stamp_file) else ''
+    heard_in = raw_stamp.rsplit(' ', 1)[1] if ' ' in raw_stamp else 'en'
+    if os.path.isfile(cache) and os.path.getmtime(cache) >= os.path.getmtime(video) and heard_in == language: return json.load(open(cache))['words']
     # a re-make that changed only the picture keeps the very same sound: what was heard last time still holds
     # (a fingerprint of the decoded audio, a second or two, against a minute or more of listening again)
     r = run('ffmpeg', '-v', 'error', '-i', video, '-map', '0:a:0', '-f', 'md5', '-')
-    audio = r.stdout.strip() if r.returncode == 0 else None
-    if audio and os.path.isfile(cache) and os.path.isfile(stamp_file) and open(stamp_file).read().strip() == audio:
+    md5 = r.stdout.strip() if r.returncode == 0 else None
+    audio = (md5 + ' ' + language) if md5 else None      # the language is part of the fingerprint: the same sound heard as another language is a new listen
+    if audio and os.path.isfile(cache) and os.path.isfile(stamp_file) and (raw_stamp == audio or (language == 'en' and raw_stamp == md5)):
         os.utime(cache); return json.load(open(cache))['words']
     py = os.path.join(ROOT, '.tools/venv-transcribe', 'Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     if not os.path.isfile(py): return None
-    r = subprocess.run([py, os.path.join(ROOT, 'pipeline/transcribe.py'), video, cache, os.path.join(ROOT, '.tools/transcribe-models'), '--clean'], capture_output=True, text=True)
+    r = subprocess.run([py, os.path.join(ROOT, 'pipeline/transcribe.py'), video, cache, os.path.join(ROOT, '.tools/transcribe-models'), '--clean', '--language', language], capture_output=True, text=True)
     if r.returncode != 0 or not os.path.isfile(cache): return None
     if audio: open(stamp_file, 'w').write(audio + '\n')
     return json.load(open(cache))['words']
@@ -411,7 +432,7 @@ def check_readability(lay, issues, video=None, p=None):
     big = {}
     for f in lay['frames']:
         for label, text, h, *_ in f.get('texts', []):
-            if len(re.sub(r'[^A-Za-z0-9]', '', text)) < 8: continue
+            if sum(1 for ch in unicodedata.normalize('NFC', text) if ch.isalnum()) < 8: continue
             k = (label, text)
             if k not in big or h > big[k][1]: big[k] = (f['t'], h)
     by = {}

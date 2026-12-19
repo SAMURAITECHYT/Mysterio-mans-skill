@@ -33,7 +33,7 @@ How to work on those:
 6. To check the look before asking for approval, run contentskills_start_job with "stills" or "sketch" and look at the pictures it returns.
 7. When the storyboard is valid, send the user the project link and stop. The page opens the video editor, which plays the video as it is. Only the user can approve it, by clicking "Make the video" there, and it is made then. Never claim it is approved unless the tool result says so.
 8. After the user has looked, read their notes with contentskills_list_notes, make each change, and answer each note with contentskills_update_note.
-9. Read contentskills_get_settings before the first storyboard: it holds who the user is on screen and their style.
+9. Read contentskills_get_settings before the first storyboard: it holds who the user is on screen, their style and the language their videos are made in (me.language). Set "language" (such as "en-US" or "pt-BR") in every new storyboard and write all of it in that language; if me.language is empty and the request does not say, it is the language the user writes to you in (do not ask).
 10. For writing (a brand brief, a post, hooks, repurposing), list the playbooks with contentskills_list_skills and follow the one that fits.
 11. The page starts the video itself. After the first video, when a change the user asked for is in, contentskills_start_job with "make" renders it again; follow it with contentskills_get_job until it finishes.`;
 

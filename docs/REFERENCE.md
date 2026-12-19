@@ -50,9 +50,26 @@ which the rough draft fills in.
   piece, caption style and effect exists and return `problems` (what to fix) or `runningOrder`. There is no separate
   check job. Pass `expectedRevision` from `contentskills_get_project` so a change the user made meanwhile is not overwritten.
 - Job kind `qa` checks the finished video; `qa` with `"preview": true` checks before it is made. See **Quality checks** below.
+- **Language.** `"language"` (a locale code: `"en-US"`, `"pt-BR"`, `"es-MX"`, …) at the top of a storyboard says what the
+  video is written and spoken in: narration, titles, captions and on-screen text are all in it. Without it the video uses
+  the user's own language (`me.language` in settings, set on the Settings page), and without that, `"en-US"`. Known
+  languages and their Whisper codes live in `pipeline/languages.json`; the check refuses a malformed code, and so does
+  every step that hears speech, before it loads a model. Speech transcription (`cut`, `footage`, `transcribe`, recorded
+  `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
+  `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
+  multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
+  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
+  the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
   word timings. Until then, timing is estimated from the word count. Only shots whose line
-  changed are re-narrated. The built-in Kokoro voice (`"provider": "kokoro"`) is free. `"provider": "elevenlabs"` is a
+  changed are re-narrated. The built-in Kokoro voice (`"provider": "kokoro"`, offline, free) follows the video's
+  `"language"`: `"en-US"` keeps the existing `kokoro-v1.1-zh` model (`af_maple`) with exact model timings, and
+  `"en-GB"`, `"pt-BR"`, `"es-ES"`, `"es-MX"`, `"fr-FR"` and `"it-IT"` use `kokoro-v1.0` installed beside it on request
+  (`npm run setup -- --multilingual`, or automatically during `npm run setup` when `me.language` uses `v1.0`).
+  Note that `kokoro-v1.0` currently writes `"timing": "spread"` (word timings distributed proportionally by character
+  length rather than per-word model timestamps), so highlighted caption words can drift slightly on longer lines.
+  Languages without an offline Kokoro row in `pipeline/languages.json` need `"recorded"` or `"elevenlabs"`. `"provider": "elevenlabs"` is a
   paid voice billed to the user's own ElevenLabs key: the job is refused until they have added it under "Connect and
   settings" (`/settings`) in the web app. It works on shot storyboards only; a talking-head video brings its own voice.
 - Job kind `voice` with `"recording": "voice/<file>"` narrates the video with the user's recording. Upload it first
