@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error untyped ESM pipeline module
-import { transcriptMatchesLanguage } from '../../../pipeline/cut.mjs';
+import { spokenCode, transcriptMatchesLanguage } from '../../../pipeline/cut.mjs';
 // @ts-expect-error untyped ESM pipeline module
 import { languageForPaths, parseTranscribeArgs } from '../../../pipeline/transcribe.mjs';
 
@@ -54,6 +54,17 @@ describe('transcribe.mjs project language discovery', () => {
     });
     expect(() => parseTranscribeArgs(['raw/clip.mp4', 'words.json', '--language'])).toThrow(/Usage:/);
     expect(() => parseTranscribeArgs(['raw/clip.mp4'])).toThrow(/Usage:/);
+  });
+
+  it('gives the transcriber its own code for a language, and refuses in a sentence a code that is not one', () => {
+    expect(spokenCode('pt-BR')).toBe('pt');
+    expect(spokenCode('en-GB')).toBe('en');
+    expect(spokenCode('nl-NL')).toBe('nl'); // not listed in pipeline/languages.json: the transcriber's own code
+    for (const bad of ['zz-ZZ', 'pt_br', 'pt', '-x', '../x', '--model', '__proto__', '_about', 'pt-BR\n', ' pt-BR', '']) {
+      expect(() => spokenCode(bad, '--language')).toThrow(/^"--language" /);
+    }
+    expect(() => spokenCode('pt_br', '--language')).toThrow('"--language" is a locale code such as "en-US" or "pt-BR" (language, a dash, country in capitals), not "pt_br".');
+    expect(() => spokenCode('zz-ZZ')).toThrow(/"language" \("zz-ZZ"\) is not in pipeline\/languages\.json or supported by Whisper/);
   });
 
   it('keeps user-supplied transcripts without a language field while re-transcribing legacy small.en caches for non-English', () => {
