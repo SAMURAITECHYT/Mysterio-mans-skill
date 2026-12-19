@@ -62,6 +62,14 @@ describe('where a person goes once the install is unlocked', () => {
     }
   });
 
+  it('takes the hosted sign-in page back the same way', () => {
+    expect(destinationAfterUnlock(`${SITE}/login?next=%2Foauth%2Fconsent%3Fauthorization_id%3Dabc`)).toBe(`${SITE}/oauth/consent?authorization_id=abc`);
+    expect(destinationAfterUnlock(`${SITE}/login`)).toBe(HOME);
+    for (const next of ['%2F%09%2Fexample.org%2Flanding', '%2F%0A%2Fexample.org', '%2F%0D%2Fexample.org', '%2F%2Fexample.org', '%2F%5Cexample.org', 'https%3A%2F%2Fexample.org']) {
+      expect(destinationAfterUnlock(`${SITE}/login?next=${next}`), next).toBe(HOME);
+    }
+  });
+
   it('returns to the page the form stood in for', () => {
     // The form is shown in place of any page that needs the token: that page is where the person was.
     expect(destinationAfterUnlock(`${SITE}/projects/my-video`)).toBe(`${SITE}/projects/my-video`);

@@ -1,13 +1,13 @@
 /**
  * What the access page decides, kept apart from the page so it can be tested as it is: where a person goes once
- * the install is unlocked, and what they are told when it is not.
+ * the install is unlocked, and what they are told when it is not. The hosted sign-in page goes back the same way.
  */
 
 /** The pages that ask for the token themselves: going "back" to one would only ask again. */
 const ASKS_FOR_THE_TOKEN = /^\/(access|login)(\/|$)/;
 
 /**
- * Where to go after unlocking, as a whole address on this site. `here` is the address the form is shown at.
+ * Where to go after unlocking or signing in, as a whole address on this site. `here` is the address the form is shown at.
  *
  * On the access page it is the `next` it was sent with; on any other page (the form stands in for a page that needs
  * the token) it is that page. An address is only ever followed on this site: it is resolved the way the browser
