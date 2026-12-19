@@ -12,6 +12,7 @@ falling last syllable is quiet): it gets --pad-end (0.22 s) and a softer thresho
 at the word's own end plus --pad-out, ignoring the tail and any movement noise after it.
 --sounds <seconds ranges, 12.3-12.9,40.1-40.6> removes stretches of the recording that have no word of their own: a
 cough, a breath, a click (pipeline/cut_scan.py finds them; times are seconds in the recording).
+--segments <draft.json> keeps exactly the stretches of an instant draft (pipeline/instant.mjs) the user has approved.
 In and out points are moved to where the sound actually starts and stops (word times from a
 recogniser are a few hundredths out), padded a little so no word is clipped, then put on whole
 frames. Writes {fps, duration, segments: [{in, out, at, first, last, text}], removed: [...], words: [...]}.
@@ -194,6 +195,13 @@ def split_silences(segs):
             kept_frames += end_frame - start_frame
     return out, kept_frames / fps
 segments, cursor = split_silences(segments)
+approved = option('--segments', '', str)
+if approved:      # the cut the user has watched, frame for frame: the planning above only says which words stay
+    segments, cut_frames = [], 0
+    for g in json.loads(Path(approved).read_text())['segments']:
+        a, b = round(g['in'] * fps), round(g['out'] * fps)
+        segments.append({'startFrame': a, 'endFrame': b, 'in': a / fps, 'out': b / fps, 'at': cut_frames / fps}); cut_frames += b - a
+    cursor = cut_frames / fps
 for s in segments: s['text'] = ' '.join(words[i]['text'] for i in range(n) if not reason[i] and s['in'] - .02 <= words[i]['start'] < s['out'])
 
 # ---- word timings on the new timeline: each kept word mapped through the segments (a time inside a removed pause

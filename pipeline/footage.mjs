@@ -28,8 +28,11 @@ try {
   if (!uncut && resolve(video) !== clean) throw Error(`Cut the raw take first:\n  npm run cut ${project} ${video}\nthen: npm run footage ${project} projects/${project}/edit/clean.mp4 projects/${project}/edit/words.json\n(Only for a clip that is already edited or too short to cut: add --uncut.)`);
   const dir = join(root, 'projects', project); mkdirSync(dir, {recursive: true});
   const run = (command, args, what) => { if (spawnSync(command, args, {stdio: 'inherit'}).status !== 0) throw Error(what + ' failed.'); };
-  // Fill a 9:16 frame: scale up to cover, crop the overflow.
-  run('ffmpeg', ['-v', 'error', '-y', '-i', resolve(video), '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', join(dir, 'footage.mp4')], 'Preparing the footage');
+  // Fill a 9:16 frame: scale up to cover, crop the overflow. A Mac's video chip does it about four times as fast, and at
+  // this quality its picture measures the same as libx264's at crf 17; where the chip cannot, libx264 does it as everywhere else.
+  const fill = encoder => ['-v', 'error', '-y', '-i', resolve(video), '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30', ...encoder, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', join(dir, 'footage.mp4')];
+  const onChip = process.platform === 'darwin' && spawnSync('ffmpeg', fill(['-c:v', 'h264_videotoolbox', '-q:v', '75']), {stdio: 'ignore'}).status === 0;
+  if (!onChip) run('ffmpeg', fill(['-c:v', 'libx264', '-crf', '17']), 'Preparing the footage');
   run(effectsPython(), [join(root, 'pipeline/faces.py'), join(dir, 'footage.mp4'), join(dir, 'faces.json'), join(root, 'library/models/yunet/face_detection_yunet_2026may.onnx')], 'Face detection');
   if (words) copyFileSync(resolve(words), join(dir, 'words.json'));
   else transcribe(join(dir, 'footage.mp4'), join(dir, 'words.json'));      // locally, with faster-whisper

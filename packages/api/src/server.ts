@@ -64,8 +64,10 @@ export interface ServerOptions {
   trustProxy?: boolean;
   /** Set on a person's own computer: answer only a request that names this computer, never one sent through another name. */
   localOnly?: boolean;
-  /** Set on the local stack when a public host is enabled: loopback remains tokenless, public hosts need a credential. */
+  /** Set on the local stack when a public host is enabled: every request then needs a credential, one that names this computer too. */
   remoteAccess?: boolean;
+  /** Requests one caller may make a minute (300). `false` on a person's own computer, where the only caller is them. */
+  rateLimitMax?: number | false;
 }
 
 export async function buildServer(deps: ServerDeps, options: ServerOptions): Promise<FastifyInstance> {
@@ -147,7 +149,7 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
     allowedHeaders: ['authorization', 'content-type'],
     credentials: true,
   });
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  if (options.rateLimitMax !== false) await app.register(rateLimit, { max: options.rateLimitMax ?? 300, timeWindow: '1 minute' });
   await app.register(swagger, {
     openapi: {
       info: { title: 'ContentSkills API', version: API_VERSION },

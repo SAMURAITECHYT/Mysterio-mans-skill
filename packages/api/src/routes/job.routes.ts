@@ -17,7 +17,7 @@ export function jobRoutes(app: FastifyInstance, options: { jobs: JobService }) {
       case 'not_valid':
         throw new ClientError(422, 'storyboard_not_valid', `Fix the storyboard's ${result.problems.length} problem(s) first: ${result.problems.slice(0, 3).join(' ')}`);
       case 'approval_required':
-        throw new ClientError(409, 'approval_required', 'The final video is only made from a storyboard the user approved. Send them the project page and wait; stills and the sketch need no approval.');
+        throw new ClientError(409, 'approval_required', 'Only the user can have the video made: they click "Make the video" on the project page, which plays what is there now. Send them the link and wait. Scenes, stills and previews need no approval.');
       case 'busy':
         throw new ClientError(409, 'job_in_progress', 'This project already has a job queued or running. Wait for it to finish.');
       case 'missing_input':
@@ -33,8 +33,8 @@ export function jobRoutes(app: FastifyInstance, options: { jobs: JobService }) {
     return { jobs: list };
   });
 
-  route(app, ApiSpec.jobs.get, async ({ user, params }) => {
-    const job = await jobs.get(user.userId, params.id);
+  route(app, ApiSpec.jobs.get, async ({ user, params, query }) => {
+    const job = await jobs.get(user.userId, params.id, query.wait);
     if (!job) throw notFound('That job');
     return job;
   });

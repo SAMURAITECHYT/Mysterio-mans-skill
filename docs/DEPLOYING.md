@@ -169,7 +169,7 @@ not read `.env` (the web app does, when the file is there).
 | MCP server | `SUPABASE_AUTH_URL` | `SUPABASE_AUTH_JWT_SECRET`, `API_URL`, `MCP_URL`, `WEB_URL`, `MCP_PORT`, `MCP_HOST`, `LOG_LEVEL`, `NODE_ENV` |
 | Preview | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY`, `PREVIEW_SECRET` | `PIPELINE_DIR`, `WEB_URL`, `PREVIEW_PORT`, `PREVIEW_HOST`, `LOG_LEVEL`, `NODE_ENV` |
 | Render worker | `SUPABASE_DB_POSTGRES_URL`, `SUPABASE_DB_URL`, `SUPABASE_DB_SECRET_KEY` | `REDIS_URL`, `REDIS_TLS_REJECT_UNAUTHORIZED`, `SECRETS_KEY`, `JOB_TIMEOUT_MINUTES`, `PIPELINE_DIR`, `WORKER_CACHE_DIR`, `ALLOW_THEME_PYTHON`, `JOB_TIMINGS`, `LOG_LEVEL`, `NODE_ENV` |
-| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `WEB_PUBLIC_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD`, `NEXT_PUBLIC_LOCAL_MODE`, `NEXT_PUBLIC_REMOTE_ACCESS` |
+| Web app, when it is built | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PREVIEW_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_AUTH_PUBLISHABLE_KEY` | `MCP_URL`, `MCP_CONNECTION_NAME`, `WEB_URL`, `WEB_PUBLIC_URL`, `NEXT_PUBLIC_SIGN_UP_URL`, `NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL`, `NEXT_PUBLIC_SIGN_IN_METHOD`, `NEXT_PUBLIC_LOCAL_MODE`, `NEXT_PUBLIC_REMOTE_ACCESS` |
 
 `env.example` is the complete setting reference, including defaults, local-only overrides and secret-handling notes. Values
 with a `NEXT_PUBLIC_` prefix are browser-visible at build time: use only public origins and publishable keys there. Never
@@ -185,6 +185,8 @@ service environment or a checked-in file.
 - Set `NEXT_PUBLIC_SIGN_UP_URL` only when sign-in uses a login project that belongs to another product, where accounts
   have to be created through that product's own sign-up: "Create an account" on the sign-in page then links to that
   address. Left empty, people create their account on the sign-in page.
+- Set `NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL` only when this service replaces an older video creator people still need: the
+  sidebar then links to it as "Old Video Creator". Left empty, there is no link.
 - Set `NEXT_PUBLIC_SIGN_IN_METHOD=code` only when that login project signs people in with a code sent by email, so its
   accounts have no password: the sign-in page then asks for the email, emails a 6-digit code and never creates an
   account. The login project's email template for sign-in ("Magic link or OTP" in Supabase) must send the code,

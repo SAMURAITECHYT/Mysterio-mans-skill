@@ -6,31 +6,15 @@
 // Authored as code so they stay small, editable and license-clean.
 // Run: node library/_shared/presenters/generate.mjs
 import {mkdirSync, writeFileSync} from 'node:fs';
+import {MUSHROOM, OUT, ellipse, fill, gradient, group, line, path, prop, still, stroke} from './lottie-draw.js';
 
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).concat(1);
-const still = k => ({a: 0, k});
-const arr = v => Array.isArray(v) ? v : [v];
-const EASE = {i: {x: [.42], y: [1]}, o: {x: [.58], y: [0]}};
-const keys = frames => ({a: 1, k: frames.map(([t, s], i) => i < frames.length - 1 ? {t, s: arr(s), ...EASE} : {t, s: arr(s)})});
-const prop = v => Array.isArray(v) && Array.isArray(v[0]) ? keys(v) : still(v);
-const fill = (color, o = 100) => ({ty: 'fl', c: still(rgb(color)), o: prop(o), r: 1});
-const stroke = (color, w, o = 100) => ({ty: 'st', c: still(rgb(color)), o: prop(o), w: still(w), lc: 2, lj: 2});
-/** Linear gradient fill, stops [[position 0..1, colour], ...], from/to in canvas px. */
-const gradient = (stops, from, to) => ({ty: 'gf', o: still(100), r: 1, t: 1, s: still(from), e: still(to),
-  g: {p: stops.length, k: still([...stops.flatMap(([p, c]) => [p, ...rgb(c).slice(0, 3)]), ...stops.flatMap(([p]) => [p, 1])])}});
-const ellipse = (size, at = [0, 0]) => ({ty: 'el', p: prop(at), s: prop(size)});
-const path = (v, i, o, c = true) => ({ty: 'sh', ks: still({v, i, o, c})});
-const line = (a, b) => path([a, b], [[0, 0], [0, 0]], [[0, 0], [0, 0]], false);
-const group = (items, tr = {}) => ({ty: 'gr', it: [...items, {ty: 'tr', p: prop(tr.p ?? [0, 0]), a: prop(tr.a ?? [0, 0]), s: prop(tr.s ?? [100, 100]), r: prop(tr.r ?? 0), o: prop(tr.o ?? 100)}]});
 let index = 0;
 const layer = (name, shapes, {ip = 0, op = 9999, ks = {}} = {}) => ({ddd: 0, ind: ++index, ty: 4, nm: name, sr: 1, ao: 0, bm: 0, ip, op, st: 0,
   ks: {o: prop(ks.o ?? 100), r: prop(ks.r ?? 0), p: prop(ks.p ?? [0, 0, 0]), a: prop(ks.a ?? [0, 0, 0]), s: prop(ks.s ?? [100, 100, 100])}, shapes});
 const comp = (name, frames, layers, meta = {}) => ({v: '5.12.2', fr: 30, ip: 0, op: frames, w: W, h: H, nm: name, ddd: 0, assets: [], layers, meta: {g: 'library/_shared/presenters/generate.mjs', ...meta}});
 
 const W = 520, H = 600;
-const C = {capTop: '#f08a68', capRim: '#c8452e', spot: '#fbf0d9', spotShade: '#ecd6b0', gill: '#c49470', gillLine: '#8f5f44',
-  skin: '#f6e6c8', skinShade: '#e7cda4', line: '#4a2c22', eye: '#24150f', cheek: '#f2897c', foot: '#9b6448', mouth: '#5b1d17', tongue: '#ee7a70'};
-const OUT = 5, LOOP = 120;
+const C = MUSHROOM, LOOP = 120;
 
 // ----- body (idle loop, 4 s)
 const blink = [[0, [100, 100]], [46, [100, 100]], [49, [100, 6]], [52, [100, 100]], [100, [100, 100]], [103, [100, 6]], [106, [100, 100]], [LOOP, [100, 100]]];

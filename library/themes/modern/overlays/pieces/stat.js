@@ -1,15 +1,15 @@
-import {C, STEP, stage, word, label, fit, capH, count, up, span, snap} from '../../kit.js';
+import {C, STEP, stage, word, label, fit, capH, count, up, span, snap, tone} from '../../kit.js';
 
 // A statistic in huge heavy type that counts up to its value, then settles solid; a tracked label under it and
 // a small note in a white tab above. Pass the value as a string ('87%', '$4.2M', '10,000'). Props: value,
-// label, note, y (the figure's centre), size.
+// label, note, y (the figure's centre), size, color (the figure: white, or a colour such as '#89CFF0').
 export const meta = {duration: 3.5, live: true};
 export const defaults = {value: '87%', label: 'OF VIEWERS STAY', note: 'ILLUSTRATIVE', y: 1540, size: 300};
 
 export function mount(el, props = defaults) {
   const st = stage(el, {mode: 'overlay'}), {W} = st, v = String(props.value), y = props.y ?? 1540;
   const size = fit(v, W * .8, props.size ?? 300, {weight: 900, track: -.02}), cap = capH(size, {weight: 900});
-  const num = st.root.append('text').attr('x', W / 2).attr('y', y + cap / 2).attr('text-anchor', 'middle').attr('fill', C.white).attr('filter', st.url('lift')).style('font', `900 ${size}px Montserrat`).style('letter-spacing', '-0.02em');
+  const num = st.root.append('text').attr('x', W / 2).attr('y', y + cap / 2).attr('text-anchor', 'middle').attr('fill', tone(props.color ?? 'white')).attr('filter', st.url('lift')).style('font', `900 ${size}px Montserrat`).style('letter-spacing', '-0.02em');
   const lab = props.label ? word(st.root, up(props.label), W / 2, y + cap / 2 + 70, Math.min(48, fit(up(props.label), W * .8, 48)), {seed: 2, lift: st}) : null;
   const nt = props.note ? up(props.note) : '', nw = nt.length * 13 + 40;
   const tab = nt ? st.root.append('rect').attr('x', W / 2 - nw / 2).attr('y', y - cap / 2 - 70).attr('width', nw).attr('height', 38).attr('fill', C.white) : null;

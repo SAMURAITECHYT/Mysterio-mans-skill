@@ -6,22 +6,22 @@
 // deployment gets from outside swapped for something that lives in the .data/ folder:
 //   the database    Postgres inside this process (PGlite), with the project's own migrations
 //   file storage    a folder, behind signed links served by the API
-//   the queue       in memory, in two lines: long jobs (making a video) one at a time, and short ones (the storyboard's
-//                   pictures) one at a time beside them, each line in a run folder of its own
+//   the queue       in memory, in three lines: long jobs (making a video) one at a time, short ones (the storyboard's
+//                   pictures) one at a time beside them, each in a run folder of its own, and the instant drafts
 //   sign-in         none. This computer's one user is whoever opens the web app; their agent connects without a key.
 // Everything listens on this computer only (127.0.0.1).
 import { makeDeps } from '@contentskills/api/deps';
 import { buildServer } from '@contentskills/api/server';
 import { openLocalDatabase } from '@contentskills/db/local';
 import { buildMcpHttpServer } from '@contentskills/mcp-server/server';
-import { tools } from '@contentskills/mcp-server/tools';
+import { localTools, tools } from '@contentskills/mcp-server/tools';
 import { buildPreviewServer } from '@contentskills/preview/server';
 import { createLocalLanes, RENDER_QUEUE } from '@contentskills/queue';
 import type { TokenVerifier } from '@contentskills/shared';
 import { localMcpConfig, loadLocalConfig } from './config';
 import { writePrivateJson } from './private-config';
 import { createFileStorage } from '@contentskills/storage';
-import { isQuickKind } from '@contentskills/worker-render/commands';
+import { isInstantKind, isQuickKind } from '@contentskills/worker-render/commands';
 import { startEgressProxy } from '@contentskills/worker-render/egress-proxy';
 import { runPipelineCommand } from '@contentskills/worker-render/run-command';
 import { runJob } from '@contentskills/worker-render/run-job';
@@ -121,6 +121,8 @@ const jobDeps = {
   pipelineDir,
   cacheDir: join(pipelineDir, '.worker-cache'),
   runCommand: runPipelineCommand,
+  // A recording is already on this computer: the instant draft reads it where it is kept.
+  localFile: (key: string) => storage.fileOf(key),
   secretsKey: identity.secretsKey,
   commandTimeoutMs: Number(process.env.JOB_TIMEOUT_MINUTES ?? 45) * 60_000,
   allowThemePython: true,
@@ -135,11 +137,12 @@ const jobDeps = {
 // The short line: its own run folder, the same frame cache (a project has one job at a time, whichever line it is in).
 const quickDeps = quickDir ? { ...jobDeps, pipelineDir: quickDir, builtinThemes: await builtinThemesOf(quickDir) } : jobDeps;
 const queue = createLocalLanes(
-  { long: (message) => runJob(jobDeps, message.jobId), quick: (message) => runJob(quickDeps, message.jobId) },
+  // The instant draft works outside the run folders, so it never waits for a video being made.
+  { instant: (message) => runJob(jobDeps, message.jobId), long: (message) => runJob(jobDeps, message.jobId), quick: (message) => runJob(quickDeps, message.jobId) },
   async (message) => {
-    if (!quickDir) return 'long';
     const job = await db.selectFrom('jobs').select('kind').where('id', '=', message.jobId).executeTakeFirst();
-    return job && isQuickKind(job.kind) ? 'quick' : 'long';
+    if (job && isInstantKind(job.kind)) return 'instant';
+    return quickDir && job && isQuickKind(job.kind) ? 'quick' : 'long';
   },
   (error) => log.error({ err: error }, 'a job could not be run'),
 );
@@ -160,7 +163,8 @@ const api = await buildServer(
     allowThemePython: true,
     secretsKey: identity.secretsKey,
   }),
-  { webOrigins, logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true, remoteAccess },
+  // No request limit: the page, the agent and its tools are the only callers, and the page asks for updates every half second while a job runs.
+  { webOrigins, logLevel: log.level, isDev: true, preview: { url: url('preview'), secret: identity.previewSecret }, trustProxy: false, localOnly: true, remoteAccess, rateLimitMax: false },
 );
 const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4',
@@ -259,7 +263,9 @@ await api.register(async (files) => {
 const preview = buildPreviewServer({ db, storage, pipelineDir, secret: identity.previewSecret, webOrigins, localFile: (key) => storage.fileOf(key), localOnly: !remoteAccess, remoteAccess, logLevel: log.level, isDev: true });
 const mcp = buildMcpHttpServer({
   verifier,
-  tools,
+  // With the one-step edit of a recording that lies on this computer.
+  tools: [...localTools, ...tools],
+  // The agent server asks the API on this computer, never around through its public name.
   apiUrl: internalUrl('api'),
   publicUrl: url('mcp'),
   webUrl: url('web'),
@@ -284,6 +290,10 @@ const listen = async (app: { listen(options: { port: number; host: string }): Pr
 await listen(api, 'api');
 await listen(preview, 'preview');
 await listen(mcp, 'mcp');
+// The speech model is loaded now and kept, so that no draft waits for it (pipeline/instant.mjs --serve). A draft that
+// does not find the listener loads the model itself.
+const listener = spawn(process.execPath, [join(pipelineDir, 'pipeline/instant.mjs'), '--serve'], { cwd: pipelineDir, stdio: 'ignore' }).on('error', () => undefined);
+process.on('exit', () => void listener.kill());
 
 // --- The web app, told there is nobody to sign in
 const webEnv = {

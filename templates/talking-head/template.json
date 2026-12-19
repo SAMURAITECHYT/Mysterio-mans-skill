@@ -1,0 +1,37 @@
+{
+  "id": "talking-head",
+  "title": "Talking head with graphics, from an approved cut",
+  "kind": "storyboard",
+  "summary": "Graphics on a clip of someone talking, as many or as few as the user asks for: big label tabs, a word behind the head, a typed prompt, a list of steps, a chart, messages, a picture or a named effect (police lights on \"sirens\"), each landing on the word it belongs to, with punch-in zooms and captions. The spec is a plan written from the transcript: which graphic or effect goes on which moment of the draft.",
+  "inputs": {
+    "scenes": "The plan, written by reading the whole transcript (contentskills_edit_clip returns it scene by scene) the way an editor would: what should the viewer see at each moment? Show the thing that is said, not its name: \"add some sirens\" is police lights with a siren (an \"effect\"), \"add some charts\" is a chart, a typed request to Claude is a \"prompt\". How much goes on screen follows what the user asked for (minimal: only the moments that need it, the rest on their face; nothing said: something in most scenes; lots: nearly every scene), and the tone picks what fits. Each idea is shown once (the captions already carry every word, so text is for a key phrase, not a repeat), and no figure that is not said. [{scene, says, until, <graphic>}]: `scene` is its number in the draft's grid (1 is the first). Several entries may share a scene. `says` is the word it lands on (default: the start of the scene), `until` the word it leaves on (default: the next graphic, or the end of the scene). Without `scenes`, short phrases the speaker says are set as label tabs; a busy edit (effects \"lots\" or pace \"fast\") also gets a graphic drawn from each scene's own words: an order to Claude typed as a prompt, \"open Claude Code and type X\" as a terminal, a figure counting up, DMs as messages, \"comment X\" as its keyword, else one strong word. Nothing is invented",
+    "text": "one to three short lines on tabs above the head: [\"NO APPS\", \"NO EDITING\"]",
+    "word": "one huge word behind the head: \"CLAUDE\"",
+    "stat": "{value, label}: a figure counting up in the accent colour: {\"value\": \"9\", \"label\": \"PLATFORMS\"}. Real figures only",
+    "effect": "a full-frame effect on its moment, by name: one of the theme's effects or the shared ones (edit-fx, element-fx, overlay-fx, signature), such as \"cop_lights\" for sirens, \"sunset_rise\" for a sunset, \"coin_rain\" for money; \"sound\" is one of library/_shared/sfx (\"siren\"), \"props\" its options: fill in every one that carries words (a title, a keyword, a line under it), or the library's sample words show as if they were said. It changes the footage, so a graphic may share its moment; the template's own effects keep off it",
+    "terminal": "a command typed into Claude Code in a terminal: \"setup content skills\"; with \"file\" (\"video.mov\") a video drops in. \"typing\" and \"dropping\" are the words said as it types and as the file drops in (\"type\", \"drop\")",
+    "prompt": "a message typed into the Claude app: \"edit this video\"",
+    "steps": "{title, items}: a list that ticks off. An item is \"Cut mistakes\" or [\"Cut mistakes\", \"98s to 48s\"]. Real figures only",
+    "chart": "{title, unit, items: [[label, value], ...], figures}: bars. Real figures only; \"figures\": false draws the bars without numbers, for a chart that only illustrates (\"add some charts\")",
+    "messages": "[[title, text], ...]: up to four notifications dropping in",
+    "picture": "a file of the project, for example \"assets/photo.jpg\"",
+    "piece": "any piece of the library by its id, for what no other kind shows (a 3D scene, a Lottie animation, one you saved to a theme): \"three/bar-chart-3d\", with \"props\" (its options), \"theme\" (when it is in another theme than the video's) and \"place\": \"full\" (the whole screen, the default), \"card\" (the top half, the speaker below) or \"over\" (on the clip, where the piece puts itself)",
+    "only": "scene by scene: [] lays down the cut alone (zooms and captions), [3] fills in scene 3 with its entries and leaves every other scene as it is. {\"scene\": 3} with no graphic leaves scene 3 on the speaker's face. Left out, the whole storyboard is built at once",
+    "accent": "the main colour, as #RRGGBB (default: the theme's own)",
+    "theme": "default modern",
+    "title": "the video's title (default: the first sentence)",
+    "effects": "\"lots\" (every scene) or \"some\" (every other): full-screen effects and transitions from the theme, placed by the template, each takeover on a sound; the hook plays clean. Default \"none\"",
+    "pace": "\"calm\", \"normal\" (default) or \"fast\": fast draws a graphic on every scene, punches in harder on it, and means effects \"lots\" unless \"effects\" says otherwise",
+    "request": "the user's own words (\"fast paced graphics, baby blue, lots of full screen effects\"): a pace, an amount of effects, a theme and a named colour are read from them for whatever the fields above leave out"
+  },
+  "uses": [
+    "pipeline/graphics.mjs",
+    "overlays/label-tabs",
+    "modern: overlays/big-word, overlays/slot-word, overlays/stat, d3/bar-chart",
+    "ui/claude: overlays/prompt, overlays/worklog, overlays/terminal",
+    "overlays/notif-stack",
+    "overlays/picture-pop",
+    "layout bottom",
+    "effects: any of the theme's or the shared ones, by name (an \"effect\" entry)"
+  ]
+}

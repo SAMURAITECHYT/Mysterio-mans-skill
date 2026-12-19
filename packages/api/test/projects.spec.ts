@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import faceless from '../../engine/test/fixtures/faceless-ai-voice.storyboard.json' with { type: 'json' };
+import talkingHead from '../../engine/test/fixtures/talking-head.storyboard.json' with { type: 'json' };
 import { sign, startHarness, USER_A, USER_B, type Harness } from './harness';
 
 let h: Harness;
@@ -203,6 +204,59 @@ describe('projects', () => {
     expect((await api.projects.update({ params: { name: 'second-take' }, body: { archived: true } })).status).toBe(404);
     expect((await api.projects.duplicate({ params: { name: 'second-take' }, body: { name: 'mine-now' } })).status).toBe(404);
     h.as(userA);
+  });
+
+  it('takes one item off the timeline, for its owner, from the revision they were looking at', async () => {
+    h.as(userA);
+    const name = 'a-clip';
+    const created = await api.projects.create({ body: { name, storyboard: { ...(talkingHead as Record<string, unknown>), footage: { ...talkingHead.footage, uncut: true } } } });
+    if (!created.ok) throw new Error(created.error.message);
+    const sounds = (project: { lanes: { id: string; items: { ref?: string; label: string; start: number }[] }[] }) => project.lanes.find((lane) => lane.id === 'sounds')?.items ?? [];
+    const [first, second] = sounds(created.data);
+    const gone = await api.projects.removeItem({ params: { name }, body: { item: first!.ref!, expectedRevision: 1, source: 'web' } });
+    if (!gone.ok) throw new Error(gone.error.message);
+    expect(gone.data.revision).toBe(2);
+    expect(sounds(gone.data)).toHaveLength(sounds(created.data).length - 1);
+    expect(sounds(gone.data)[0]).toMatchObject({ label: second!.label, start: second!.start });
+
+    // "sounds.0" is another sound now: an edit from the old page must not delete it.
+    expect(await api.projects.removeItem({ params: { name }, body: { item: first!.ref!, expectedRevision: 1 } })).toMatchObject({ status: 409, error: { code: 'project_changed' } });
+    expect(await api.projects.removeItem({ params: { name }, body: { item: 'sounds.900', expectedRevision: 2 } })).toMatchObject({ status: 404, error: { code: 'timeline_item_not_found' } });
+    expect((await api.projects.removeItem({ params: { name }, body: { item: 'sections.0', expectedRevision: 2 } })).status).toBe(400);
+
+    h.as(userB);
+    expect((await api.projects.removeItem({ params: { name }, body: { item: 'sounds.0', expectedRevision: 2 } })).status).toBe(404);
+    h.as(userA);
+    expect(await api.projects.get({ params: { name } })).toMatchObject({ ok: true, data: { revision: 2 } });
+  });
+
+  it('refuses to take out what the video cannot do without, but not what only the plan asked for', async () => {
+    h.as(userA);
+    const params = { name: 'a-planned-clip' };
+    const storyboard = {
+      title: 'A clip',
+      theme: 'minimal',
+      footage: { file: 'footage.mp4', duration: 12, uncut: true },
+      layouts: [{ at: 0, to: 'full' }, { at: 4, to: 'top' }],
+      zooms: [{ start: 5, end: 8, scale: 1.6 }],
+      sounds: [{ name: 'pop', at: 1 }],
+      plan: 'plan.json',
+    };
+    const plan = { beats: [{ kind: 'talk', said: 'Hello', at: 1, sound: { cue: 'pop', why: 'the greeting lands' } }] };
+    const created = await api.projects.create({ body: { name: params.name, storyboard, plan } });
+    expect(created.ok && created.data.check.problems).toEqual([]);
+
+    // The zoom is fine in the small window; with that layout gone it would push this face under the app's top bar.
+    const project = await h.db.selectFrom('projects').select('id').where('name', '=', params.name).executeTakeFirstOrThrow();
+    const key = `users/${USER_A}/projects/${project.id}/faces.json`;
+    h.storage.put(key, JSON.stringify({ duration: 12, track: [[0, 0.3, 0.12, 0.4, 0.4, 0], [12, 0.3, 0.12, 0.4, 0.4, 0]] }));
+    await h.db.insertInto('files').values({ owner_id: USER_A, project_id: project.id, path: 'faces.json', role: 'output', storage_key: key, status: 'ready' }).execute();
+    const refused = await api.projects.removeItem({ params, body: { item: 'layouts.1', expectedRevision: 1 } });
+    expect(refused).toMatchObject({ status: 422, error: { code: 'timeline_item_needed', message: expect.stringContaining('top bar') } });
+    expect(await api.projects.get({ params })).toMatchObject({ ok: true, data: { revision: 1 } });
+
+    const gone = await api.projects.removeItem({ params, body: { item: 'sounds.0', expectedRevision: 1 } });
+    expect(gone).toMatchObject({ ok: true, data: { revision: 2, storyboard: { sounds: [] }, plan, check: { problems: [] } } });
   });
 
   it('saves a storyboard whose candidate is not an object, and says which one instead of failing', async () => {

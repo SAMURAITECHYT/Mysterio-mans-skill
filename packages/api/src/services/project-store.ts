@@ -1,5 +1,6 @@
 import type { Selectable } from 'kysely';
 import { iso, isUniqueViolation, json, type Db } from '@contentskills/db';
+import type { ScenePlan } from '@contentskills/shared';
 import type { JsonObject, ProjectsTable } from '@contentskills/db';
 
 export type { JsonObject };
@@ -9,6 +10,7 @@ export interface ProjectRecord {
   name: string;
   storyboard: JsonObject;
   plan: JsonObject | null;
+  scenePlan: ScenePlan | null;
   revision: number;
   approvedRevision: number | null;
   approvedAt: string | null;
@@ -50,6 +52,10 @@ export interface ProjectStore {
    * else saved first.
    */
   saveStoryboard(ownerId: string, name: string, from: number, next: { storyboard: JsonObject; plan: JsonObject | null; source: string }): Promise<ProjectRecord | null>;
+  /** Changes the scene plan as it is now (a job may be writing to it too). `change` returns the new one. Null when there is no such project. */
+  changeScenePlan(ownerId: string, name: string, change: (plan: ScenePlan | null) => ScenePlan): Promise<ProjectRecord | null>;
+  /** The scenes that jobs running or waiting now will fill in. */
+  scenesBeingFilled(ownerId: string, projectId: string): Promise<number[]>;
   setApproval(ownerId: string, name: string, approval: { revision: number; at: string } | null): Promise<ProjectRecord | null>;
   setFinished(ownerId: string, name: string, at: string | null): Promise<ProjectRecord | null>;
   listRevisions(projectId: string): Promise<Omit<RevisionRecord, 'storyboard' | 'plan'>[]>;
@@ -64,6 +70,7 @@ const toRecord = (row: Selectable<ProjectsTable>): ProjectRecord => ({
   name: row.name,
   storyboard: row.storyboard ?? {},
   plan: row.plan ?? null,
+  scenePlan: (row.scene_plan ?? null) as ScenePlan | null,
   revision: row.revision,
   approvedRevision: row.approved_revision,
   approvedAt: row.approved_at ? iso(row.approved_at) : null,
@@ -176,6 +183,28 @@ export function makeProjectStore(db: Db): ProjectStore {
           .values({ project_id: row.id, revision: row.revision, storyboard: json(next.storyboard), plan: planJson(next.plan), source: next.source })
           .execute();
         return toRecord(row);
+      });
+    },
+    async changeScenePlan(ownerId, name, change) {
+      return db.transaction().execute(async (trx) => {
+        const row = await trx.selectFrom('projects').select(['id', 'scene_plan']).where('owner_id', '=', ownerId).where('name', '=', name).forUpdate().executeTakeFirst();
+        if (!row) return null;
+        const next = change((row.scene_plan ?? null) as ScenePlan | null);
+        return toRecord(await trx.updateTable('projects').set({ scene_plan: json({ ...next }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow());
+      });
+    },
+    async scenesBeingFilled(ownerId, projectId) {
+      const rows = await db
+        .selectFrom('jobs')
+        .select('input')
+        .where('owner_id', '=', ownerId)
+        .where('project_id', '=', projectId)
+        .where('kind', '=', 'graphics')
+        .where('status', 'in', ['queued', 'running'])
+        .execute();
+      return rows.flatMap((row) => {
+        const only = (row.input.spec as { only?: unknown } | undefined)?.only;
+        return Array.isArray(only) ? only.map(Number) : [];
       });
     },
     async setApproval(ownerId, name, approval) {

@@ -1,0 +1,36 @@
+{
+ "id": "fonts",
+ "title": "Fonts",
+ "summary": "One neutral sans for everything and a mono for typed prompts, both bundled with open licences. On a Mac the cards and captions use the system's own San Francisco, which is never shipped with the theme; everywhere else they use Inter, drawn to the same proportions.",
+ "usage": "In a piece: SF (the system face, Inter elsewhere) and MONO from kit.js; F.head and F.mono are the bundled faces by name.",
+ "groups": [
+  "Sans",
+  "Mono"
+ ],
+ "items": [
+  {
+   "id": "inter",
+   "family": "Inter",
+   "file": "files/Inter-Variable.ttf",
+   "group": "Sans",
+   "weights": [
+    100,
+    900
+   ],
+   "note": "Cards, title cards and captions wherever San Francisco is not installed.",
+   "license": "OFL-1.1"
+  },
+  {
+   "id": "jetbrains-mono",
+   "family": "JetBrains Mono",
+   "file": "files/JetBrainsMono-Variable.ttf",
+   "group": "Mono",
+   "weights": [
+    100,
+    800
+   ],
+   "note": "Typed prompts in the desktop window.",
+   "license": "OFL-1.1"
+  }
+ ]
+}

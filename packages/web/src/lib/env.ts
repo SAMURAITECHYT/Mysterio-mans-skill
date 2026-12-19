@@ -26,6 +26,10 @@ export const env = {
   get signUpUrl() {
     return process.env.NEXT_PUBLIC_SIGN_UP_URL ?? '';
   },
+  /** A video creator this one replaces, linked from the sidebar. Empty: no link. */
+  get oldVideoCreatorUrl() {
+    return process.env.NEXT_PUBLIC_OLD_VIDEO_CREATOR_URL ?? '';
+  },
   /**
    * How people sign in: 'password' (email and password, the default) or 'code' (a one-time code sent by email, for a
    * login project whose accounts have no password). Unset or anything else is 'password', so it can never break a build.

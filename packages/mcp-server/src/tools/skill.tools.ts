@@ -12,7 +12,7 @@ const WRITING = `How to follow this playbook in ContentSkills:
 const VIDEO = `How to follow this playbook in ContentSkills (hosted). It was written for a local checkout; here nothing runs on the user's machine. Wherever it names a command or a file, use the tool beside it:
 - projects/<name>/storyboard.json, plan.json: read with contentskills_get_project; write with contentskills_create_project or contentskills_save_storyboard (both run "npm run check" and return its problems or the running order).
 - npm run stills | sketch | make | cut | footage | patch | undo | trim | voice | template | clip | style: contentskills_start_job with that kind, then contentskills_get_job until it finishes. The quality check runs at the end of "make" and "stills"; its report is in the job's log and in out/qa.json (contentskills_list_files).
-- npm run approve: there is no tool. Only the user approves, on the project page the save tool links to. Send the link and stop.
+- npm run approve: there is no tool. Only the user has the video made: the project page the save tool links to plays the storyboard in the video editor, and they click "Make the video" there. Send the link and stop.
 - npm run link / the storyboard page / the review page: the project page link ("reviewUrl").
 - npm run review, review.json: contentskills_list_notes and contentskills_update_note.
 - npm run mark: the user marks candidates in the live preview on the project page; or set "status" and "pick" in the storyboard yourself.

@@ -10,6 +10,8 @@
 //    an 80 Hz high-pass, and every phrase levelled to the same loudness (pipeline/level.py), then two-pass loudness normalisation (-13 LUFS, true peak -1.5 dB), then measures it.
 // 4. Scans the finished clip the same way and says what is still there (a stray sound, a pause left in, a word said
 //    twice). A transcript alone hides all three, so the cut is done when this scan is clean, not when the words read well.
+// --draft <folder> makes the cut of an instant draft (pipeline/instant.mjs) that the user has watched: its words, its
+// decisions and exactly its stretches of the recording. Nothing is heard or planned again, so it is the cut they approved.
 // Writes into projects/<project>/edit/:
 //   raw-words.json  the transcript of the recording as shot
 //   clean.mp4       the tightened, normalised clip (same size and frame rate as the recording)
@@ -119,14 +121,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes(
   console.log(`Loudness ${before.input_i} LUFS / ${before.input_tp} dBTP  ->  ${after.input_i} LUFS / ${after.input_tp} dBTP\nNext:  npm run footage ${project} projects/${project}/edit/clean.mp4 projects/${project}/edit/words.json`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }
 else if (process.argv[1] === fileURLToPath(import.meta.url)) try {
-  const argv = process.argv.slice(2), forPlan = ['--gap', '--pad-in', '--pad-out', '--drop', '--keep', '--pad-end', '--tight', '--sounds'], valued = [...forPlan, '--lufs'];
+  const argv = process.argv.slice(2), forPlan = ['--gap', '--pad-in', '--pad-out', '--drop', '--keep', '--pad-end', '--tight', '--sounds'], valued = [...forPlan, '--lufs', '--draft'];
   const plain = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1])), [project, video, given] = plain;
   if (!/^[a-z0-9-]+$/.test(project || '') || !video) throw Error('Usage: node pipeline/cut.mjs <project> <video file> [words.json] [--list] [--gap 0.15] [--drop 12-15,40] [--keep 3-4] [--sounds 12.3-12.9]');
   const source = resolve(video), dir = join(root, 'projects', project, 'edit'), target = Number(argv[argv.indexOf('--lufs') + 1]) || HOUSE();
   mkdirSync(dir, {recursive: true});
   const rawWords = join(dir, 'raw-words.json'), planFile = join(dir, '.plan.json'), rough = join(dir, '.rough.mov'), clean = join(dir, 'clean.mp4');
-  if (given) copyFileSync(resolve(given), rawWords); else if (!existsSync(rawWords)) transcribe(source, rawWords);
-  if (!given) refine(source, rawWords, dir);
+  const draftDir = argv.includes('--draft') ? resolve(argv[argv.indexOf('--draft') + 1]) : null, draft = draftDir && JSON.parse(readFileSync(join(draftDir, 'draft.json'), 'utf8'));
+  if (draft) {
+    copyFileSync(join(draftDir, 'words.json'), rawWords);
+    for (const [flag, v] of [['--drop', draft.drop], ['--keep', draft.keep], ['--segments', join(draftDir, 'draft.json')]]) if (v) argv.push(flag, v);
+    forPlan.push('--segments');
+  }
+  else if (given) copyFileSync(resolve(given), rawWords); else if (!existsSync(rawWords)) transcribe(source, rawWords);
+  if (!given && !draft) refine(source, rawWords, dir);
 
   run(effectsPython(), [join(root, 'pipeline/cut.py'), source, rawWords, planFile, ...argv.filter((a, i) => forPlan.includes(a) || forPlan.includes(argv[i - 1]))], 'Planning the cut');
   const plan = JSON.parse(readFileSync(planFile, 'utf8')); rmSync(planFile);
@@ -164,7 +172,7 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) try {
   const left = scan(clean, join(dir, 'words.json'), dir, longest);
   const inSource = t => { const s = segments.findLast(x => x.at <= t + 1e-6) ?? segments[0]; return +(s.in + t - s.at).toFixed(2); };
   for (const x of [...left.sounds, ...left.pauses]) x.source = {from: inSource(x.from), to: inSource(x.to)};
-  writeFileSync(join(dir, 'edl.json'), JSON.stringify({source: relative(root, source), output: 'clean.mp4', fps, duration: plan.duration, settings: {...plan.settings, audioFade: FADE, highpassHz: 80, targetLufs: target, truePeakCeiling: CEILING},
+  writeFileSync(join(dir, 'edl.json'), JSON.stringify({source: relative(root, source), output: 'clean.mp4', ...(draft ? {draft: draft.id} : {}), fps, duration: plan.duration, settings: {...plan.settings, audioFade: FADE, highpassHz: 80, targetLufs: target, truePeakCeiling: CEILING},
     cuts: segments.slice(1).map(s => s.at), segments: segments.map(s => ({in: s.in, out: s.out, at: s.at, length: Number((s.out - s.in).toFixed(4)), text: s.text})),
     removed: plan.removed, pauses: plan.pauses, scan: left, levelling, audio: {before: numbers(before), after: numbers(after)}}, null, 1) + '\n');
   const phrases = plan.removed.filter(r => r.reason !== 'sound'), sounds = plan.removed.filter(r => r.reason === 'sound');

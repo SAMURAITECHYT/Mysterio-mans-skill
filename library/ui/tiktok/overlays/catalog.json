@@ -1,0 +1,10 @@
+{
+  "id": "overlays",
+  "title": "TikTok text",
+  "summary": "On-screen words in the TikTok font, as a see-through overlay for any footage, 1080x1920: TikTok Sans in white with a thin solid black outline, centred, the look of the app's Classic text.",
+  "usage": "{\"piece\": \"overlays/text\", \"theme\": \"ui/tiktok\", \"start\": 0, \"end\": 3, \"props\": {\"lines\": [\"wait claude\", \"does WHAT??\"], \"y\": 420}}. Keep it off the face: above the head (y 300 to the hairline) or on the chest; the app covers the top 220 px and the bottom 450 px.",
+  "groups": ["Words"],
+  "items": [
+    {"id": "text", "name": "TikTok text", "group": "Words", "piece": "overlays/text", "description": "One to three centred lines in the TikTok font: TikTok Sans 600, white, thin solid black outline, sentence case kept as written, no box; a line too wide breaks into two even lines, as the app wraps. Whole on its first frame and gone on its last, so it cuts with the picture, as the app's own text does. For a hook above the head or a call to action. Props: lines (a string or a list), y (the first line's centre), size (the largest type size; it shrinks until the longest line fits maxWidth), weight (600), outline (the visible edge as a share of the size, 0.05), maxWidth (940).", "over": true}
+  ]
+}

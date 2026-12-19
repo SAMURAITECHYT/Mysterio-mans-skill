@@ -35,6 +35,8 @@ export function entriesOf(
   entry: [one: string, many: string, is: string],
 ): [Record<string, any>, number][];
 export function describe(candidate: any): string;
+export function faceHighProblems(storyboard: any, faces: any, top?: number): string[];
+export function zoomRoom(track: any, a: number, b: number, top?: number, margin?: number): number;
 export function pickOf(shot: any): number;
 export function soundCues(storyboard: Storyboard, duration: number, cutTimes?: number[]): any[];
 export function buildTimeline(storyboard: Storyboard, cut?: 'all' | 'usable', voice?: any, viewing?: any): Timeline;

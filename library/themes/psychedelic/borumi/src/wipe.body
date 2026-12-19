@@ -44,8 +44,8 @@ export function render({ ctx, media, time: t, duration, width: W, height: H, par
   ctx.fillRect(0, 0, W, H);
   blPlate(ctx, blPic(media, params.background), W, H, t, 8, 0.08, unit);
   blGlow(ctx, W * 0.52, H * 0.27, H * 0.45, BL.cyan, 0.55 + 0.45 * blPulse(t, 2.6));
-  blJelly(ctx, blPic(media, params.jellyfishA), W * 0.375, H * 0.05, H * 0.28, t, 1, 0.9);
-  blJelly(ctx, blPic(media, params.jellyfishB), W * 0.665, H * 0.08, H * 0.25, t, 2, 0.9);
+  blMushroom(ctx, blPic(media, params.mushroomA), W * 0.375, H * 0.05, H * 0.28, t, 1, 0.9);
+  blMushroom(ctx, blPic(media, params.mushroomB), W * 0.665, H * 0.08, H * 0.25, t, 2, 0.9);
   blStars(ctx, blPic(media, params.sparkle), 16, { x: W * 0.03, y: H * 0.02, w: W * 0.94, h: H * 0.55 }, t, unit, 7, 1);
   const shift = (t - 1) * -14 * unit;
   blGround(ctx, blPic(media, params.mushroomsLeft), W * 0.09, H + 40 * unit, H * 0.6, t, 0.012, shift);
