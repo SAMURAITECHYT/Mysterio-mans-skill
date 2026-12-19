@@ -181,6 +181,48 @@ describe('API remote access', () => {
   });
 });
 
+describe('API remote access, when wrong tokens keep coming', () => {
+  let remote: Harness;
+  let clock = 1_000_000;
+  const from = (authorization: string) => remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com', authorization } });
+
+  beforeAll(async () => {
+    remote = await startHarness({ remoteAccess: true, wrongTokenLimit: { max: 3, now: () => clock } });
+  });
+
+  afterAll(() => remote.close());
+
+  it('tells an address to wait after too many, lets the install’s own token through, and forgets after a minute', async () => {
+    const person = await sign(USER_ID);
+    remote.as(person);
+    const created = await remote.api.apiKeys.create({ body: { name: 'an agent' } });
+    if (!created.ok) throw new Error('could not make an API key');
+    const apiKey = `Bearer ${created.data.key}`;
+    expect((await from(apiKey)).statusCode).toBe(200);
+
+    // Right tokens are never counted, however many requests they make.
+    for (let i = 0; i < 10; i += 1) expect((await from(`Bearer ${person}`)).statusCode).toBe(200);
+
+    expect((await from('Bearer wrong-1')).statusCode).toBe(401);
+    expect((await from('Bearer csk_wrong-2')).statusCode).toBe(401);
+    expect((await from('Bearer wrong-3')).statusCode).toBe(401);
+    const told = await from('Bearer wrong-4');
+    expect(told.statusCode).toBe(429);
+    expect(told.json()).toMatchObject({ code: 'too_many_wrong_tokens', message: expect.stringContaining('Wait a minute') });
+    // No more guesses at API keys are looked up for this address, a right one included.
+    expect((await from('Bearer csk_wrong-5')).statusCode).toBe(429);
+    expect((await from(apiKey)).statusCode).toBe(429);
+    // The owner is not locked out by somebody else's guessing: behind a proxy they share its address.
+    expect((await from(`Bearer ${person}`)).statusCode).toBe(200);
+    // Asking with no token at all is not a guess.
+    expect((await remote.app.inject({ method: 'GET', url: '/v1/me', headers: { host: 'api.example.com' } })).statusCode).toBe(401);
+
+    clock += 60_000;
+    expect((await from(apiKey)).statusCode).toBe(200);
+    expect((await from('Bearer wrong-6')).statusCode).toBe(401);
+  });
+});
+
 describe('API on a person’s own computer', () => {
   let local: Harness;
 

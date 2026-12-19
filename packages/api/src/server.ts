@@ -1,5 +1,5 @@
 import type { ErrorResponse } from '@contentskills/api-schema';
-import { bearerToken, isAllowedHost, isLoopbackHost, isLocalHost, type TokenVerifier } from '@contentskills/shared';
+import { bearerToken, createWrongTokenLimit, isAllowedHost, isLoopbackHost, isLocalHost, type TokenVerifier, type WrongTokenLimitOptions } from '@contentskills/shared';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -23,7 +23,7 @@ import { systemRoutes } from './routes/system.routes';
 import type { FileService } from './services/file.service';
 import type { JobService } from './services/job.service';
 import type { LibraryService } from './services/library.service';
-import type { ApiKeyService } from './services/api-key.service';
+import { API_KEY_PREFIX, type ApiKeyService } from './services/api-key.service';
 import type { BrandService } from './services/brand.service';
 import type { StudioService } from './services/studio.service';
 import type { MarkService } from './services/mark.service';
@@ -66,6 +66,8 @@ export interface ServerOptions {
   localOnly?: boolean;
   /** Set on the local stack when a public host is enabled: every request then needs a credential, one that names this computer too. */
   remoteAccess?: boolean;
+  /** With `remoteAccess`: how many wrong tokens one address may send (300 a minute) before it is told to wait. */
+  wrongTokenLimit?: WrongTokenLimitOptions;
   /** Requests one caller may make a minute (300). `false` on a person's own computer, where the only caller is them. */
   rateLimitMax?: number | false;
 }
@@ -152,6 +154,7 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
   await app.register(authPlugin, { verifier: deps.verifier, apiKeys: deps.apiKeys });
 
   if (options.remoteAccess) {
+    const wrongTokens = createWrongTokenLimit(options.wrongTokenLimit);
     // After CORS, so that the web app can read a "no" (a page is shown nothing of an answer without those headers,
     // and would take a wrong token for a server that is down). Before every route, the ones that need no sign-in on
     // the hosted service included: on an address open to a network, nothing is answered to a stranger.
@@ -163,8 +166,22 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
       if ((request.routeOptions.config as { signedStorage?: boolean } | undefined)?.signedStorage === true) return;
       // There is no tokenless caller here, this computer included: a proxy in front rewrites the public name to
       // localhost, and must not turn a stranger's request into this computer's own.
-      if (!bearerToken(request.headers.authorization)) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
-      await app.authenticate(request);
+      const token = bearerToken(request.headers.authorization);
+      if (!token) throw new ClientError(401, 'unauthorized', 'Sign in to ContentSkills to use this address.');
+      // The address the connection came from, never a forwarded one, which a caller writes itself.
+      const caller = request.socket.remoteAddress ?? 'unknown';
+      if (wrongTokens.reached(caller)) {
+        // Behind a proxy every caller has the proxy's address, so a stranger's wrong guesses must not lock the owner
+        // out: this install's own tokens are still checked (a comparison, nothing looked up) and still let in.
+        const own = !token.startsWith(API_KEY_PREFIX) && (await deps.verifier.verify(token)).t === 'ok';
+        if (!own) throw new ClientError(429, 'too_many_wrong_tokens', 'Too many wrong tokens were sent from this address. Wait a minute, then try again.');
+      }
+      try {
+        await app.authenticate(request);
+      } catch (error) {
+        if (error instanceof ClientError && error.statusCode === 401) wrongTokens.count(caller);
+        throw error;
+      }
     });
   }
 

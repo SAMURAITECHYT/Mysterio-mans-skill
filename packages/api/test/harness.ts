@@ -2,7 +2,7 @@ import type { Db } from '@contentskills/db';
 import { startTestDatabase } from '@contentskills/db/testing';
 import { ApiSpec, createApiClient, type ApiClient } from '@contentskills/api-schema';
 import { createMemoryQueue } from '@contentskills/queue';
-import { createTokenVerifier, configureAllowedHosts } from '@contentskills/shared';
+import { createTokenVerifier, configureAllowedHosts, type WrongTokenLimitOptions } from '@contentskills/shared';
 import { createFileStorage, createMemoryStorage, type FileStorage, type MemoryStorage } from '@contentskills/storage';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -52,7 +52,7 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(options: { allowCustomCode?: boolean; allowThemePython?: boolean; localOnly?: boolean; remoteAccess?: boolean; rateLimitMax?: number | false } = {}): Promise<Harness> {
+export async function startHarness(options: { allowCustomCode?: boolean; allowThemePython?: boolean; localOnly?: boolean; remoteAccess?: boolean; rateLimitMax?: number | false; wrongTokenLimit?: WrongTokenLimitOptions } = {}): Promise<Harness> {
   let token: string | null = null;
   if (options.remoteAccess) configureAllowedHosts(['api.example.com']);
   const { db, pg } = await startTestDatabase();
@@ -71,7 +71,7 @@ export async function startHarness(options: { allowCustomCode?: boolean; allowTh
       // No network in tests: only this made-up public site counts as public.
       isPublicUrl: async (url) => url.startsWith('https://news.example/'),
     }),
-    { webOrigins: options.remoteAccess ? ['https://web.example'] : ['http://localhost:3000'], logLevel: 'silent', preview: { url: 'http://preview.test', secret: PREVIEW_SECRET }, localOnly: options.localOnly, remoteAccess: options.remoteAccess, rateLimitMax: options.rateLimitMax },
+    { webOrigins: options.remoteAccess ? ['https://web.example'] : ['http://localhost:3000'], logLevel: 'silent', preview: { url: 'http://preview.test', secret: PREVIEW_SECRET }, localOnly: options.localOnly, remoteAccess: options.remoteAccess, rateLimitMax: options.rateLimitMax, wrongTokenLimit: options.wrongTokenLimit },
   );
   let signedStorage: FileStorage | undefined;
   let signedStorageDir: string | undefined;

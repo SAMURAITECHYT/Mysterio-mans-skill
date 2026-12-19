@@ -1,5 +1,5 @@
 import { ApiSpec, createApiClient } from '@contentskills/api-schema';
-import { bearerToken, isAllowedHost, isLocalHost, isLocalOrigin, isLoopbackHost, type TokenVerifier } from '@contentskills/shared';
+import { bearerToken, createWrongTokenLimit, isAllowedHost, isLocalHost, isLocalOrigin, isLoopbackHost, type TokenVerifier, type WrongTokenLimitOptions } from '@contentskills/shared';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createMcpServer } from './mcp';
@@ -15,8 +15,10 @@ export interface McpHttpOptions {
   webUrl: string;
   /** Local mode only: the token used for a request that brings none. Never set on a hosted service. */
   localToken?: string;
-  /** Public mode: loopback remains tokenless, allowed public hosts require a credential. */
+  /** Set on the local stack when a public host is enabled: every request to /mcp then needs a token, one that names this computer too. */
   remoteAccess?: boolean;
+  /** With `remoteAccess`: how many wrong tokens one address may send (300 a minute) before it is told to wait. */
+  wrongTokenLimit?: WrongTokenLimitOptions;
   /** The OAuth authorization server clients are sent to: the Supabase auth project. */
   authorizationServer: string;
   fetch?: typeof fetch;
@@ -96,7 +98,14 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
 
   app.get('/health', async () => ({ status: 'ok' }));
 
+  // An address open to a network is not asked "is it this token?" without end. The hosted service is left as it was.
+  const wrongTokens = options.remoteAccess ? createWrongTokenLimit(options.wrongTokenLimit) : null;
+
   app.post('/mcp', async (request, reply) => {
+    // The address the connection came from, never a forwarded one, which a caller writes itself.
+    const caller = request.socket.remoteAddress ?? 'unknown';
+    const tooManyWrongTokens = () =>
+      reply.status(429).send({ jsonrpc: '2.0', error: { code: -32004, message: 'Too many wrong tokens were sent from this address. Wait a minute, then try again.' }, id: null });
     // Running on the user's own machine there are no accounts: an agent that sends no token is their agent.
     const token = bearerToken(request.headers.authorization) ?? (!options.remoteAccess && isLoopbackHost(request.headers.host) ? options.localToken ?? null : null);
     const api = createApiClient(ApiSpec, { baseUrl: options.apiUrl, getToken: () => token, fetch: options.fetch });
@@ -104,19 +113,28 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
     // Two ways in: an OAuth access token from the auth project, verified here; or
     // one of the user's API keys, which only the API can vouch for.
     let userId: string | null = null;
+    const overLimit = wrongTokens !== null && token !== null && wrongTokens.reached(caller);
     if (token?.startsWith(API_KEY_PREFIX)) {
+      // Over the limit no more keys are looked up for this address, a right one included, until its minute is over.
+      if (overLimit) return tooManyWrongTokens();
       const me = await api.me.get();
       if (me.ok) userId = me.data.id;
+      // The API has stopped looking keys up for the agent server, which every key comes to it through.
+      else if (me.status === 429 && me.error.code === 'too_many_wrong_tokens') return tooManyWrongTokens();
       else if (me.status !== 401) {
         request.log.error({ status: me.status, code: me.error.code }, 'could not check API key');
         return reply.status(503).send({ jsonrpc: '2.0', error: { code: -32002, message: 'ContentSkills is unavailable. Try again shortly.' }, id: null });
       }
     } else if (token) {
       const verified = await options.verifier.verify(token);
+      // This install's own tokens are let in even over the limit: behind a proxy every caller has the proxy's
+      // address, and a stranger's wrong guesses must not lock the owner's agent out.
       if (verified.t === 'ok') userId = verified.identity.userId;
+      else if (overLimit) return tooManyWrongTokens();
     }
 
     if (!token || !userId) {
+      if (token) wrongTokens?.count(caller);
       const error = token ? ', error="invalid_token"' : '';
       return reply
         .status(401)

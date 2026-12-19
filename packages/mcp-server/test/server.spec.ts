@@ -213,3 +213,74 @@ describe('MCP server remote access', () => {
     expect(calls.at(-1)).toBe(`Bearer ${token}`);
   });
 });
+
+describe('MCP server remote access, when wrong tokens keep coming', () => {
+  let remote: FastifyInstance;
+  let clock = 1_000_000;
+  /** What the API is asked, and what it answers for an API key. */
+  const asked: string[] = [];
+  let apiAnswer: () => Response = () => Response.json({ id: USER_ID, email: 'a@example.com', displayName: null, createdAt: '2026-01-01T00:00:00.000Z' });
+  const list = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+  const from = (authorization: string) =>
+    remote.inject({ method: 'POST', url: '/mcp', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', host: 'mcp.example.com', authorization }, payload: list });
+
+  beforeAll(async () => {
+    configureAllowedHosts(['mcp.example.com']);
+    remote = buildMcpHttpServer({
+      verifier: createTokenVerifier({ authUrl: AUTH_URL, jwtSecret: SECRET }),
+      tools,
+      apiUrl: 'http://127.0.0.1:4999',
+      publicUrl: 'https://mcp.example.com',
+      webUrl: 'https://web.example',
+      localToken: 'local-fallback-must-not-be-used',
+      authorizationServer: 'https://auth.example/auth/v1',
+      fetch: async (_input, init) => {
+        asked.push(new Headers(init?.headers).get('authorization') ?? '');
+        return apiAnswer();
+      },
+      remoteAccess: true,
+      wrongTokenLimit: { max: 3, now: () => clock },
+      logLevel: 'silent',
+    });
+    await remote.ready();
+  });
+
+  afterAll(async () => {
+    await remote.close();
+    configureAllowedHosts([]);
+  });
+
+  it('tells an address to wait after too many, lets the install’s own token through, and forgets after a minute', async () => {
+    const own = `Bearer ${await sign()}`;
+    // Right tokens are never counted, however many requests they make.
+    for (let i = 0; i < 10; i += 1) expect((await from(own)).statusCode).toBe(200);
+
+    apiAnswer = () => Response.json({ statusCode: 401, code: 'unauthorized', message: 'That API key is not valid. It may have been revoked.', reqId: 'r' }, { status: 401 });
+    expect((await from('Bearer wrong-1')).statusCode).toBe(401);
+    expect((await from('Bearer csk_wrong-2')).statusCode).toBe(401);
+    expect((await from('Bearer wrong-3')).statusCode).toBe(401);
+    const told = await from('Bearer wrong-4');
+    expect(told.statusCode).toBe(429);
+    expect(told.json().error.message).toContain('Wait a minute');
+
+    // No more keys are looked up for this address: the API is not even asked.
+    const before = asked.length;
+    expect((await from('Bearer csk_wrong-5')).statusCode).toBe(429);
+    expect(asked.length).toBe(before);
+    // The owner's agent is not locked out by somebody else's guessing.
+    expect((await from(own)).statusCode).toBe(200);
+
+    clock += 60_000;
+    expect((await from('Bearer wrong-6')).statusCode).toBe(401);
+    apiAnswer = () => Response.json({ id: USER_ID, email: 'a@example.com', displayName: null, createdAt: '2026-01-01T00:00:00.000Z' });
+    expect((await from('Bearer csk_a-right-key')).statusCode).toBe(200);
+  });
+
+  it('passes on the API’s own "wait" for a key, instead of calling the service unavailable', async () => {
+    clock += 60_000;
+    apiAnswer = () => Response.json({ statusCode: 429, code: 'too_many_wrong_tokens', message: 'Too many wrong tokens were sent from this address. Wait a minute, then try again.', reqId: 'r' }, { status: 429 });
+    const told = await from('Bearer csk_a-key');
+    expect(told.statusCode).toBe(429);
+    expect(told.json().error.message).toContain('Too many wrong tokens');
+  });
+});
