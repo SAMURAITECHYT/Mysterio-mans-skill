@@ -9,6 +9,8 @@
  * Only public http(s) addresses are opened, redirects included (public-fetch.mjs).
  * Prints a short table and writes the full JSON (title, meta description, headings, canonical, hreflang, lang/dir,
  * JSON-LD types, Open Graph, word count, images without alt, internal/external links, robots meta, status).
+ *
+ * The pages are someone else's writing: one is read once from end to end however it is built, and only its first 2 MB.
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -16,6 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { publicGet } from './public-fetch.mjs';
 
 const MAX_SITEMAPS = 50;
+const MAX_HTML = 2 * 1024 * 1024;
 const UA = 'Mozilla/5.0 (compatible; seo-snapshot/1.0)';
 
 async function get(url) {
@@ -31,34 +34,77 @@ const decode = (s) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|quot|apos|lt|gt|nb
   const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
   return name ? ENTITIES[name.toLowerCase()] : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
-const strip = (s) => decode(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+// Every tag pattern here stops at the next "<" as well as at ">": a page of "<meta <meta <meta …" is then read once, not
+// once for each tag it opens.
+const strip = (s) => decode(s.replace(/<[^<>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 /** An attribute's value. It ends at the quote it began with: content="Riyadh's gardens" holds an apostrophe. */
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? decode(m[1] ?? m[2] ?? m[3]) : null; };
-const metas = (html) => [...html.matchAll(/<meta\b[^>]*>/gi)].map(m => m[0]);
-const metaBy = (html, key, val) => { const t = metas(html).find(t => (attr(t, key) || '').toLowerCase() === val); return t ? attr(t, 'content') : null; };
+/** Every opening tag of this name. */
+const tags = (html, name) => html.match(new RegExp(`<${name}\\b[^<>]*>`, 'gi')) ?? [];
+/** The page with its ASCII letters in lower case, to find a tag however it is written. Only those: toLowerCase() turns "İ" into two characters, and every place found in this copy must be the same place in the page. */
+const lowerAscii = (s) => s.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+
+/**
+ * Each <name>…</name>: its opening tag and what it holds. The closing tag is looked up from where the opening one ends,
+ * and when there is none the search is over, because nothing further on can be closed either.
+ */
+function* elements(html, lower, name) {
+  const open = new RegExp(`<${name}\\b[^<>]*>`, 'gi'), close = `</${name}>`;
+  for (let m; (m = open.exec(html));) {
+    const end = lower.indexOf(close, open.lastIndex);
+    if (end < 0) return;
+    yield { tag: m[0], inner: html.slice(open.lastIndex, end) };
+    open.lastIndex = end + close.length;
+  }
+}
+
+/** The text a reader sees: the <body>, without scripts, styles and noscript. One that is never closed is left in, as text. */
+function visibleText(html, lower) {
+  const from = lower.indexOf('<body'), to = from < 0 ? -1 : lower.lastIndexOf('</body>');
+  const [body, low] = to > from ? [html.slice(from, to + 7), lower.slice(from, to + 7)] : [html, lower];
+  const kept = [], unclosed = new Set(), hidden = /<(script|style|noscript)/gi;
+  let at = 0;
+  for (let m; (m = hidden.exec(body));) {
+    const name = m[1].toLowerCase(), close = `</${name}>`;
+    if (unclosed.has(name)) continue;
+    const end = low.indexOf(close, m.index);
+    if (end < 0) { unclosed.add(name); continue; }
+    kept.push(body.slice(at, m.index));
+    at = hidden.lastIndex = end + close.length;
+  }
+  return strip([...kept, body.slice(at)].join(' '));
+}
 
 export function analyse(url, res) {
-  const html = res.text;
-  const origin = new URL(res.finalUrl || url).origin;
-  const body = (/<body[\s\S]*<\/body>/i.exec(html) || [html])[0].replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, ' ');
-  const heads = (n) => [...html.matchAll(new RegExp(`<h${n}\\b[^>]*>([\\s\\S]*?)<\\/h${n}>`, 'gi'))].map(m => strip(m[1])).filter(Boolean);
-  const links = [...html.matchAll(/<a\b[^>]*>/gi)].map(m => attr(m[0], 'href')).filter(h => h && !h.startsWith('#')).map(h => { try { return new URL(h, res.finalUrl || url).href.split('#')[0]; } catch { return null; } }).filter(Boolean);
-  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].map(m => m[0]);
-  const ld = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(m => {
-    try { const j = JSON.parse(m[1]); const all = [].concat(j['@graph'] || j); return all.map(x => [].concat(x['@type'] || '?').join('/')); } catch { return ['(invalid JSON-LD)']; }
+  const whole = res.text ?? '', html = whole.length > MAX_HTML ? whole.slice(0, MAX_HTML) : whole, lower = lowerAscii(html);
+  const base = res.finalUrl || url, origin = new URL(base).origin;
+  const heads = (n) => [...elements(html, lower, `h${n}`)].map(e => strip(e.inner)).filter(Boolean);
+  const links = tags(html, 'a').map(t => attr(t, 'href')).filter(h => h && !h.startsWith('#')).map(h => { try { return new URL(h, base).href.split('#')[0]; } catch { return null; } }).filter(Boolean);
+  const imgs = tags(html, 'img');
+  const ld = [...elements(html, lower, 'script')].filter(e => /application\/ld\+json/i.test(e.tag)).flatMap(e => {
+    try { const j = JSON.parse(e.inner); const all = [].concat(j['@graph'] || j); return all.map(x => [].concat(x['@type'] || '?').join('/')); } catch { return ['(invalid JSON-LD)']; }
   });
-  const links_ = [...html.matchAll(/<link\b[^>]*>/gi)].map(m => m[0]);
-  const htmlTag = (/<html\b[^>]*>/i.exec(html) || [''])[0];
-  const text = strip(body);
+  const links_ = tags(html, 'link');
+  const htmlTag = tags(html, 'html')[0] ?? '';
+  // The first <meta> of each name wins, as a browser reads them.
+  const meta = { name: new Map(), property: new Map() };
+  for (const tag of tags(html, 'meta')) for (const key of ['name', 'property']) {
+    const called = attr(tag, key)?.toLowerCase();
+    if (called && !meta[key].has(called)) meta[key].set(called, attr(tag, 'content'));
+  }
+  const metaBy = (key, called) => meta[key].get(called) ?? null;
+  const [title] = elements(html, lower, 'title');
+  const text = visibleText(html, lower);
   return {
     url, finalUrl: res.finalUrl, status: res.status, ms: res.ms, error: res.error,
+    ...(whole.length > MAX_HTML ? { truncated: true } : {}),
     lang: attr(htmlTag, 'lang'), dir: attr(htmlTag, 'dir'),
-    title: strip((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || ['', ''])[1]),
-    description: metaBy(html, 'name', 'description'),
-    robots: metaBy(html, 'name', 'robots'),
+    title: strip(title?.inner ?? ''),
+    description: metaBy('name', 'description'),
+    robots: metaBy('name', 'robots'),
     canonical: attr(links_.find(l => /rel\s*=\s*["']canonical/i.test(l)) || '', 'href'),
     hreflang: links_.filter(l => /hreflang/i.test(l)).map(l => `${attr(l, 'hreflang')} ${attr(l, 'href')}`),
-    og: { title: metaBy(html, 'property', 'og:title'), description: metaBy(html, 'property', 'og:description'), image: metaBy(html, 'property', 'og:image') },
+    og: { title: metaBy('property', 'og:title'), description: metaBy('property', 'og:description'), image: metaBy('property', 'og:image') },
     h1: heads(1), h2: heads(2).slice(0, 20), h3: heads(3).slice(0, 20),
     schema: ld,
     words: text ? text.split(' ').length : 0,
@@ -110,7 +156,7 @@ async function main() {
     console.log(`\n${r.url}  [${r.status}${r.error ? ' ' + r.error : ''}, ${r.ms} ms, lang=${r.lang || '—'} dir=${r.dir || '—'}]`);
     console.log(`  title (${(r.title || '').length}): ${cut(r.title, 90)}`);
     console.log(`  description (${(r.description || '').length}): ${cut(r.description, 110)}`);
-    console.log(`  h1: ${cut(r.h1.join(' | '), 100)}   h2: ${r.h2.length}   words: ${r.words}${r.jsOnly ? '  (little text without JavaScript)' : ''}`);
+    console.log(`  h1: ${cut(r.h1.join(' | '), 100)}   h2: ${r.h2.length}   words: ${r.words}${r.jsOnly ? '  (little text without JavaScript)' : ''}${r.truncated ? '  (only the first 2 MB of the page were read)' : ''}`);
     console.log(`  schema: ${r.schema.join(', ') || '—'}   hreflang: ${r.hreflang.length}   canonical: ${r.canonical ? 'yes' : 'no'}   og:image: ${r.og.image ? 'yes' : 'no'}`);
     console.log(`  images: ${r.images} (${r.imagesNoAlt} without alt)   links: ${r.internalLinks} internal / ${r.externalLinks} external`);
   }

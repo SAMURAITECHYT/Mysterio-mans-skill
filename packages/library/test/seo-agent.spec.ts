@@ -200,6 +200,67 @@ describe('seo-agent: auditing a page', () => {
     expect(result).toMatchObject({ lang: 'en', title: "Riyadh's best", description: "Riyadh's best gardens", og: { title: 'The "best" one' }, images: 2, imagesNoAlt: 1, internalLinks: 1, externalLinks: 1 });
   });
 
+  const ordinary = `<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Jardins &amp; terrasses à Lyon | Atelier Vert</title>
+<meta name="description" content="Création de jardins à Lyon : devis gratuit.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://example.com/jardins/">
+<link rel="alternate" hreflang="en" href="https://example.com/en/gardens/">
+<meta property="og:title" content="Jardins à Lyon">
+<meta property="og:image" content="https://example.com/img/og.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"LocalBusiness","name":"Atelier Vert"},{"@type":["Service","Product"]}]}</script>
+<style>h1 { color: green }</style>
+</head>
+<BODY>
+<h1 class="hero">Jardins <em>sur mesure</em></h1>
+<script>if (1 < 2) document.title = 'x';</script>
+<h2>Nos services</h2><h2 id="b">Nos réalisations</h2>
+<H3>Terrasses</H3>
+<p>Un jardin pensé pour vous. <a href="/contact/">Contact</a> <a class="x" href='services/#tailles'>Services</a> <a href="https://other.example/x">Partenaire</a> <a href="#haut">Haut</a></p>
+<img src="a.jpg" alt="Un jardin"><img src="b.jpg">
+<noscript>Activez JavaScript</noscript>
+</BODY>
+</html>`;
+
+  it('reads an ordinary page: its title, description, headings, links, schema and words', async () => {
+    const { analyse } = await import(new URL('site-snapshot.mjs', scripts).href);
+    expect(analyse('https://example.com/jardins/', { status: 200, finalUrl: 'https://example.com/jardins/', ms: 1, text: ordinary })).toEqual({
+      url: 'https://example.com/jardins/', finalUrl: 'https://example.com/jardins/', status: 200, ms: 1, error: undefined, lang: 'fr', dir: 'ltr',
+      title: 'Jardins & terrasses à Lyon | Atelier Vert', description: 'Création de jardins à Lyon : devis gratuit.', robots: 'index, follow',
+      canonical: 'https://example.com/jardins/', hreflang: ['en https://example.com/en/gardens/'],
+      og: { title: 'Jardins à Lyon', description: null, image: 'https://example.com/img/og.jpg' },
+      h1: ['Jardins sur mesure'], h2: ['Nos services', 'Nos réalisations'], h3: ['Terrasses'], schema: ['LocalBusiness', 'Service/Product'],
+      words: 17, images: 2, imagesNoAlt: 1, internalLinks: 2, externalLinks: 1, jsOnly: true,
+    });
+  });
+
+  // Each of these made the tag patterns start again from every tag: 240 KB of "<meta " took 20 seconds. They run in a
+  // process of their own, so a page that brings the slow reading back fails here instead of holding the tests up.
+  it('reads a page built to keep it busy once, in well under two seconds', () => {
+    const busy = { meta: ['<meta ', 200_000], link: ['<a ', 400_000], heading: ['<h1>', 300_000], title: ['<title>', 300_000], script: ['<script', 300_000],
+      style: ['<style><noscript>', 120_000], body: ['<body', 400_000], tag: ['<', 2_000_000], schema: ['<script type="application/ld+json">', 60_000] };
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      const [script, pages] = process.argv.slice(1), { analyse } = await import(script), took = {};
+      for (const [name, [unit, times]] of Object.entries(JSON.parse(pages))) { const from = performance.now(); analyse('https://example.com/', { status: 200, text: unit.repeat(times) }); took[name] = performance.now() - from; }
+      console.log(JSON.stringify(took));`, new URL('site-snapshot.mjs', scripts).href, JSON.stringify(busy)], { encoding: 'utf8', timeout: 30_000 });
+    expect(child.status, child.stderr || 'still reading after 30 seconds').toBe(0);
+    const took: Record<string, number> = JSON.parse(child.stdout);
+    expect(Object.keys(took)).toEqual(Object.keys(busy));
+    for (const [name, ms] of Object.entries(took)) expect(ms, name).toBeLessThan(2000);
+  }, 60_000);
+
+  it('reads the first 2 MB of a page and says when there was more', async () => {
+    const { analyse } = await import(new URL('site-snapshot.mjs', scripts).href);
+    const read = (text: string) => analyse('https://example.com/', { status: 200, text });
+    const filler = '<p>word</p>'.repeat(200_000);      // 2.2 MB
+    expect(read(`<title>Early</title><h2>Early</h2>${filler}<h2>Late</h2>`)).toMatchObject({ title: 'Early', h2: ['Early'], truncated: true });
+    expect(read(`<title>Early</title><h2>Early</h2>${filler.slice(0, 1_000_000)}<h2>Late</h2>`)).toMatchObject({ h2: ['Early', 'Late'] });
+    expect(read(ordinary)).not.toHaveProperty('truncated');
+  });
+
   it('refuses a private address from the command line', () => {
     const result = run('site-snapshot.mjs', 'http://127.0.0.1/');
     expect(result.stdout).toContain('refused: 127.0.0.1');
