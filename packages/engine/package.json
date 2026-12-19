@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./scenes": "./src/scenes.ts" },
+  "exports": { ".": "./src/index.ts", "./scenes": "./src/scenes.ts", "./language": "./src/language.ts" },
   "scripts": {
     "sync": "node scripts/sync.mjs",
     "typecheck": "tsc --noEmit",
