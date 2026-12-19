@@ -256,10 +256,10 @@ sent only as an `Authorization` header and is never placed in a cookie or URL. T
 `.data/local.json`; the agent token in `.data/mcp.json` is refused there. Connect an agent to a protected remote install
 with an API key made on the settings page
 (`claude mcp add --transport http contentskills <MCP_PUBLIC_URL>/mcp --header "Authorization: Bearer <API key>"`). Do not expose the local mode without an
-authenticated proxy. The launcher refuses a plain-http origin for any name the internet can reach, because `/access`
-sends the installation bearer there; private-network names (loopback, the private ranges, a tailnet name) may stay on
-http, and `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` is the explicit opt-out for an edge that already encrypts the
-traffic. `PREVIEW_PUBLIC_URL` must also be a different origin from `WEB_PUBLIC_URL`: the preview runs the video's own
+authenticated proxy. The launcher refuses a plain-http address for every name but this computer's own (`localhost`,
+`127.0.0.1`, `[::1]`, names under `.localhost`), a home network or a tailnet included, because `/access` sends the
+install's token there; `CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` is the explicit opt-in for when another layer already
+encrypts the traffic. `PREVIEW_PUBLIC_URL` must also be a different origin from `WEB_PUBLIC_URL`: the preview runs the video's own
 JavaScript, and one origin would let it read the bearer the web app holds. API CORS allows both loopback web origins and the configured
 public web origin; the remote bearer is still required, so opening the local web URL does not bypass authentication. See [env.example](env.example) and the
 security contract in [docs/DEPLOYING.md](docs/DEPLOYING.md#3-addresses-and-remote-access).

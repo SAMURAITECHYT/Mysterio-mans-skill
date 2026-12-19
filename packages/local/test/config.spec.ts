@@ -75,30 +75,42 @@ describe('local launcher addressing', () => {
     })).toThrow(/non-loopback HTTP\(S\) origins/);
   });
 
-  it('requires https for an origin the internet can reach', () => {
-    expect(() => loadLocalConfig({
-      WEB_PUBLIC_URL: 'http://studio.example',
-      API_PUBLIC_URL: 'http://api.example',
-      PREVIEW_PUBLIC_URL: 'http://preview.example',
-    })).toThrow(/must be https:\/\/ because studio\.example is reachable from the internet/);
+  it('requires https for every address but this computer, a home network or a tailnet included', () => {
+    for (const host of ['studio.example', '192.168.1.20', 'nas', 'box.local', 'a.internal', 'studio.example.ts.net']) {
+      expect(() => loadLocalConfig({
+        WEB_PUBLIC_URL: `http://${host}:3000`,
+        API_PUBLIC_URL: `http://${host}:4000`,
+        PREVIEW_PUBLIC_URL: `http://${host}:4200`,
+      }), host).toThrow(/WEB_PUBLIC_URL must be https:\/\/.*CONTENTSKILLS_ALLOW_INSECURE_HTTP=true/);
+    }
   });
 
-  it('keeps plain http usable on a private network and behind an explicit opt-out', () => {
+  it('keeps plain http behind the explicit opt-in, and never drops the token for it', () => {
     const tailnet = loadLocalConfig({
+      CONTENTSKILLS_ALLOW_INSECURE_HTTP: 'true',
       WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443',
       API_PUBLIC_URL: 'http://studio.example.ts.net:4000',
       PREVIEW_PUBLIC_URL: 'http://studio.example.ts.net:4200',
     });
     expect(tailnet.publicUrls.web).toBe('http://studio.example.ts.net:8443');
     expect(tailnet.remoteAccess).toBe(true);
-
-    const optedOut = loadLocalConfig({
-      CONTENTSKILLS_ALLOW_INSECURE_HTTP: 'true',
+    // Only the exact value "true" opts in.
+    expect(() => loadLocalConfig({
+      CONTENTSKILLS_ALLOW_INSECURE_HTTP: '1',
       WEB_PUBLIC_URL: 'http://studio.example',
       API_PUBLIC_URL: 'http://api.example',
       PREVIEW_PUBLIC_URL: 'http://preview.example',
+    })).toThrow(/must be https:\/\//);
+  });
+
+  it('needs no opt-in for a name under .localhost, and still asks for the token there', () => {
+    const config = loadLocalConfig({
+      WEB_PUBLIC_URL: 'http://studio.localhost:3000',
+      API_PUBLIC_URL: 'http://api.localhost:4000',
+      PREVIEW_PUBLIC_URL: 'http://preview.localhost:4200',
     });
-    expect(optedOut.publicUrls.web).toBe('http://studio.example');
+    expect(config.remoteAccess).toBe(true);
+    expect(config.allowedHosts).toEqual(['studio.localhost', 'api.localhost', 'preview.localhost']);
   });
 
   it('refuses to put the preview on the web origin', () => {

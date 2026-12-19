@@ -154,6 +154,31 @@ describe('public origin parser', () => {
     }
   });
 
+  it('keeps plain http to this computer alone, and says how to allow it elsewhere', () => {
+    // A home network is not a safe wire: the token would cross it in clear text.
+    for (const raw of [
+      'http://192.168.1.20',
+      'http://nas',
+      'http://box.local',
+      'http://a.internal',
+      'http://studio.example.ts.net:8443',
+      'http://10.0.0.5:3000',
+      'http://[fd00::1]',
+      'http://nas.home.arpa',
+      'http://studio.example',
+      'http://localhost.evil.example',
+      'http://127.0.0.1.evil.example',
+      'http://notlocalhost',
+    ]) {
+      expect(() => parsePublicOrigin('API_PUBLIC_URL', raw, 'http://localhost:4000'), raw).toThrow(/API_PUBLIC_URL must be https:\/\/.*set CONTENTSKILLS_ALLOW_INSECURE_HTTP=true/);
+      expect(parsePublicOrigin('API_PUBLIC_URL', raw, 'http://localhost:4000', { allowInsecureHttp: true }), raw).toBe(new URL(raw).origin);
+      expect(parsePublicOrigin('API_PUBLIC_URL', raw.replace('http://', 'https://'), 'http://localhost:4000'), raw).toBe(new URL(raw.replace('http://', 'https://')).origin);
+    }
+    for (const raw of ['http://localhost:3000', 'http://LOCALHOST', 'http://127.0.0.1:3000', 'http://127.8.9.1', 'http://[::1]:3000', 'http://studio.localhost:3000']) {
+      expect(parsePublicOrigin('WEB_PUBLIC_URL', raw, 'http://localhost:3000'), raw).toBe(new URL(raw).origin);
+    }
+  });
+
   it('extracts only bearer authorization and never a cookie', () => {
     expect(requestToken('Bearer install-token', 'cs_preview=forged')).toBe('install-token');
     expect(requestToken(undefined, 'Bearer cookie-token')).toBeNull();

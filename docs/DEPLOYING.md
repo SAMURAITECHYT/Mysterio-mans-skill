@@ -119,13 +119,13 @@ requires public API and preview origins too, because the browser must not be han
 origin may remain unset when agents stay on the same computer. Public URL hostnames are included in the allowed-host set
 automatically, so omitting `CONTENTSKILLS_ALLOWED_HOSTS` does not disable the configured public URLs.
 
-An origin the internet can reach must use `https:`. The access page sends the installation bearer to
-`API_PUBLIC_URL`, so plain http there would publish the token to anyone on the path and would let an on-path page
-rewrite the sign-in form. Plain `http:` stays available for names that only a private network resolves — loopback,
-the private and carrier-grade-NAT ranges, link-local addresses, `.local`/`.internal`/`.home.arpa`, tailnet names such
-as `studio.example.ts.net`, and single-label names — because those networks already encrypt underneath. If your own
-edge already does that job for a public name (a VPN terminator, an mTLS mesh, a TLS proxy you run), set
-`CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` and the launcher accepts it.
+Every address but this computer's own must use `https:`. The access page sends the install's token to
+`API_PUBLIC_URL`, so over plain http it crosses the network in clear text, and anyone on the way can read it or rewrite
+the page that asks for it. A home or office network is no exception: `http://192.168.1.20`, `http://nas`,
+`http://box.local` and `http://a.internal` are refused like a public name, with a message that says why. Plain `http:`
+needs no opt-in only for loopback addresses (`localhost`, `127.0.0.0/8`, `[::1]`) and names under `.localhost`. If
+another layer already encrypts the traffic (a tailnet, a VPN, a TLS proxy you run in front), set
+`CONTENTSKILLS_ALLOW_INSECURE_HTTP=true` and the launcher accepts an `http:` address for any name.
 
 `PREVIEW_PUBLIC_URL` must be a different origin from `WEB_PUBLIC_URL`. The preview runs the video's own JavaScript,
 and the web app keeps the installation bearer in this browser's session storage; on one origin the first could read

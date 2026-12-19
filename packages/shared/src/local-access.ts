@@ -1,6 +1,5 @@
 import { isIP } from 'node:net';
 import { bearerToken } from './token-verifier';
-import { isPrivateHost } from './public-url';
 
 /** Extracts only an explicit bearer token. Hostnames and cookies are never treated as identity. */
 export function requestToken(authorization: string | undefined, _cookie?: string | undefined): string | null {
@@ -35,14 +34,24 @@ export function parseAllowedHosts(raw: string | undefined): string[] {
 }
 
 /**
+ * A name that never leaves this computer: `localhost`, a name under `.localhost`, 127.0.0.0/8 and `[::1]`. Takes a
+ * hostname as `URL` gives it, which has already turned every other spelling of an address into its usual one.
+ */
+function staysOnThisComputer(hostname: string): boolean {
+  const bare = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (isIP(bare) === 4) return bare.startsWith('127.');
+  if (isIP(bare) === 6) return bare === '::1';
+  return bare === 'localhost' || bare.endsWith('.localhost');
+}
+
+/**
  * Validates and normalizes an HTTP(S) origin. A single trailing slash is normalized away.
  *
- * A name that the internet can reach must be https. The access page sends the installation
- * bearer to this origin, so plain http there would publish the token to anyone on the path and
- * would let an on-path page rewrite the sign-in form. A private-network name keeps http: the
- * network already encrypts underneath it (a tailnet, a LAN, WireGuard), and requiring TLS there
- * would mean standing up a proxy before the launcher could be reached at all. `allowInsecureHttp`
- * is the operator's explicit assertion that some other layer does that job.
+ * Anything but this computer itself must be https. The access page sends the install's token to this origin, so
+ * over plain http it crosses the network in clear text, and whoever is on the way can read it or rewrite the page
+ * that asks for it. That is as true of a home network (`http://192.168.1.20`, `http://nas`, `http://box.local`) as
+ * of the internet: a name looking private says nothing about who else is on that network. `allowInsecureHttp` is the
+ * operator saying that another layer encrypts the traffic (a tailnet, a VPN, a TLS proxy in front).
  */
 export type PublicOriginOptions = { allowInsecureHttp?: boolean };
 
@@ -68,8 +77,8 @@ export function parsePublicOrigin(
   if (url.username || url.password || (url.pathname !== '' && url.pathname !== '/') || url.search || url.hash || !normalizeHostname(url.hostname)) {
     throw new Error(`${name} must be an http(s) origin such as https://studio.example:8443 (no credentials, path, query or fragment).`);
   }
-  if (url.protocol === 'http:' && !options.allowInsecureHttp && !isPrivateHost(url.hostname)) {
-    throw new Error(`${name} must be https:// because ${url.hostname} is reachable from the internet and an http origin would send the access token to anyone on the way. Use https, or a private-network name (a tailnet, LAN or loopback address). Set CONTENTSKILLS_ALLOW_INSECURE_HTTP=true only when another layer already encrypts this traffic.`);
+  if (url.protocol === 'http:' && !options.allowInsecureHttp && !staysOnThisComputer(url.hostname)) {
+    throw new Error(`${name} must be https:// because ${url.hostname} is not this computer: over plain http the access token would cross the network in clear text, for anyone on the way to read. Use an https:// address. If another layer already encrypts this traffic (a tailnet, a VPN, a TLS proxy in front), set CONTENTSKILLS_ALLOW_INSECURE_HTTP=true to keep http://.`);
   }
   return url.origin;
 }

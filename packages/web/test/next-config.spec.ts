@@ -82,8 +82,12 @@ describe('who the web app serves its files to', () => {
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_TOKEN: 'secret' })).rejects.toThrow(/NEXT_PUBLIC_LOCAL_TOKEN/);
   });
 
-  it('requires https for a public name with remote access', async () => {
-    await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'http://studio.example' })).rejects.toThrow(/WEB_PUBLIC_URL must be https:\/\//);
+  it('requires https for every name but this computer\'s with remote access, unless plain http is opted into', async () => {
+    for (const address of ['http://studio.example', 'http://192.168.1.20:3000', 'http://nas', 'http://studio.example.ts.net:8443']) {
+      await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: address }), address).rejects.toThrow(/WEB_PUBLIC_URL must be https:\/\//);
+    }
+    const optedIn = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', CONTENTSKILLS_ALLOW_INSECURE_HTTP: 'true', WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443' });
+    expect(optedIn.allowedDevOrigins).toEqual(['studio.example.ts.net']);
     const secure = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'https://studio.example' });
     expect(secure.allowedDevOrigins).toEqual(['studio.example']);
   });
