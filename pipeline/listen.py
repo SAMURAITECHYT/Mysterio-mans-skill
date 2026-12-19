@@ -85,7 +85,7 @@ def listen(source, output, raw=None):
         after = words[i + 1] if i + 1 < len(words) else None
         if after and after['end'] - w['start'] > .1: w['end'] = after['start'] = round((w['start'] + after['end']) / 2, 3)
         else: w['end'] = round(w['start'] + .05, 3)
-    Path(output).write_text(json.dumps({'source': Path(source).name, 'transcriber': transcriber, 'duration': round(len(audio) / RATE, 3), 'words': words}, indent=1) + '\n')
+    Path(output).write_text(json.dumps({'source': Path(source).name, 'transcriber': transcriber, 'language': 'en', 'duration': round(len(audio) / RATE, 3), 'words': words}, indent=1) + '\n')
 
 if not mode: sys.exit(listen(sys.argv[1], sys.argv[2], first))
 

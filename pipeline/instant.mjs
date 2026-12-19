@@ -15,6 +15,8 @@ import {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync} from 'node:fs
 import {connect} from 'node:net';
 import {join, resolve} from 'node:path';
 import {effectsPython, root, transcribeModels, transcribePython} from './tools.mjs';
+import {whisperCode} from './cut.mjs';
+import {settings} from './settings.mjs';
 
 // A socket's path may not be long (104 characters on a Mac): where it is too long the listener does not start, and every draft loads the model itself.
 const SOCKET = join(root, '.tools', 'listener.sock'), FACE_MODEL = join(root, 'library/models/yunet/face_detection_yunet_2026may.onnx');
@@ -36,14 +38,22 @@ try {
     process.on('SIGTERM', stop); process.on('SIGINT', stop); process.on('SIGHUP', stop);
     await new Promise(ok => listener.on('close', ok)); rmSync(SOCKET, {force: true}); process.exit(1);
   }
-  const argv = process.argv.slice(2), valued = ['--words', '--drop', '--keep', '--precut'];
+  const argv = process.argv.slice(2), valued = ['--words', '--drop', '--keep', '--precut', '--language'];
   const [video, folder] = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1]));
-  if (!video || !folder) throw Error('Usage: node pipeline/instant.mjs <video file> <out folder> [--words words.json] [--drop 12-15,40] [--keep 3-4]');
+  if (!video || !folder) throw Error('Usage: node pipeline/instant.mjs <video file> <out folder> [--words words.json] [--language <code>] [--drop 12-15,40] [--keep 3-4]');
   const source = resolve(video), out = resolve(folder), words = join(out, 'words.json'), value = name => argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined;
+  if (argv.includes('--language') && (!value('--language') || value('--language').startsWith('-'))) {
+    throw Error('Usage: node pipeline/instant.mjs <video file> <out folder> [--words words.json] [--language <code>] [--drop 12-15,40] [--keep 3-4]');
+  }
+  const language = value('--language') || process.env.CONTENTSKILLS_LANGUAGE || settings().me?.language || 'en-US';
+  const whisper = whisperCode(language);
   const since = t => ((Date.now() - t) / 1000).toFixed(1), began = Date.now();
   mkdirSync(out, {recursive: true}); rmSync(join(out, '.cut.json'), {force: true});
   if (value('--words')) { if (resolve(value('--words')) !== words) copyFileSync(resolve(value('--words')), words); }
-  else {
+  else if (whisper !== 'en') {
+    // Parakeet and listen.py are English-only; use the pinned multilingual Whisper model for other languages.
+    await sh(transcribePython(), [join(root, 'pipeline/transcribe.py'), source, words, transcribeModels(), '--language', whisper], 'Hearing the words');
+  } else {
     const answer = await ask(source, words);
     if (answer?.error) throw Error(answer.error);
     if (!answer) await sh(transcribePython(), [join(root, 'pipeline/listen.py'), source, words, transcribeModels()], 'Hearing the words');

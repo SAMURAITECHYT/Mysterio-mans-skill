@@ -38,7 +38,7 @@ export function settingsProblems(settings: unknown): string[] {
   const language = at(settings, 'me.language');
   if (typeof language === 'string' && language !== '') {
     if (!LANGUAGE_PATTERN.test(language)) problems.push('"me.language" is a locale code such as "en-US" or "pt-BR" (or empty: English).');
-    else if (!WHISPER_LANGUAGES.has(language.split('-')[0])) {
+    else if (!WHISPER_LANGUAGES.has(language.split('-')[0] ?? '')) {
       problems.push(`"me.language" (${JSON.stringify(language)}) is not in pipeline/languages.json or supported by Whisper (try a code such as "en-US", "pt-BR", "es-ES", "fr-FR", "de-DE", "ja-JP").`);
     }
   }
