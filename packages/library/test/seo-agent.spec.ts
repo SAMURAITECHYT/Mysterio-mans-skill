@@ -119,6 +119,17 @@ describe('seo-agent: the playbook', () => {
     expect(given.length).toBeGreaterThanOrEqual(4);
     for (const command of given) expect(commands, command).toContain(`Bash(${command}:*)`);
   });
+
+  // A playbook is followed word for word: a tool that was renamed, or the button of a page that is gone, strands the agent.
+  it('names only tools the service has, and the button the video editor has', () => {
+    const tools = fileURLToPath(new URL('../../mcp-server/src/tools/', import.meta.url));
+    const offered = new Set(readdirSync(tools).flatMap((file) => [...readFileSync(join(tools, file), 'utf8').matchAll(/name: '(contentskills_[a-z_]+)'/g)].map((match) => match[1])));
+    const named = [...new Set(playbook.match(/contentskills_[a-z_]+/g))];
+    expect(named.length).toBeGreaterThan(3);
+    for (const tool of named) expect(offered.has(tool), tool).toBe(true);
+    expect(playbook).toContain('"Make the video"');
+    expect(playbook).not.toMatch(/Approve and make the video|storyboard (?:for|→) approval/);
+  });
 });
 
 const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [fileURLToPath(new URL(script, scripts)), ...args], { encoding: 'utf8' });
