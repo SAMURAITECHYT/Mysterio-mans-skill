@@ -31,9 +31,11 @@ const USAGE = `Usage: node pipeline/thumbnails.mjs <project> [--count ${DEFAULT_
 //   face     the largest face's share of the frame / 0.05, at most 1; 0 with no face.
 //   light    its contrast / 0.2, at most 1, times the share of the picture that is neither nearly black nor nearly white.
 //   score  = 0.30 sharp + 0.30 steady + 0.25 face + 0.15 light
-// A blank frame (one flat tone, or nearly all black or all white) is never offered, whatever it scores.
+// A blank frame (nearly one flat tone, or nearly all black or all white) is never offered while the video has a clearer
+// one, whatever it scores. A video that is plain from end to end (text on a quiet backdrop) still gets its frames, and
+// the sheet says they are plain; only a picture of one single tone has nothing to offer.
 const WEIGHTS = {sharp: .3, steady: .3, face: .25, light: .15};
-const CALM_FLOOR = .01, FULL_FACE = .05, FULL_CONTRAST = .2, FLAT = .05, CLIPPED = .97;
+const CALM_FLOOR = .01, FULL_FACE = .05, FULL_CONTRAST = .2, FLAT = .05, CLIPPED = .97, ONE_TONE = .01;
 /** A moment this far from the one measured before it (0..1) starts a new scene. */
 const NEW_SCENE = .12;
 /** Two picks are never closer than this, in seconds: closer is the same moment. */
@@ -70,9 +72,11 @@ export function scoreFrames(frames) {
  * - Every scene gets a fair share of the places first (its best frames), so one scene cannot take them all; places still
  *   empty after that go to the best frames left, whatever their scene.
  * Fewer than `count` come back when the video has fewer moments that far apart.
+ * Blank moments are left out; when every moment is blank, the ones that are not a single tone stand in for them.
  */
 export function pickFrames(scored, count, duration = 0) {
-  const usable = scored.filter(f => !f.blank).sort((a, b) => b.score - a.score || a.t - b.t);
+  const clear = scored.filter(f => !f.blank);
+  const usable = (clear.length ? clear : scored.filter(f => f.contrast >= ONE_TONE)).sort((a, b) => b.score - a.score || a.t - b.t);
   const gap = Math.max(MIN_GAP, duration / (2 * count));
   const share = Math.max(1, Math.ceil(count / Math.max(1, new Set(usable.map(f => f.scene)).size)));
   const chosen = [], taken = new Map();
@@ -88,7 +92,8 @@ export function pickFrames(scored, count, duration = 0) {
 }
 
 /** Why a frame is on the sheet, in a few plain words. */
-export function reasonFor({scores, face}) {
+export function reasonFor({scores, face, blank}) {
+  if (blank) return 'a plain picture: the video has none with more in it';
   const why = [];
   if (scores.sharp >= .75) why.push('sharp');
   if (scores.steady >= .75) why.push('steady');
@@ -131,7 +136,7 @@ export async function thumbnails(project, count = DEFAULT_COUNT) {
     const {frames, duration, fps, width, height} = JSON.parse(readFileSync(measured, 'utf8'));
     rmSync(measured);
     const picks = pickFrames(scoreFrames(frames), count, duration);
-    if (!picks.length) throw Error('No frame of this video can be offered: every moment measured is blank (one flat tone, all black or all white).');
+    if (!picks.length) throw Error('No frame of this video can be offered: every moment measured is one flat tone, with nothing in it to see.');
 
     // Each pick at the video's full size. Asking for half a frame before its time gets exactly that frame: ffmpeg starts at the first frame at or after the time asked for.
     const shots = picks.map((f, i) => ({...f, number: i + 1, file: `${two(i + 1)}.jpg`}));

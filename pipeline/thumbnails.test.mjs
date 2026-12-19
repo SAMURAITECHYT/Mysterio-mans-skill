@@ -66,7 +66,14 @@ test('a video with fewer usable moments than asked for gives what it has', () =>
   assert.deepEqual(times(pickFrames(few, 12, 5)), [0, 2, 4]);
   // Moments closer than a second are one moment; a blank frame is never offered.
   assert.deepEqual(times(pickFrames(scoreFrames([moment(0), moment(.4), moment(.8), moment(3, {contrast: .01, dark: 1})]), 12, 4)).length, 1);
-  assert.deepEqual(pickFrames(scoreFrames([moment(0, {contrast: .01, dark: 1})]), 12, 1), []);
+  assert.deepEqual(pickFrames(scoreFrames([moment(0, {contrast: .005, dark: 1})]), 12, 1), []);
+  // A video that is plain from end to end still gets its frames, said to be plain; one single tone has nothing to offer.
+  const plain = scoreFrames([moment(0, {contrast: .03}), moment(2, {contrast: .04}), moment(4, {contrast: .002, dark: 1})]);
+  assert.deepEqual(plain.map(f => f.blank), [true, true, true]);
+  assert.deepEqual(times(pickFrames(plain, 12, 5)), [0, 2]);
+  assert.equal(reasonFor(pickFrames(plain, 12, 5)[0]), 'a plain picture: the video has none with more in it');
+  // With one clear moment in it, the plain ones are left out again.
+  assert.deepEqual(times(pickFrames(scoreFrames([moment(0, {contrast: .03}), moment(2), moment(4, {contrast: .04})]), 12, 5)), [2]);
   assert.deepEqual(pickFrames([], 12, 0), []);
 });
 
