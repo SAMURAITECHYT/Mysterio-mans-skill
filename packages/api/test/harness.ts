@@ -52,7 +52,18 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function startHarness(options: { allowCustomCode?: boolean; allowThemePython?: boolean; localOnly?: boolean; remoteAccess?: boolean; rateLimitMax?: number | false; wrongTokenLimit?: WrongTokenLimitOptions } = {}): Promise<Harness> {
+export async function startHarness(
+  options: {
+    allowCustomCode?: boolean;
+    allowThemePython?: boolean;
+    localOnly?: boolean;
+    remoteAccess?: boolean;
+    rateLimitMax?: number | false;
+    wrongTokenLimit?: WrongTokenLimitOptions;
+    /** Routes added beside the API's own once it is built, as `npm start` adds its /local ones. */
+    beside?: (app: FastifyInstance) => void;
+  } = {},
+): Promise<Harness> {
   let token: string | null = null;
   if (options.remoteAccess) configureAllowedHosts(['api.example.com']);
   const { db, pg } = await startTestDatabase();
@@ -92,6 +103,7 @@ export async function startHarness(options: { allowCustomCode?: boolean; allowTh
       return reply.status(204).send();
     });
   }
+  options.beside?.(app);
   const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
   return {
     app,

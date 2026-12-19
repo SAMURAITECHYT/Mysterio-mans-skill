@@ -252,3 +252,59 @@ describe('API on a person’s own computer', () => {
     expect(await local.db.selectFrom('users').select('id').execute()).toEqual([]);
   });
 });
+
+/**
+ * `npm start` adds routes of its own beside the API's once it is built (/local/themes/:slug/export,
+ * /local/agent/requests): they answer for this computer, so they must stand behind the same checks as the API's own,
+ * with nothing in them to ask for it.
+ */
+describe('a route npm start adds beside the API’s own', () => {
+  const reached: string[] = [];
+  const beside = (app: Harness['app']) => {
+    app.post('/local/agent/requests', async (request) => {
+      reached.push(request.headers.authorization ?? 'no token');
+      return { reached: true };
+    });
+  };
+  const post = (app: Harness['app'], headers: Record<string, string>) => app.inject({ method: 'POST', url: '/local/agent/requests', headers, payload: {} });
+
+  it('is reached from other computers only by an allowed name, from an allowed page, with a token of this install', async () => {
+    const remote = await startHarness({ remoteAccess: true, beside });
+    try {
+      const valid = await sign(USER_ID);
+      remote.as(valid);
+      const created = await remote.api.apiKeys.create({ body: { name: 'an agent' } });
+      if (!created.ok) throw new Error('could not make an API key');
+      reached.length = 0;
+
+      expect((await post(remote.app, { host: 'api.example.com' })).statusCode).toBe(401);
+      expect((await post(remote.app, { host: 'localhost' })).statusCode).toBe(401);
+      expect((await post(remote.app, { host: 'api.example.com', authorization: 'Bearer made-up' })).statusCode).toBe(401);
+      expect((await post(remote.app, { host: 'api.example.com', authorization: `Bearer ${created.data.key}x` })).statusCode).toBe(401);
+      expect((await post(remote.app, { host: 'api.example.com', cookie: `contentskills_access_token=${valid}` })).statusCode).toBe(401);
+      expect((await post(remote.app, { host: 'evil.example', authorization: `Bearer ${valid}` })).statusCode).toBe(403);
+      expect((await post(remote.app, { host: 'api.example.com', origin: 'https://evil.example', authorization: `Bearer ${valid}` })).statusCode).toBe(403);
+      // None of them got as far as the route.
+      expect(reached).toEqual([]);
+
+      // A token of this install does, and then the route decides whose it takes (the agent route: the person's alone).
+      expect((await post(remote.app, { host: 'api.example.com', origin: 'https://web.example', authorization: `Bearer ${valid}` })).json()).toEqual({ reached: true });
+      expect((await post(remote.app, { host: 'api.example.com', authorization: `Bearer ${created.data.key}` })).json()).toEqual({ reached: true });
+      expect(reached).toHaveLength(2);
+    } finally {
+      await remote.close();
+    }
+  });
+
+  it('is reached on a person’s own computer only by that computer’s name', async () => {
+    const local = await startHarness({ localOnly: true, beside });
+    try {
+      reached.length = 0;
+      for (const host of ['evil.example', 'localhost.evil.example', 'api.example.com']) expect((await post(local.app, { host })).statusCode, host).toBe(403);
+      expect(reached).toEqual([]);
+      expect((await post(local.app, { host: 'localhost:4000' })).json()).toEqual({ reached: true });
+    } finally {
+      await local.close();
+    }
+  });
+});
