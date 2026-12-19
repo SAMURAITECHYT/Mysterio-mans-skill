@@ -66,11 +66,12 @@ describe('who the web app serves its files to', () => {
     await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_LOCAL_MODE: 'true', NEXT_PUBLIC_LOCAL_TOKEN: 't', WEB_PUBLIC_URL: 'studio.example.ts.net' })).rejects.toThrow(/WEB_PUBLIC_URL/);
   });
 
-  it('guards no file by name with remote access, where no file carries the token, and tells the development server the public name', async () => {
+  it('guards no file by name with remote access, where no file carries the token, and never tells the development server to trust the public name', async () => {
     const config = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'https://[2001:db8::1]:8443' });
     expect(await config.redirects?.()).toEqual([]);
     expect(await config.rewrites?.()).toEqual({ beforeFiles: [] });
-    expect(config.allowedDevOrigins).toEqual(['[2001:db8::1]']);
+    // A public name gets the built app. The development server's own tools stay closed to a page loaded by it.
+    expect(config.allowedDevOrigins).toBeUndefined();
   });
 
   it('rejects contradictory browser mode flags', async () => {
@@ -87,8 +88,8 @@ describe('who the web app serves its files to', () => {
       await expect(configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: address }), address).rejects.toThrow(/WEB_PUBLIC_URL must be https:\/\//);
     }
     const optedIn = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', CONTENTSKILLS_ALLOW_INSECURE_HTTP: 'true', WEB_PUBLIC_URL: 'http://studio.example.ts.net:8443' });
-    expect(optedIn.allowedDevOrigins).toEqual(['studio.example.ts.net']);
+    expect(optedIn.allowedDevOrigins).toBeUndefined();
     const secure = await configWith({ ...NOTHING_SET, NEXT_PUBLIC_REMOTE_ACCESS: 'true', WEB_PUBLIC_URL: 'https://studio.example' });
-    expect(secure.allowedDevOrigins).toEqual(['studio.example']);
+    expect(secure.allowedDevOrigins).toBeUndefined();
   });
 });

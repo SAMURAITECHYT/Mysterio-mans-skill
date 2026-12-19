@@ -38,9 +38,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   // Next's development badge sits on top of the sidebar's last control.
   devIndicators: false,
-  // The development server refuses its own resources (the live-reload socket, /__nextjs_font) to a page loaded by a
-  // name it was not told about: the public name the operator chose is told to it.
-  ...(WEB_PUBLIC_HOST && !isLoopbackHost(WEB_PUBLIC_HOST) ? { allowedDevOrigins: [WEB_PUBLIC_HOST] } : {}),
+  // No allowedDevOrigins: the development server is for this computer. A name other computers can reach is served the
+  // built app (npm start builds it), so the development server is never told to trust a page loaded by such a name.
   // Workspace packages ship as TypeScript source.
   transpilePackages: ['@contentskills/api-schema'],
   experimental: { optimizePackageImports: ['@mantine/core', '@mantine/hooks'] },
