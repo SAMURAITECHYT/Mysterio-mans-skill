@@ -67,7 +67,9 @@ language heard as English (words that make no sentence), say so in one line, off
    equals the user's default, so the project does not change if the default does. Codes: `en-US`, `en-GB`, `pt-BR`, `pt-PT`,
    `es-ES`, `es-MX`, `fr-FR`, `it-IT`, `de-DE`, `ja-JP`, `zh-CN`, `hi-IN` (`pipeline/languages.json`).
 4. **Write everything in that language**: narration, `title`, piece `props` text, captions. Numbers, names and brands stay as the user
-   writes them.
+   writes them. Do not set `voice.voice` unless the user asks for a particular voice: the built-in offline Kokoro voice
+   picks the language's default voice (`af_maple` for `en-US`, and `kokoro-v1.0` voices for `en-GB`, `pt-BR`, `es-ES`,
+   `es-MX`, `fr-FR` and `it-IT`).
 
 ## 1. Pick the workflow
 
