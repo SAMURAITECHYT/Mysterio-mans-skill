@@ -589,6 +589,29 @@ The transcript is reused when the finished audio is identical (a fingerprint of 
 `out/heard-audio.txt`), so a picture-only note does not listen to the whole video again. The format, loudness and
 black/frozen-picture checks still run over the whole file (seconds). Measuring happens in the worker's browser; the checks are the pipeline's own.
 
+## Thumbnail frames
+
+After the video is made, job kind `thumbnails` (optional `"count"`, 4 to 24, default 12) shortlists its best frames for
+a thumbnail; it needs no approval and takes seconds. It reads `out/cut.mp4` and writes `out/thumbnails/`: `sheet.jpg`,
+a contact sheet where every frame has its number and its time, the frames themselves at the video's full size as
+`01.jpg`, `02.jpg` … (number 7 is `07.jpg`), and `thumbnails.json` (per number: the time, the scores and a short
+reason). A second run replaces the first. On the pipeline itself: `node pipeline/thumbnails.mjs <project> [--count N]`.
+
+The shortlist is measured, the pick is not. Up to 240 moments spread over the whole video are scored from 0 to 1 on
+four things, and the best are kept, at least a second apart (further on a long video) and shared out between scenes,
+so one good scene cannot take every place:
+
+| Measured | Weight | What scores well |
+|---|---|---|
+| Sharp | 0.30 | Fine detail, against the sharpest frames of this video |
+| Steady | 0.30 | The picture hardly moves between the frames just before and after, so nothing is mid-motion or mid-transition |
+| Face | 0.25 | A face in the frame, more the larger it is (full marks from 5% of the picture) |
+| Light | 0.15 | Good contrast, with little of the picture crushed to black or blown out to white |
+
+A blank frame (near black, near white, one flat colour) is never offered. Which of the frames makes the best thumbnail
+(the expression, the text on it, what it promises) is a judgment: the agent looks at the sheet, says which numbers it
+would pick and why, and the user chooses. A short video gives fewer frames than asked for.
+
 
 ## Split-screen avatar videos (recipe)
 

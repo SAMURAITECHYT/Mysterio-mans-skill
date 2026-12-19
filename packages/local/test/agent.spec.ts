@@ -349,7 +349,7 @@ describe('the job tool an unattended session gets', () => {
 
   it('takes only the kinds a note needs, and no web address', () => {
     for (const kind of UNATTENDED_JOB_KINDS) expect(Value.Check(startJob.input, { name: 'p', kind }), kind).toBe(true);
-    for (const kind of ['clip', 'style', 'template', 'draft', 'cut', 'voice', 'example']) expect(Value.Check(startJob.input, { name: 'p', kind }), kind).toBe(false);
+    for (const kind of ['clip', 'style', 'template', 'draft', 'cut', 'voice', 'example', 'thumbnails']) expect(Value.Check(startJob.input, { name: 'p', kind }), kind).toBe(false);
     expect(Value.Check(startJob.input, { name: 'p', kind: 'make', url: 'https://example.com' })).toBe(false);
   });
 
