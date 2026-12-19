@@ -112,7 +112,6 @@ describe('MCP server on a person’s own computer', () => {
       apiUrl: 'http://api.test',
       publicUrl: 'http://localhost:4100',
       webUrl: 'http://localhost:3000',
-      authorizationServer: 'http://localhost:4000',
       localToken,
       fetch: async (_input, init) => {
         seen.push(new Headers(init?.headers).get('authorization'));
@@ -134,6 +133,17 @@ describe('MCP server on a person’s own computer', () => {
     // A page served from this computer (an MCP inspector, say) may call it too.
     const fromHere = await fetch(localUrl, { method: 'POST', headers: { ...headers, origin: 'http://localhost:6274' }, body: whoami });
     expect(fromHere.status).toBe(200);
+  });
+
+  it('sends nobody looking for a sign-in service, which this computer does not have', async () => {
+    const wrong = await fetch(localUrl, { method: 'POST', headers: { ...headers, authorization: 'Bearer not-this-installs-token' }, body: whoami });
+    expect(wrong.status).toBe(401);
+    // A client that is given resource_metadata goes on to ask the address in it how to sign in.
+    expect(wrong.headers.get('www-authenticate')).toBe('Bearer realm="ContentSkills", error="invalid_token"');
+    expect(((await wrong.json()) as { error: { message: string } }).error.message).toContain('connect without an Authorization header');
+    for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+      expect((await fetch(localUrl.replace('/mcp', path))).status, path).toBe(404);
+    }
   });
 
   it('refuses a request sent through another name, or by a page from elsewhere, and does nothing for it', async () => {
@@ -168,7 +178,6 @@ describe('MCP server remote access', () => {
       publicUrl: 'https://mcp.example.com',
       webUrl: 'https://web.example',
       localToken: 'local-fallback-must-not-be-used',
-      authorizationServer: 'https://auth.example/auth/v1',
       fetch: async (_input, init) => {
         calls.push(new Headers(init?.headers).get('authorization') ?? '');
         return Response.json({ id: USER_ID, email: 'a@example.com', displayName: null, createdAt: '2026-01-01T00:00:00.000Z' });
@@ -191,6 +200,13 @@ describe('MCP server remote access', () => {
     const wrong = await remote.inject({ method: 'POST', url: '/mcp', headers: { ...requestHeaders, host: 'mcp.example.com', authorization: 'Bearer wrong-key' }, payload: python });
     expect(wrong.statusCode).toBe(401);
     expect(calls).toEqual([]);
+    // There is no sign-in service to send a client to, and the API must not be taken for one.
+    expect(missing.headers['www-authenticate']).toBe('Bearer realm="ContentSkills"');
+    expect(wrong.headers['www-authenticate']).toBe('Bearer realm="ContentSkills", error="invalid_token"');
+    expect(missing.json().error.message).toContain('Make an API key on its settings page');
+    for (const path of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
+      expect((await remote.inject({ method: 'GET', url: path, headers: { host: 'mcp.example.com' } })).statusCode, path).toBe(404);
+    }
   });
 
   it('does not trust a rewritten loopback Host, unknown hosts, or foreign origins', async () => {
@@ -233,7 +249,6 @@ describe('MCP server remote access, when wrong tokens keep coming', () => {
       publicUrl: 'https://mcp.example.com',
       webUrl: 'https://web.example',
       localToken: 'local-fallback-must-not-be-used',
-      authorizationServer: 'https://auth.example/auth/v1',
       fetch: async (_input, init) => {
         asked.push(new Headers(init?.headers).get('authorization') ?? '');
         return apiAnswer();

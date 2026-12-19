@@ -269,7 +269,7 @@ const mcp = buildMcpHttpServer({
   apiUrl: internalUrl('api'),
   publicUrl: url('mcp'),
   webUrl: url('web'),
-  authorizationServer: url('api'),
+  // No authorizationServer: there is no sign-in service on a person's own computer for a client to be sent to.
   localToken: identity.agentToken,
   remoteAccess,
   logLevel: log.level,

@@ -19,8 +19,11 @@ export interface McpHttpOptions {
   remoteAccess?: boolean;
   /** With `remoteAccess`: how many wrong tokens one address may send (300 a minute) before it is told to wait. */
   wrongTokenLimit?: WrongTokenLimitOptions;
-  /** The OAuth authorization server clients are sent to: the Supabase auth project. */
-  authorizationServer: string;
+  /**
+   * The OAuth authorization server clients are sent to: the Supabase auth project. Absent on a person's own computer,
+   * which has no sign-in service: a client is then told nothing of one, and is not sent looking for it.
+   */
+  authorizationServer?: string;
   fetch?: typeof fetch;
   logLevel?: string;
   isDev?: boolean;
@@ -40,6 +43,17 @@ const originAllowed = (origin: string | undefined, webUrl: string): boolean => {
     return false;
   }
 };
+
+/** Sent with a 401. Without a sign-in service the client is only told that a token is needed, not where to get one. */
+const challenge = (options: McpHttpOptions, invalid: boolean): string =>
+  `${options.authorizationServer ? `Bearer resource_metadata="${options.publicUrl}${METADATA_PATH}/mcp"` : 'Bearer realm="ContentSkills"'}${invalid ? ', error="invalid_token"' : ''}`;
+
+/** What a caller without a right token is told to do. */
+function signInMessage(options: McpHttpOptions): string {
+  if (options.authorizationServer) return 'Sign in to ContentSkills to use this server.';
+  if (options.remoteAccess) return 'This ContentSkills needs a token. Make an API key on its settings page and send it as "Authorization: Bearer <key>".';
+  return 'That token is not one of this ContentSkills. On this computer it needs none: connect without an Authorization header.';
+}
 
 /**
  * A stateless Streamable HTTP MCP server: every POST carries the user's access
@@ -67,9 +81,9 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
       }
       // Remote mode never falls back to localToken, including when a proxy rewrites Host to loopback.
       if (request.url.split('?')[0] === '/mcp' && !bearerToken(request.headers.authorization)) {
-        return reply.status(401).header('www-authenticate', `Bearer resource_metadata="${options.publicUrl}${METADATA_PATH}/mcp"`).send({
+        return reply.status(401).header('www-authenticate', challenge(options, false)).send({
           jsonrpc: '2.0',
-          error: { code: -32001, message: 'Sign in to ContentSkills to use this server.' },
+          error: { code: -32001, message: signInMessage(options) },
           id: null,
         });
       }
@@ -86,15 +100,18 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
     });
   }
 
-  // Tells MCP clients where to send the user to sign in (RFC 9728).
-  const metadata = {
-    resource: `${options.publicUrl}/mcp`,
-    authorization_servers: [options.authorizationServer],
-    bearer_methods_supported: ['header'],
-    resource_name: 'ContentSkills',
-  };
-  app.get(METADATA_PATH, async () => metadata);
-  app.get(`${METADATA_PATH}/mcp`, async () => metadata);
+  // Tells MCP clients where to send the user to sign in (RFC 9728). Only where there is such a place: on a person's
+  // own computer these pages do not exist, so a client does not take the API for a sign-in service.
+  if (options.authorizationServer) {
+    const metadata = {
+      resource: `${options.publicUrl}/mcp`,
+      authorization_servers: [options.authorizationServer],
+      bearer_methods_supported: ['header'],
+      resource_name: 'ContentSkills',
+    };
+    app.get(METADATA_PATH, async () => metadata);
+    app.get(`${METADATA_PATH}/mcp`, async () => metadata);
+  }
 
   app.get('/health', async () => ({ status: 'ok' }));
 
@@ -135,16 +152,12 @@ export function buildMcpHttpServer(options: McpHttpOptions): FastifyInstance {
 
     if (!token || !userId) {
       if (token) wrongTokens?.count(caller);
-      const error = token ? ', error="invalid_token"' : '';
       return reply
         .status(401)
-        .header(
-          'www-authenticate',
-          `Bearer resource_metadata="${options.publicUrl}${METADATA_PATH}/mcp"${error}`,
-        )
+        .header('www-authenticate', challenge(options, Boolean(token)))
         .send({
           jsonrpc: '2.0',
-          error: { code: -32001, message: 'Sign in to ContentSkills to use this server.' },
+          error: { code: -32001, message: signInMessage(options) },
           id: null,
         });
     }
