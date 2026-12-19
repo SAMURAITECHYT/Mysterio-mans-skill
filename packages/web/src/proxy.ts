@@ -11,6 +11,14 @@ const REMOTE_ACCESS = process.env.NEXT_PUBLIC_REMOTE_ACCESS === 'true';
 /** Keeps the auth cookie fresh and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // The access page is where a remotely reached install asks for its token. Anywhere else there is no token to ask
+  // for (this computer needs none, the hosted service signs in), so the page is not shown: the front page is.
+  if (!REMOTE_ACCESS && isPublicPath(pathname, ['/access'])) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/';
+    url.search = '';
+    return NextResponse.redirect(url);
+  }
   // On the user's own computer there is nobody to sign in: every page is theirs, and there is no login page.
   if (LOCAL_MODE) {
     if (isPublicPath(pathname, PUBLIC_PATHS)) {
