@@ -24,7 +24,8 @@ export interface LocalConfig {
 }
 
 const port = (name: string, fallback: number, source: Record<string, string | undefined>): number => {
-  const value = Number(source[name] ?? fallback);
+  // Left empty is left unset, as with the addresses: a line like `API_PORT=` in a file of settings means the default.
+  const value = Number(source[name]?.trim() || fallback);
   if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error(`${name} must be an integer port from 1 to 65535.`);
   return value;
 };

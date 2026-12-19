@@ -75,6 +75,13 @@ describe('local launcher addressing', () => {
     })).toThrow(/non-loopback HTTP\(S\) origins/);
   });
 
+  it('takes a port left empty as left unset, and says what is wrong with one that is not a port', () => {
+    expect(loadLocalConfig({ WEB_PORT: '', API_PORT: '  ', MCP_PORT: '4101' }).ports).toEqual({ web: 3000, api: 4000, mcp: 4101, preview: 4200 });
+    for (const bad of ['0', '70000', 'abc', '40.5', '-1']) {
+      expect(() => loadLocalConfig({ API_PORT: bad }), bad).toThrow(/API_PORT must be an integer port from 1 to 65535/);
+    }
+  });
+
   it('requires https for every address but this computer, a home network or a tailnet included', () => {
     for (const host of ['studio.example', '192.168.1.20', 'nas', 'box.local', 'a.internal', 'studio.example.ts.net']) {
       expect(() => loadLocalConfig({
