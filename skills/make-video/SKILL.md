@@ -50,6 +50,12 @@ frames at the top of the project page), `"kind": "sketch"` if needed, send the l
 A video has **one language**: its narration, titles, captions and every word drawn on screen are written in it, and the
 speech transcriber and quality checks follow it. Decide it before you write a single line.
 
+**A clip of someone talking is the exception: nothing comes before `contentskills_edit_clip` (or the "draft" job), and
+that includes this question.** The clip is heard in `settings.me.language` as it is saved (English when it is empty), and
+the graphics you add are written in the language of the transcript you get back. If that transcript is plainly another
+language heard as English (words that make no sentence), say so in one line, offer to save their language
+(`settings.me.language`), and start the draft again: it is heard again in the new language.
+
 1. **Find it.** In this order: what the user said for this video ("in Spanish", "em português"); the language of the script
    or footage they gave you; `settings.me.language` from `contentskills_get_settings`.
 2. **If `settings.me.language` is empty and the request does not settle it, ask once, in one line**: "Which language are

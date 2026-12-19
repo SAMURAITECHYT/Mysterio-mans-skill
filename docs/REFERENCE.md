@@ -53,11 +53,14 @@ which the rough draft fills in.
 - **Language.** `"language"` (a locale code: `"en-US"`, `"pt-BR"`, `"es-MX"`, …) at the top of a storyboard says what the
   video is written and spoken in: narration, titles, captions and on-screen text are all in it. Without it the video uses
   the user's own language (`me.language` in settings, set on the Settings page), and without that, `"en-US"`. Known
-  languages and their Whisper codes live in `pipeline/languages.json`; the check refuses a malformed code. Speech
-  transcription (`cut`, `footage`, recorded `voice`) and the listening check in `qa` all read the storyboard's `"language"`
-  first (falling back to `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the
-  pinned, SHA-256-verified multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English
-  transcription into `.tools/transcribe-models`) for other languages.
+  languages and their Whisper codes live in `pipeline/languages.json`; the check refuses a malformed code, and so does
+  every step that hears speech, before it loads a model. Speech transcription (`cut`, `footage`, `transcribe`, recorded
+  `voice`) and the listening check in `qa` all read the storyboard's `"language"` first (falling back to
+  `CONTENTSKILLS_LANGUAGE`, `me.language`, then `"en-US"`), using `small.en` for English and the pinned, SHA-256-verified
+  multilingual `Systran/faster-whisper-small` model (~484 MB, downloaded once on first non-English transcription into
+  `.tools/transcribe-models`) for other languages. The first draft of a clip (`draft`, before there is a storyboard to
+  say otherwise) is heard in `me.language`: English with the draft's own fast model as before, any other language with
+  the multilingual one, and the cut leaves that language's words alone ("um" is cut from English, kept in Portuguese).
 - Job kind `voice` (no other inputs) narrates each shot into `voice/`, with
   word timings. Until then, timing is estimated from the word count. Only shots whose line
   changed are re-narrated. The built-in Kokoro voice (`"provider": "kokoro"`) is free. `"provider": "elevenlabs"` is a
