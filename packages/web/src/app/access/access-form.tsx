@@ -2,14 +2,11 @@
 
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { remoteTokenKind, unlocksAccess } from '@/lib/api';
-import { useSearchParams } from 'next/navigation';
+import { destinationAfterUnlock } from '@/lib/unlock';
 import { useState, type FormEvent } from 'react';
-
-export const safeNext = (next: string | null) => (next && /^\/(?![/\\])[^\\]*$/.test(next) ? next : '/');
 
 /** Unlocks the operator's local public exposure without putting its token in a URL, cookie, or JavaScript bundle. */
 export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
-  const next = safeNext(useSearchParams().get('next'));
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -39,8 +36,11 @@ export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
       setError('This browser could not keep the access token in session storage.');
       return;
     }
+    // Back to where the person was: the page this form stood in for, or the one /access was sent with. When that is
+    // the page already open, showing it is all there is to do.
+    const destination = destinationAfterUnlock(window.location.href);
     onUnlocked?.();
-    window.location.assign(next);
+    if (destination !== window.location.href) window.location.assign(destination);
   }
 
   return (
