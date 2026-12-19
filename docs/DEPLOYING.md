@@ -143,6 +143,9 @@ When remote access is enabled, protected application mode applies to loopback an
   must not lock the owner out. An API key sent through that address waits out the minute;
 - the agent server names no sign-in service: there is none. A request without a right token gets a `401` that says a
   token is needed, and the OAuth pages (`/.well-known/oauth-protected-resource`) are not served;
+- `CONTENTSKILLS_AGENT` (notes sent straight to your own agent, `docs/GUIDE.md`) starts nothing: it is for a person at
+  their own computer. The start-up lines say so, the buttons copy the request to paste as on the hosted service, and
+  `POST /local/agent/requests` answers `409`;
 - the web app does not receive the local install token in remote mode. It shows `/access`, validates the operator-provided
   bearer against `/v1/me`, and keeps it in tab-scoped `sessionStorage` only. It is never in a cookie, query string or
   `NEXT_PUBLIC_*` remote build variable. The bearer is the person's `userToken` from `.data/local.json`; `/access`

@@ -7,7 +7,8 @@ import pino from 'pino';
 import { Value } from 'typebox/value';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCommand, agentEnv, answerPermission, CLAUDE_SESSION_OPTIONS, makeAgentLink, shownTitle, splitCommandLine, type AgentLink, type SendResult } from '../src/agent';
-import { registerAgentRoute } from '../src/agent-route';
+import { agentNotOffered, registerAgentRoute } from '../src/agent-route';
+import { loadLocalConfig } from '../src/config';
 import { ATTENDED_ONLY_TOOLS, UNATTENDED_JOB_KINDS, UNATTENDED_TOOLS, unattendedTools } from '../src/agent-tools';
 
 const fake = join(import.meta.dirname, 'fixtures/fake-agent.mjs');
@@ -455,6 +456,27 @@ describe('POST /local/agent/requests', () => {
     await app.close();
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({ code: 'no_agent', message: "Claude Code's connection to ContentSkills is not installed. Run: npm run setup -- --agent" });
+  });
+
+  it('is offered on a person’s own computer and nowhere else, and says so to the person who asks', async () => {
+    expect(agentNotOffered(loadLocalConfig({}))).toBe('');
+    expect(agentNotOffered(loadLocalConfig({ WEB_PORT: '3100', CONTENTSKILLS_ALLOWED_HOSTS: 'localhost' }))).toBe('');
+    const reachedFromElsewhere = [
+      { WEB_PUBLIC_URL: 'https://studio.example', API_PUBLIC_URL: 'https://api.studio.example', PREVIEW_PUBLIC_URL: 'https://preview.studio.example' },
+      { MCP_PUBLIC_URL: 'https://mcp.studio.example' },
+      { CONTENTSKILLS_ALLOWED_HOSTS: 'studio.example' },
+    ];
+    for (const settings of reachedFromElsewhere) {
+      const why = agentNotOffered(loadLocalConfig(settings));
+      expect(why, JSON.stringify(settings)).toMatch(/^CONTENTSKILLS_AGENT works on your own computer only/);
+      // The route is still there, behind the same checks, and answers the person with the reason. Nothing is started.
+      const app = Fastify();
+      registerAgentRoute(app, { agent: null, notReady: why, userToken });
+      const response = await app.inject({ method: 'POST', url: '/local/agent/requests', headers: { authorization: `Bearer ${userToken}` }, payload: { text: 'hi' } });
+      await app.close();
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({ code: 'no_agent', message: why });
+    }
   });
 
   it('says no agent is set (409)', async () => {

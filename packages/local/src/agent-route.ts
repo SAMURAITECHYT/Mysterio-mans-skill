@@ -2,7 +2,20 @@
 // beside the other /local routes; the hosted API has no such route.
 import type { FastifyInstance } from 'fastify';
 import type { AgentLink } from './agent';
+import type { LocalConfig } from './config';
 import { sameToken } from './identity';
+
+/**
+ * Why CONTENTSKILLS_AGENT starts no agent here, or '' when it may. The agent is for a person at their own computer:
+ * the page there carries this computer's token and sends it a note. On an address other computers can reach the page
+ * carries no token of this computer's (it asks for one), so its buttons copy the request as on the hosted service; an
+ * agent started all the same would be work on this computer that a caller from elsewhere could set off, with nobody
+ * at it, and its agent server would answer this computer without a token while every other one here asks for one.
+ */
+export function agentNotOffered(config: Pick<LocalConfig, 'remoteAccess'>): string {
+  if (!config.remoteAccess) return '';
+  return 'CONTENTSKILLS_AGENT works on your own computer only, and this ContentSkills answers at an address other computers can reach.';
+}
 
 export function registerAgentRoute(
   app: FastifyInstance,

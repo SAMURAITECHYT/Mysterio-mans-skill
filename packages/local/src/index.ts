@@ -35,7 +35,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
-import { registerAgentRoute } from './agent-route';
+import { agentNotOffered, registerAgentRoute } from './agent-route';
 import { unattendedTools } from './agent-tools';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -197,8 +197,10 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
 // copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
 // When it names Claude Code and its adapter is not installed, the rest runs without it and the startup lines say what to run.
 // Unset, ./agent.ts (and the ACP SDK it brings) is not even loaded.
-const agentCode = process.env.CONTENTSKILLS_AGENT?.trim() ? await import('./agent') : null;
-let agentNotReady = '';
+// On an address other computers can reach none is started, and the startup lines say why (agentNotOffered).
+const agentWanted = Boolean(process.env.CONTENTSKILLS_AGENT?.trim());
+let agentNotReady = agentWanted ? agentNotOffered(config) : '';
+const agentCode = agentWanted && !agentNotReady ? await import('./agent') : null;
 const agentLine = (() => {
   try {
     return agentCode?.agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME }) ?? null;
