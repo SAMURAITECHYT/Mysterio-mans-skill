@@ -119,6 +119,52 @@ describe('the preview with a configured public address', () => {
     expect(rewrittenUnknown.statusCode).toBe(403);
   });
 
+  it('keeps what a job wrote for the person out of the public files, however the address is spelled', async () => {
+    // A job writes the person's own theme and music into the library's folders for as long as it runs.
+    const own = { 'library/themes/secret-brand/kit.js': 'export const secret = "brand";', 'library/_shared/music/mine.mp3': 'their own music', 'library/_shared/music/catalog.json': '{"items":[{"file":"mine.mp3"}]}' };
+    for (const [path, text] of Object.entries(own)) {
+      mkdirSync(join(pipelineDir, path, '..'), { recursive: true });
+      writeFileSync(join(pipelineDir, path), text);
+    }
+    const ask = (url: string, headers: Record<string, string> = {}) => remote.inject({ method: 'GET', url, headers: { host: 'preview.example.com', ...headers } });
+    try {
+      for (const url of [
+        '/library/themes/secret-brand/kit.js',
+        '/library//themes/secret-brand/kit.js',
+        '/library/themes%2Fsecret-brand/kit.js',
+        '/library/themes/./secret-brand/kit.js',
+        '/library/themes/fashion/../secret-brand/kit.js',
+        '/library/_shared//music/mine.mp3',
+        '/library/_shared%2Fmusic/mine.mp3',
+        '/library/_shared/music/catalog.json',
+      ]) {
+        const refused = await ask(url);
+        expect(refused.statusCode, url).toBe(404);
+        expect(refused.body, url).not.toContain('secret');
+        expect(refused.body, url).not.toContain('their own music');
+      }
+      // The themes the library ships stay public files.
+      const shippedTheme = await ask('/library/themes/fashion/theme.json');
+      expect(shippedTheme.statusCode).toBe(200);
+      expect(shippedTheme.headers['cache-control']).toContain('public');
+
+      // The person, through a preview they opened, still gets their own, and no cache may keep it.
+      const started = await ask(`/start?token=${signToken({ userId: USER, projectId, project: 'video' }, SECRET, 3600)}`);
+      const signedCookie = String(started.headers['set-cookie']).split(';')[0]!;
+      const theirs = await ask('/library/themes/secret-brand/kit.js', { cookie: signedCookie });
+      expect(theirs.statusCode).toBe(200);
+      expect(theirs.body).toContain('secret');
+      expect(theirs.headers['cache-control']).toBe('no-store');
+      expect(theirs.headers['access-control-allow-origin']).toBeUndefined();
+
+      // Where nothing is public (a person's own computer, a hosted preview with no job folders), nothing changes.
+      expect((await get('/library/themes/secret-brand/kit.js')).statusCode).toBe(200);
+    } finally {
+      for (const path of Object.keys(own)) rmSync(join(pipelineDir, path), { force: true });
+      rmSync(join(pipelineDir, 'library/themes/secret-brand'), { recursive: true, force: true });
+    }
+  });
+
   it('keeps tampered and expired signed links refused on the public host', async () => {
     const valid = signToken({ userId: USER, projectId, project: 'video' }, SECRET, 3600);
     const tampered = await remote.inject({ method: 'GET', url: `/start?token=${valid.slice(0, -2)}xx`, headers: { host: 'preview.example.com' } });
