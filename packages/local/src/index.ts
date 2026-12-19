@@ -28,12 +28,15 @@ import { runPipelineCommand } from '@contentskills/worker-render/run-command';
 import { runJob } from '@contentskills/worker-render/run-job';
 import { builtinThemesOf, writeThemeFolder } from '@contentskills/worker-render/workspace';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import pino from 'pino';
+import { registerAgentRoute } from './agent-route';
+import { unattendedTools } from './agent-tools';
 
 const root = resolve(import.meta.dirname, '../../..');
 const dataDir = resolve(process.env.CONTENTSKILLS_DATA ?? join(root, '.data'));
@@ -190,6 +193,48 @@ api.post('/local/themes/:slug/export', async (request, reply) => {
   return { folder: `library/themes/${slug}`, parent: row.extends };
 });
 
+// The person's own agent, over ACP (./agent.ts): "Send to my agent" in the web app hands it the request instead of
+// copying it to paste. Only when CONTENTSKILLS_AGENT names one, and only for the person: their agent cannot drive another.
+// When it names Claude Code and its adapter is not installed, the rest runs without it and the startup lines say what to run.
+// Unset, ./agent.ts (and the ACP SDK it brings) is not even loaded.
+const agentCode = process.env.CONTENTSKILLS_AGENT?.trim() ? await import('./agent') : null;
+let agentNotReady = '';
+const agentLine = (() => {
+  try {
+    return agentCode?.agentCommand(process.env.CONTENTSKILLS_AGENT, { name: process.env.CONTENTSKILLS_AGENT_NAME }) ?? null;
+  } catch (error) {
+    agentNotReady = (error as Error).message;
+    return null;
+  }
+})();
+// Its sessions get an agent server of their own, on a port of its own, that offers only the tools an unattended
+// session may use (./agent-tools.ts): the limit is ContentSkills', not something the agent is asked to keep. Its port is
+// a free one, chosen first, so the server knows its own address (it says it when it refuses a request).
+const freePort = () =>
+  new Promise<number>((done, fail) => {
+    const probe = createServer().once('error', fail);
+    probe.listen(0, HOST, () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => done(port));
+    });
+  });
+const unattendedPort = agentLine ? await freePort() : 0;
+const unattendedMcp = agentLine
+  ? buildMcpHttpServer({
+      verifier,
+      tools: unattendedTools([...localTools, ...tools]),
+      apiUrl: internalUrl('api'),
+      publicUrl: `http://localhost:${unattendedPort}`,
+      webUrl: url('web'),
+      localToken: identity.agentToken,
+      logLevel: log.level,
+      isDev: true,
+    })
+  : null;
+const unattendedMcpUrl = unattendedMcp ? `${(await unattendedMcp.listen({ port: unattendedPort, host: HOST })).replace(HOST, 'localhost')}/mcp` : '';
+const agent = agentCode && agentLine ? agentCode.makeAgentLink({ command: agentLine, cwd: join(dataDir, 'agent'), mcpUrl: unattendedMcpUrl, log, say }) : null;
+registerAgentRoute(api, { agent, notReady: agentNotReady, userToken: identity.userToken });
+
 await api.register(async (files) => {
   // An upload is bytes, whatever it calls itself: never parsed, streamed straight to its file.
   files.removeAllContentTypeParsers();
@@ -284,7 +329,7 @@ const listener = spawn(process.execPath, [join(pipelineDir, 'pipeline/instant.mj
 process.on('exit', () => void listener.kill());
 
 // --- The web app, told there is nobody to sign in
-const webEnv = webEnvironment(config, identity.userToken, process.env);
+const webEnv = webEnvironment(config, { userToken: identity.userToken, agent: agent?.label ?? '' }, process.env);
 const next = (...args: string[]) =>
   spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['next', ...args], {
     cwd: join(root, 'packages/web'),
@@ -326,7 +371,7 @@ ContentSkills is running.
   ${connect}
   Other agents    add an MCP server at ${url('mcp')}/mcp${remoteAccess ? ' using the protected generated config or an API key from Connect and settings' : '  (no key needed on this computer)'}
 
-Leave this window open while you work. Press Ctrl+C to stop.`);
+${agentNotReady ? `  Your agent      not connected. ${agentNotReady}\n                  Until then, notes from the web app are copied for you to paste.\n\n` : ''}${agent ? `  Your agent      ${agent.label}: notes from the web app go straight to it\n${agent.ownToolsOff ? '' : `                  ${agent.label}'s own tools (files, shell) are limited only by its own permission prompts,\n                  judged by the names it gives them. Use only an agent you trust. Only Claude Code has them switched off.\n`}\n` : ''}Leave this window open while you work. Press Ctrl+C to stop.`);
   } else if (/error/i.test(text) && !/warn/i.test(text)) process.stderr.write(text);
 };
 web.stdout.on('data', onWeb);
@@ -342,7 +387,9 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopping = true;
     say('\nStopping…');
     web.kill();
-    void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close()])
+    void unattendedMcp?.close();
+    // The agent is waited for with the rest: one that ignores the request to stop is killed, so none outlives this window.
+    void Promise.allSettled([api.close(), preview.close(), mcp.close(), egress.close(), agent?.close()])
       .then(() => database.close())
       .finally(() => process.exit(0));
   });

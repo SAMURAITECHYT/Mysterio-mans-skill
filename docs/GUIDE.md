@@ -148,6 +148,48 @@ video then gets that look. Without a reference your agent uses the default theme
 they are), **All notes**, **Scene by scene**, **Storyboard file**, and **Earlier storyboards**, where **Restore** brings an older
 storyboard back.
 
+## Sending notes straight to your agent (optional, on your own computer)
+
+Normally the buttons that hand a request to your agent on a video's page (on a note, **Fix now**, **Send my notes**,
+**Ask my agent to choose the graphics**, and the requests under **Changes made**) copy it for you to paste into your
+agent's chat. On your own computer you can have them send it to your
+agent instead, which starts on it at once. It is off unless you turn it on, and only you can send from the web app.
+
+**With Claude Code.** Run these once in this folder (or ask your agent to):
+
+```sh
+npm run setup -- --agent                  # adds Claude Code's connection, about 400 MB
+CONTENTSKILLS_AGENT=claude npm start
+```
+
+The start-up lines say *Your agent  Claude Code*, and the buttons say they send. Without `CONTENTSKILLS_AGENT` it
+starts as before and the buttons copy.
+
+What it may do, since nobody is watching those requests: Claude Code gets only the ContentSkills tools a note needs
+(reading the project, editing the storyboard, its graphics and notes, starting a render). Its own tools (files, the
+terminal, the web), your own Claude Code settings and your other MCP servers are switched off, and it cannot start a
+job that opens a web page (a source clip or a reel's style). It cannot approve a storyboard, finish a video, change
+your themes, rename, archive or delete anything, or change your settings: those stay yours. Brand Studio requests are
+always copied.
+
+Two things to know before you turn it on. It can read and change every project on this computer, not only the one the
+note is on. And, as for any agent, a picture or clip that a storyboard names by a public web address is fetched when the
+video is drawn, so what an agent writes into a storyboard can still call out to the web.
+
+**With another agent** that speaks the Agent Client Protocol (ACP) on its standard input and output, give its command
+instead, for example `CONTENTSKILLS_AGENT="node ./my-agent.mjs --acp" npm start`. It gets the same ContentSkills tools,
+but its own tools (files, terminal) are limited only by the permission requests it chooses to send. ContentSkills
+refuses those, but it can only go by the name the agent gives each tool: an agent that names a shell command after a
+ContentSkills tool, or runs one without asking, is not stopped. So use only an agent you trust; the start-up lines say
+so too.
+
+- `CONTENTSKILLS_AGENT_NAME="My agent"` sets the name the page and messages use for it.
+- It starts with a short list of settings (your PATH and home folder, and for Claude Code its own sign-in). If it needs
+  another, such as an API key, name it: `CONTENTSKILLS_AGENT_ENV=GEMINI_API_KEY`.
+- It keeps a session for each of up to 20 projects. A 21st closes the one left idle longest.
+- A request has 30 minutes. One that takes longer is cancelled. If the agent does not stop when asked, it is stopped
+  itself, with anything else it was working on, and the next request starts it again.
+
 ## Themes and your own themes
 
 The **Library** page shows every theme. Open one to play its pieces, effects, transitions, captions and fonts; the
@@ -208,6 +250,7 @@ Your agent has these skills. You do not install anything; just say something lik
 | reverse-engineer | "Reverse engineer this video." Drop a video or image into the chat: it breaks down the hook and the style, frame by frame. |
 | post-scheduler | "Schedule this to LinkedIn." Posts through Blotato. |
 | personal-brand-os | "Schedule my week." Plans a week of posts from your brand brief, draws the carousels and makes the videos. You watch it in the Brand Studio. |
+| seo-agent | "Make an image and a viral description for X." Designs images from scratch, writes SEO captions, alt text and hashtags, finds what is going viral in your niche, and audits a website against the competitors that rank. |
 | generate | AI-generated clips through kie.ai (a paid service). This one runs on your own computer with your own key. For videos made free by the service, just ask for a video. |
 
 The **Brand Studio** page shows what your agent planned and lets you choose your defaults. Its buttons that ask for
@@ -322,3 +365,19 @@ script, say *"set me up, the lite way"*: it is about 1 GB instead of 2.5 GB and 
   (Node must be version 22 or newer) and `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 - The smooth shader transitions need OpenGL, which every desktop has. On a server without a screen, ask your agent to
   use other transitions.
+
+**Faster local renders (opt-in)**
+
+By default, headless Chrome renders with SwiftShader (software rendering, 4 worker browsers) and FFmpeg uses x264's default
+`medium` preset so output stays consistent across machines. You can opt in to faster local renders with environment variables:
+
+- `CONTENTSKILLS_BROWSER_GPU`: defaults to `swiftshader`. On Linux desktops with a GPU, set `vulkan`, `gl-egl`, or `auto`
+  (uses Vulkan on Linux when `/dev/dri/renderD128` is present, else SwiftShader). `vulkan` and `gl-egl` are Linux-only:
+  on macOS and Windows (or for any unknown value), ContentSkills prints a warning and falls back to SwiftShader. Chromium's
+  built-in GPU blocklist stays enabled so incompatible drivers still fall back safely, and the frame cache key includes the
+  GPU mode so GPU and SwiftShader frames never mix. When hardware GPU is active, default browser concurrency scales from 4
+  to 8 (override anytime with `CONTENTSKILLS_JOBS`).
+- `CONTENTSKILLS_X264_PRESET`: unset by default (FFmpeg's default `medium`). Set any valid `libx264` preset (`ultrafast`,
+  `superfast`, `veryfast`, `faster`, `fast`, `medium`, `slow`, `slower`, `veryslow`, `placebo`) — validated before encoding
+  or drawing frames — to trade slightly larger file sizes for faster encoding across the combine, composite, effects
+  and transitions passes.

@@ -15,6 +15,10 @@ export const env = {
   get remoteAccess() {
     return process.env.NEXT_PUBLIC_REMOTE_ACCESS === 'true';
   },
+  /** On npm start with CONTENTSKILLS_AGENT set: the agent's name ("Claude Code"). Requests are sent to it, not copied. */
+  get localAgent() {
+    return process.env.NEXT_PUBLIC_LOCAL_AGENT ?? '';
+  },
   get apiUrl() {
     return required('NEXT_PUBLIC_API_URL', process.env.NEXT_PUBLIC_API_URL);
   },

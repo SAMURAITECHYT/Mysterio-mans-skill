@@ -22,13 +22,14 @@ export function webStart(config: Pick<LocalConfig, 'remoteAccess'>, nodeEnv: str
 }
 
 /** Settings of the web app that say who may use it. Only the launcher sets them: whatever the shell holds is dropped. */
-const DECIDED_HERE = ['NEXT_PUBLIC_LOCAL_TOKEN', 'NEXT_PUBLIC_LOCAL_MODE', 'NEXT_PUBLIC_REMOTE_ACCESS', 'CONTENTSKILLS_REMOTE_TOKEN'] as const;
+const DECIDED_HERE = ['NEXT_PUBLIC_LOCAL_TOKEN', 'NEXT_PUBLIC_LOCAL_MODE', 'NEXT_PUBLIC_LOCAL_AGENT', 'NEXT_PUBLIC_REMOTE_ACCESS', 'CONTENTSKILLS_REMOTE_TOKEN'] as const;
 
 /**
  * The environment the web app is started with. The person's token is put into the app's scripts only when nobody but
  * this computer can load them; on an address other computers can reach the app is told to ask for it instead.
+ * `agent` is the name of the agent the page's buttons send requests to ("Claude Code"), or empty when they copy them.
  */
-export function webEnvironment(config: Pick<LocalConfig, 'publicUrls' | 'remoteAccess'>, userToken: string, inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function webEnvironment(config: Pick<LocalConfig, 'publicUrls' | 'remoteAccess'>, own: { userToken: string; agent?: string }, inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...inherited,
     NEXT_PUBLIC_API_URL: config.publicUrls.api,
@@ -43,7 +44,9 @@ export function webEnvironment(config: Pick<LocalConfig, 'publicUrls' | 'remoteA
     env.NODE_ENV = 'production';
   } else {
     env.NEXT_PUBLIC_LOCAL_MODE = 'true';
-    env.NEXT_PUBLIC_LOCAL_TOKEN = userToken;
+    env.NEXT_PUBLIC_LOCAL_TOKEN = own.userToken;
+    // The page words its buttons by it: "send to your agent" when one is set, "copy" when not.
+    env.NEXT_PUBLIC_LOCAL_AGENT = own.agent ?? '';
   }
   return env;
 }
