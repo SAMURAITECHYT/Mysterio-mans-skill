@@ -1,0 +1,178 @@
+{
+ "id": "overlays",
+ "title": "Overlays",
+ "summary": "White phone and desktop cards for footage, each one a thing people already know how to read: a note, an alert, a chat, notifications, reminders, switches, a search, a dock, a widget, a profile grid. They drop in on a spring above the speaker's head (y 220 to 780) and lift away before their time ends.",
+ "usage": "In a footage storyboard: {\"piece\": \"overlays/notes-card\", \"start\": 1.2, \"end\": 3.6, \"props\": {\"title\": \"My 3-step plan\", \"mark\": \"3-step\", \"markAt\": 1}}. Every cue is in seconds from the overlay's start; or give `at` the overlay's own start and write the cues in video seconds. `y` is the top of the card. A card leaves just before its overlay ends (`out` sets another moment). profile-grid with full: true, picture-window with full: true and proof-split are cutaways: give them \"cutaway\": true and \"region\": {\"x\": 0, \"y\": 0, \"width\": 1080, \"height\": 1920}. App icons the kit draws: instagram, tiktok, youtube, x, linkedin, facebook, messages, mail, calendar, notes; any other is a picture's path. Kit: library/themes/cupertino/kit.js.",
+ "groups": [
+  "Words",
+  "Lists",
+  "Alerts",
+  "Apps",
+  "Social",
+  "Data",
+  "Pictures",
+  "Names"
+ ],
+ "items": [
+  {
+   "id": "notes-card",
+   "name": "Note",
+   "group": "Words",
+   "piece": "overlays/notes-card",
+   "description": "A note with its title; the words in `mark` get the yellow highlighter. Good for a hook. Props: title, mark, markAt, sub.",
+   "over": true
+  },
+  {
+   "id": "message-thread",
+   "name": "Message thread",
+   "group": "Words",
+   "piece": "overlays/message-thread",
+   "description": "A chat: bubbles arrive one by one, with typing dots before a reply; the thread moves up when it runs out of room. Props: name, status, height, messages [{text, me, at, typing}].",
+   "over": true
+  },
+  {
+   "id": "notification-stack",
+   "name": "Notifications",
+   "group": "Words",
+   "piece": "overlays/notification-stack",
+   "description": "Lock-screen banners that land on top of each other. Props: items [{app, title, body, when, at}] (app: an icon the kit draws, or a picture).",
+   "over": true
+  },
+  {
+   "id": "prompt-window",
+   "name": "Prompt window",
+   "group": "Words",
+   "piece": "overlays/prompt-window",
+   "description": "A desktop chat window types numbered prompts; a row can drop in a video file. Props: rows [{text, type [from, to], file [from, to]}].",
+   "over": true
+  },
+  {
+   "id": "search-bar",
+   "name": "Search",
+   "group": "Words",
+   "piece": "overlays/search-bar",
+   "description": "A desktop search: the question is typed, the answers drop out, one lights up. Props: query, type [from, to], resultsAt, results [{title, sub}], pick, pickAt.",
+   "over": true
+  },
+  {
+   "id": "reminders-list",
+   "name": "Reminders",
+   "group": "Lists",
+   "piece": "overlays/reminders-list",
+   "description": "A list whose rows are ticked by a finger while the count goes down. Props: title, items [{text, at}], color, finger.",
+   "over": true
+  },
+  {
+   "id": "settings-switches",
+   "name": "Switches",
+   "group": "Lists",
+   "piece": "overlays/settings-switches",
+   "description": "Settings rows whose switches flip on or off under a finger. Props: title, rows [{text, color, on, at}].",
+   "over": true
+  },
+  {
+   "id": "guide-doc",
+   "name": "Blurred guide",
+   "group": "Lists",
+   "piece": "overlays/guide-doc",
+   "description": "A document with its steps blurred, for \"comment and I will send it\". Props: title, steps [times], height.",
+   "over": true
+  },
+  {
+   "id": "delete-alert",
+   "name": "Alert",
+   "group": "Alerts",
+   "piece": "overlays/delete-alert",
+   "description": "The two-button alert, with the right button pressed if you like. Props: title, body, cancel, confirm, pressAt, instant.",
+   "over": true
+  },
+  {
+   "id": "app-row",
+   "name": "Row of apps",
+   "group": "Apps",
+   "piece": "overlays/app-row",
+   "description": "Up to five app icons pop in, then each gets a red badge. Props: apps [id or {src, name}], pops [times], badgesAt.",
+   "over": true
+  },
+  {
+   "id": "mac-dock",
+   "name": "Dock",
+   "group": "Apps",
+   "piece": "overlays/mac-dock",
+   "description": "App icons hop into a dock as each is named, then a pill. Props: apps [id or {src, name, full}], pops [times], pill, pillAt.",
+   "over": true
+  },
+  {
+   "id": "save-tap",
+   "name": "Save a post",
+   "group": "Social",
+   "piece": "overlays/save-tap",
+   "description": "A finger taps Save under a post and \"Saved\" slides up. Props: tap, thumb.",
+   "over": true
+  },
+  {
+   "id": "feed-fix",
+   "name": "Feed cleaned up",
+   "group": "Social",
+   "piece": "overlays/feed-fix",
+   "description": "Three junk reels get \"Not interested\", then flip to three worth watching. Props: taps, flips, rot [{emoji, text, bg}], people [{name, src}].",
+   "over": true
+  },
+  {
+   "id": "follow-comment",
+   "name": "Follow and comment",
+   "group": "Social",
+   "piece": "overlays/follow-comment",
+   "description": "Follow is tapped, then a comment is typed and sent: the ask at the end. Props: followAt, typeAt [from, to], text, sendAt.",
+   "over": true
+  },
+  {
+   "id": "profile-grid",
+   "name": "Profile grid",
+   "group": "Social",
+   "piece": "overlays/profile-grid",
+   "description": "A profile fills with posts while the day count climbs, zooming out to a whole year. full: true fills the frame (a cutaway with a full region); otherwise a card above the face. Props: tiles, posts [[second, count]], perDay, levels [[second, columns, ramp]], pills [{x, w, at, out, icon, text}], end {at, day, posts}, full.",
+   "over": true
+  },
+  {
+   "id": "number-widget",
+   "name": "Number widget",
+   "group": "Data",
+   "piece": "overlays/number-widget",
+   "description": "A home-screen widget: a figure counts up over a small line, with the change in a chip. Props: label, value, from, change, down, line [values], note (say where the figure is from), color.",
+   "over": true
+  },
+  {
+   "id": "bars-widget",
+   "name": "Bars widget",
+   "group": "Data",
+   "piece": "overlays/bars-widget",
+   "description": "A week of bars, the one that matters in colour. Props: title, value, bars [{label, value}], hot [indexes], note, color.",
+   "over": true
+  },
+  {
+   "id": "picture-window",
+   "name": "Picture window",
+   "group": "Pictures",
+   "piece": "overlays/picture-window",
+   "description": "The video's own picture (a screenshot, an article, a chart) in a desktop window, with a slow push to one part and a red ring round it. Props: src, title, height, focus [x, y, zoom], focusAt, mark [x, y, w, h], markAt (shares of the picture), full.",
+   "over": true
+  },
+  {
+   "id": "proof-split",
+   "name": "Two phones",
+   "group": "Pictures",
+   "piece": "overlays/proof-split",
+   "description": "Full-frame proof: one phone on the left, a before and after wipe on the right. A cutaway with a full region. Props: labels [left, before, after], left, before, after ({src} or a sheet of frames {src, cols, w, h}), rightAt, wipeAt, bg.",
+   "over": true
+  },
+  {
+   "id": "contact-card",
+   "name": "Contact card",
+   "group": "Names",
+   "piece": "overlays/contact-card",
+   "description": "Who is speaking: a round picture that opens into a card, under the chin. Props: name, role, src, check, x, y.",
+   "over": true
+  }
+ ]
+}

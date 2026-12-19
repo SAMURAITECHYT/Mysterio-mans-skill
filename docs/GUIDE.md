@@ -85,8 +85,8 @@ video then gets that look. Without a reference your agent uses the default theme
 - *Make a 30-second video about 5 ways creators make money* — no camera: your agent writes the script, adds a free voice
   and a visual for every line.
 - *Make a video from ~/Downloads/take1.mov in the gta6 theme* — pick a whole look. Themes: editorial (the default), modern,
-  minimal, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light, psychedelic and
-  chalkboard. The **Library** page shows every one, playing.
+  minimal, cupertino, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
+  psychedelic and chalkboard. The **Library** page shows every one, playing.
 
 **Add something specific** (names are under each card in the **Library**: open a theme and look through its tabs)
 
