@@ -323,3 +323,19 @@ script, say *"set me up, the lite way"*: it is about 1 GB instead of 2.5 GB and 
   (Node must be version 22 or newer) and `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 - The smooth shader transitions need OpenGL, which every desktop has. On a server without a screen, ask your agent to
   use other transitions.
+
+**Faster local renders (opt-in)**
+
+By default, headless Chrome renders with SwiftShader (software rendering, 4 worker browsers) and FFmpeg uses x264's default
+`medium` preset so output stays consistent across machines. You can opt in to faster local renders with environment variables:
+
+- `CONTENTSKILLS_BROWSER_GPU`: defaults to `swiftshader`. On Linux desktops with a GPU, set `vulkan`, `gl-egl`, or `auto`
+  (uses Vulkan on Linux when `/dev/dri/renderD128` is present, else SwiftShader). `vulkan` and `gl-egl` are Linux-only:
+  on macOS and Windows (or for any unknown value), ContentSkills prints a warning and falls back to SwiftShader. Chromium's
+  built-in GPU blocklist stays enabled so incompatible drivers still fall back safely, and the frame cache key includes the
+  GPU mode so GPU and SwiftShader frames never mix. When hardware GPU is active, default browser concurrency scales from 4
+  to 8 (override anytime with `CONTENTSKILLS_JOBS`).
+- `CONTENTSKILLS_X264_PRESET`: unset by default (FFmpeg's default `medium`). Set any valid `libx264` preset (`ultrafast`,
+  `superfast`, `veryfast`, `faster`, `fast`, `medium`, `slow`, `slower`, `veryslow`, `placebo`) — validated before encoding
+  or drawing frames — to trade slightly larger file sizes for faster encoding across the combine, composite, effects
+  and transitions passes.

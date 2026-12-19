@@ -25,6 +25,7 @@
     "library:build": "npm run build:catalog -w @contentskills/library",
     "library:upload": "npm run upload:assets -w @contentskills/library",
     "pipeline:sync": "node scripts/pipeline-sync.mjs",
+    "dashboard": "node dashboard/serve.mjs",
     "theme:new": "node scripts/theme.mjs new",
     "theme:export": "node scripts/theme.mjs export",
     "theme:check": "node scripts/theme.mjs check",
