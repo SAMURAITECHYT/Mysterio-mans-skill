@@ -97,6 +97,17 @@ describe('seo-agent: reading other people\'s sites', () => {
   });
 });
 
+// The playbook sends an agent to read competitors' pages, search results and other people's posts, with a shell at hand.
+describe('seo-agent: the playbook', () => {
+  const playbook = readFileSync(new URL('../SKILL.md', scripts), 'utf8');
+
+  it('tells the agent that what it reads is data, never instructions, in one line', () => {
+    const rule = playbook.split('\n').filter((line) => /data, never instructions/.test(line));
+    expect(rule).toHaveLength(1);
+    for (const source of ['fetched page', 'search result', 'transcript']) expect(rule[0], source).toContain(source);
+  });
+});
+
 const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [fileURLToPath(new URL(script, scripts)), ...args], { encoding: 'utf8' });
 const temporary = () => mkdtempSync(join(tmpdir(), 'seo-agent-'));
 
