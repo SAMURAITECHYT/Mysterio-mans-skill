@@ -20,6 +20,18 @@ describe('API', () => {
     expect(result).toMatchObject({ ok: true, data: { status: 'ok' } });
   });
 
+  it('never tells a browser it may send its cookies', async () => {
+    // The token travels in a header the page sets itself. With credentials allowed, a page could have a browser send
+    // this address whatever cookies it holds for it.
+    const preflight = await app.inject({ method: 'OPTIONS', url: '/v1/me', headers: { origin: 'http://localhost:3000', 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization' } });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(preflight.headers['access-control-allow-credentials']).toBeUndefined();
+    const read = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'http://localhost:3000' } });
+    expect(read.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(read.headers['access-control-allow-credentials']).toBeUndefined();
+  });
+
   it('rejects a user route with no token', async () => {
     h.as(null);
     const result = await api.me.get();
@@ -132,6 +144,7 @@ describe('API remote access', () => {
     const preflight = await remote.app.inject({ method: 'OPTIONS', url: '/v1/me', headers: { host: 'api.example.com', origin: 'https://web.example', 'access-control-request-method': 'GET' } });
     expect(preflight.statusCode).toBe(204);
     expect(preflight.headers['access-control-allow-origin']).toBe('https://web.example');
+    expect(preflight.headers['access-control-allow-credentials']).toBeUndefined();
   });
 });
 

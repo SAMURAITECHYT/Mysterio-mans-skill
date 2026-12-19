@@ -24,7 +24,6 @@ export interface ApiClientOptions {
   /** Returns the access token to send, or null to call without one. */
   getToken?: () => Promise<string | null> | string | null;
   fetch?: typeof fetch;
-  credentials?: 'omit' | 'same-origin' | 'include';
 }
 
 interface AnyInput {
@@ -68,7 +67,6 @@ async function call(
       headers,
       body: hasBody ? JSON.stringify(input?.body ?? {}) : undefined,
       signal: init?.signal,
-      credentials: options.credentials,
     });
   } catch (error) {
     if (init?.signal?.aborted) throw error;

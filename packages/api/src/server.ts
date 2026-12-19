@@ -146,8 +146,9 @@ export async function buildServer(deps: ServerDeps, options: ServerOptions): Pro
   await app.register(cors, {
     origin: options.webOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    // No `credentials`: every caller proves itself with an Authorization header it sets itself. A browser must never
+    // be told it may send this address its cookies, which a page from elsewhere could then make it send.
     allowedHeaders: ['authorization', 'content-type'],
-    credentials: true,
   });
   if (options.rateLimitMax !== false) await app.register(rateLimit, { max: options.rateLimitMax ?? 300, timeWindow: '1 minute' });
   await app.register(swagger, {
