@@ -8,7 +8,7 @@
 
 // Which bundled library each category draws with (HUD overlays are SVG drawn with D3).
 import {themePath, COMMON} from '/library/_shared/themes.js';
-import {dressKit, loadStyleFonts} from '/library/_shared/style.js';
+import {dressKit, loadStyleFonts, greekFallback, faceWeight} from '/library/_shared/style.js';
 import {fillMe} from '/library/_shared/settings.js';
 const vendor = {d3: 'd3-7.9.2.min.js', hud: 'd3-7.9.2.min.js', panels: 'd3-7.9.2.min.js', text: 'd3-7.9.2.min.js', overlays: 'd3-7.9.2.min.js', three: 'three-0.160.1.min.js', lottie: 'lottie-5.12.2.min.js'};
 const global = {d3: 'd3', hud: 'd3', panels: 'd3', text: 'd3', overlays: 'd3', three: 'THREE', lottie: 'lottie'};
@@ -26,7 +26,8 @@ const fonts = {};
 export const loadThemeFonts = theme => fonts[theme] ??= (async () => {
   const catalog = await (await fetch(`/library/${themePath(theme)}/fonts/catalog.json`)).json();
   const tag = document.createElement('style');
-  tag.textContent = catalog.items.map(f => `@font-face{font-family:"${f.family}";src:url("/library/${themePath(theme)}/fonts/${f.file}");font-weight:${f.file.includes('Variable') ? '100 900' : f.weights[0]};font-display:block}`).join('\n');
+  // Each face of a font is declared after a Greek face of the same weight (see greekFallback in style.js).
+  tag.textContent = catalog.items.map(f => { const weight = faceWeight(f.file, f.weights[0]); return `${greekFallback(f.family, weight)}\n@font-face{font-family:"${f.family}";src:url("/library/${themePath(theme)}/fonts/${f.file}");font-weight:${weight};font-display:block}`; }).join('\n');
   document.head.append(tag);
   // Pieces measure text when they mount, so the fonts they draw with must be loaded first.
   const {pieceFonts = []} = await loadTheme(theme);
