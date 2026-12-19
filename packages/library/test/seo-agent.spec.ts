@@ -261,6 +261,24 @@ describe('seo-agent: auditing a page', () => {
     expect(read(ordinary)).not.toHaveProperty('truncated');
   });
 
+  it('keeps a page\'s control characters out of what it prints and writes', async () => {
+    const { analyse } = await import(new URL('site-snapshot.mjs', scripts).href);
+    // Escape sequences that clear the screen and retitle the window, written out and as entities; a line break that
+    // would start a forged row of the table; a direction override that shows "gnp.exe" as "exe.png".
+    const result = analyse('https://example.com/', { status: 200, ms: 1, text: `<html lang="e\u001bn" dir="\u009b31mrtl">
+      <title>Hi\u001b[2J\u001b]0;owned\u0007 there&#27;[31m&#x9b;31m \u202egnp.exe\u2066</title>
+      <meta name="description" content="line one\nhttps://forged.example  [200]\r\n\tand\u0085more\u007f"><meta property="og:title" content="og\u0000&#0;&#8;title">
+      <link rel="canonical" href="https://example.com/\u001b[2J"><link rel="alternate" hreflang="e\u001bn" href="/\u202een/">
+      <h1>A\u0000B\u2028C</h1><h2>\u001b[1mBold\u001b[0m</h2>
+      <script type="application/ld+json">{"@type":"Thing\\u001b[2J\\nX"}</script>` });
+    const texts = (value: unknown): string[] => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : [];
+    for (const text of texts(result)) expect(text).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u2028\u2029]/);
+    expect(result).toMatchObject({
+      lang: 'en', dir: '31mrtl', title: 'Hi[2J]0;owned there[31m31m gnp.exe', description: 'line one https://forged.example  [200] and more',
+      og: { title: 'og&#0;title' }, canonical: 'https://example.com/[2J', hreflang: ['en /en/'], h1: ['AB C'], h2: ['[1mBold[0m'], schema: ['Thing[2J X'],
+    });
+  });
+
   it('refuses a private address from the command line', () => {
     const result = run('site-snapshot.mjs', 'http://127.0.0.1/');
     expect(result.stdout).toContain('refused: 127.0.0.1');

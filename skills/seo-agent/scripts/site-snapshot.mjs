@@ -10,7 +10,8 @@
  * Prints a short table and writes the full JSON (title, meta description, headings, canonical, hreflang, lang/dir,
  * JSON-LD types, Open Graph, word count, images without alt, internal/external links, robots meta, status).
  *
- * The pages are someone else's writing: one is read once from end to end however it is built, and only its first 2 MB.
+ * The pages are someone else's writing. One is read once from end to end however it is built, and only its first
+ * 2 MB; what is printed and written carries no control characters, so a page cannot act on the terminal it is shown in.
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -26,14 +27,20 @@ async function get(url) {
   try {
     const r = await publicGet(url, { headers: { 'user-agent': UA, 'accept-language': 'en,ar;q=0.8' } });
     return { ...r, ms: Date.now() - t0 };
-  } catch (e) { return { status: 0, error: String(e.message || e), ms: Date.now() - t0, text: '' }; }
+  } catch (e) { return { status: 0, error: clean(String(e.message || e)), ms: Date.now() - t0, text: '' }; }
 }
 
+/** Characters that act on a terminal or turn a line around instead of being read: the C0 and C1 controls, DEL, and the bidi embeddings, overrides and isolates. */
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
+/** Text from someone else's page, fit to print and to write. A tab or a line break becomes a space, so no part of it starts a line of its own. */
+const clean = (s) => s.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, ' ').replace(UNPRINTABLE, '');
+
 const ENTITIES = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
-const decode = (s) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|quot|apos|lt|gt|nbsp));/gi, (whole, dec, hex, name) => {
+/** Entities become their characters, and only then is the text cleaned: "&#27;" is an escape character too. */
+const decode = (s) => clean(s.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|quot|apos|lt|gt|nbsp));/gi, (whole, dec, hex, name) => {
   const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
   return name ? ENTITIES[name.toLowerCase()] : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-});
+}));
 // Every tag pattern here stops at the next "<" as well as at ">": a page of "<meta <meta <meta …" is then read once, not
 // once for each tag it opens.
 const strip = (s) => decode(s.replace(/<[^<>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -82,7 +89,7 @@ export function analyse(url, res) {
   const links = tags(html, 'a').map(t => attr(t, 'href')).filter(h => h && !h.startsWith('#')).map(h => { try { return new URL(h, base).href.split('#')[0]; } catch { return null; } }).filter(Boolean);
   const imgs = tags(html, 'img');
   const ld = [...elements(html, lower, 'script')].filter(e => /application\/ld\+json/i.test(e.tag)).flatMap(e => {
-    try { const j = JSON.parse(e.inner); const all = [].concat(j['@graph'] || j); return all.map(x => [].concat(x['@type'] || '?').join('/')); } catch { return ['(invalid JSON-LD)']; }
+    try { const j = JSON.parse(e.inner); const all = [].concat(j['@graph'] || j); return all.map(x => clean([].concat(x['@type'] || '?').join('/'))); } catch { return ['(invalid JSON-LD)']; }
   });
   const links_ = tags(html, 'link');
   const htmlTag = tags(html, 'html')[0] ?? '';
@@ -153,11 +160,11 @@ async function main() {
 
   const cut = (s, n) => (s || '—').length > n ? s.slice(0, n - 1) + '…' : (s || '—');
   for (const r of results) {
-    console.log(`\n${r.url}  [${r.status}${r.error ? ' ' + r.error : ''}, ${r.ms} ms, lang=${r.lang || '—'} dir=${r.dir || '—'}]`);
+    console.log(`\n${r.url}  [${r.status}${r.error ? ' ' + r.error : ''}, ${r.ms} ms, lang=${cut(r.lang, 20)} dir=${cut(r.dir, 10)}]`);
     console.log(`  title (${(r.title || '').length}): ${cut(r.title, 90)}`);
     console.log(`  description (${(r.description || '').length}): ${cut(r.description, 110)}`);
     console.log(`  h1: ${cut(r.h1.join(' | '), 100)}   h2: ${r.h2.length}   words: ${r.words}${r.jsOnly ? '  (little text without JavaScript)' : ''}${r.truncated ? '  (only the first 2 MB of the page were read)' : ''}`);
-    console.log(`  schema: ${r.schema.join(', ') || '—'}   hreflang: ${r.hreflang.length}   canonical: ${r.canonical ? 'yes' : 'no'}   og:image: ${r.og.image ? 'yes' : 'no'}`);
+    console.log(`  schema: ${cut(r.schema.join(', '), 120)}   hreflang: ${r.hreflang.length}   canonical: ${r.canonical ? 'yes' : 'no'}   og:image: ${r.og.image ? 'yes' : 'no'}`);
     console.log(`  images: ${r.images} (${r.imagesNoAlt} without alt)   links: ${r.internalLinks} internal / ${r.externalLinks} external`);
   }
   const out = opt('--out');
