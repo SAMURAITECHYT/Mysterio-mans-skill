@@ -8,6 +8,7 @@
   html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
   #screen { position: absolute; inset: 0; overflow: hidden; }
   #player { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  #drawn video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; pointer-events: none; }
   .safe { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .safe .out { fill: rgba(0, 0, 0, .22); }
   .safe[hidden] { display: none; }
@@ -18,6 +19,7 @@
 <body>
 <div id="screen">
   <iframe id="player" title="Preview" tabindex="-1"></iframe>
+  <div id="drawn"></div>
   <svg class="safe" id="safe" hidden viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true"><path class="out" fill-rule="evenodd" d="M0 0H1080V1920H0Z M35 220H1045V1160H945V1470H35Z"/><path class="line" d="M35 220H1045V1160H945V1470H35Z"/></svg></div></div>
   <div id="note" hidden></div>
 </div>
@@ -25,9 +27,13 @@
 // The live picture of the open-source storyboard page (pipeline/storyboard/storyboard.js, "the live picture"),
 // on its own: the rough-draft player drawn at the playhead, with the voice, the sound effects and the music mixed
 // as the made video mixes them. The page around it (play, scrub, the scenes) is the web app's, which drives this
-// one with messages:   in  {play: true} {pause: true} {seek: seconds} {safe: boolean}
+// one with messages:   in  {play: true} {pause: true} {seek: seconds} {safe: boolean} {rate: 0.25-4} {muted: boolean}
+//                          {clips: [{id, version}]}: the scenes that have a drawn clip (out/sections/<id>.mp4)
 //                      out {ready: true, duration, voice} and {t, playing} as it moves
+//                          {scenes: {missing: [id], begins: {id: seconds}}}: the scenes with something on them that is not seen
+//                          here yet, and for those whose drawn clip is in use, the moment of the video the clip begins at
 import {buildTimeline, buildFootageTimeline, voiceRuns, objectsOf} from '/pipeline/timeline.js';
+import {liveMisses, sceneKey, shownFor} from '/pipeline/scenes.js';
 import {settings} from '/library/_shared/settings.js';
 
 const project = new URLSearchParams(location.search).get('project') ?? '';
@@ -57,7 +63,7 @@ else try {
   sfx.ctx = ctx;
   if (ctx) {
     mix.limiter = ctx.createDynamicsCompressor(); const L = mix.limiter;
-    L.threshold.value = -3; L.knee.value = 0; L.ratio.value = 20; L.attack.value = .002; L.release.value = .1; L.connect(ctx.destination);
+    L.threshold.value = -3; L.knee.value = 0; L.ratio.value = 20; L.attack.value = .002; L.release.value = .1; mix.master = ctx.createGain(); L.connect(mix.master); mix.master.connect(ctx.destination);
     mix.voice = ctx.createGain(); mix.voice.connect(L); mix.music = ctx.createGain(); mix.music.gain.value = 0; mix.music.connect(L);
   }
   for (const name of new Set(sfx.map(x => x.name))) buffers[name] = fetch(`/library/_shared/sfx/${name}.wav`).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => null);
@@ -80,7 +86,7 @@ else try {
 
   const frame = $('player');
   frame.src = `/pipeline/draft/?project=${project}&render=1&cut=usable${storyboard.footage ? '&embed=1' : ''}`;   // embed: talking videos show the clip too
-  let draft = null, time = Math.min(1.2, duration * .05), playing = false, last = 0, told = -1;
+  let draft = null, time = Math.min(1.2, duration * .05), playing = false, last = 0, told = -1, rate = 1, muted = false, run = 0;
   // A picture that never becomes ready (a file it needs could not be read) is said so, not left as a blank frame.
   const ready = new Promise((ok, no) => { let began = 0; const poll = () => (frame.contentWindow?.__ready && frame.contentWindow.draft ? ok(frame.contentWindow.draft) : performance.now() - began > 45000 ? no(Error('the picture did not become ready')) : setTimeout(poll, 100)); frame.addEventListener('load', () => { began = performance.now(); poll(); }); });
   const fit = () => { frame.style.transform = `scale(${$('screen').getBoundingClientRect().width / 1080})`; };
@@ -95,6 +101,52 @@ else try {
       src.buffer = buf; src.connect(g).connect(mix.limiter ?? sfx.ctx.destination); src.start();
     }
   }
+  // Effects, transitions, a colour grade and graphics behind the person are not in the live picture: a scene that has any is
+  // drawn on its own after it is filled in, and its clip is laid over the live picture for as long as the scene is still what
+  // was drawn (pipeline/scenes.js). Silent: the sound is the same as everywhere else. Only the clips around the playhead are loaded.
+  const drawn = new Map(), asked = new Map();
+  let taking = 0;
+  async function takeClips(list) {
+    taking++;
+    await Promise.all(list.map(async ({id, version}) => {
+      const section = objectsOf(storyboard.sections).find(s => s.id === id);
+      if (!section || asked.get(id) === version) return;
+      asked.set(id, version);
+      const note = await fetch(`/projects/${project}/out/sections/${id}.json`, {cache: 'no-store'}).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      if (asked.get(id) !== version || typeof note?.begins !== 'number' || note.key !== sceneKey(storyboard, section)) return;
+      drawn.get(id)?.el?.remove();
+      drawn.set(id, {...shownFor(storyboard, section), begins: note.begins, src: `/projects/${project}/out/sections/${id}.mp4?v=${encodeURIComponent(version)}`, el: null});
+    }));
+    showDrawn();
+    // Said once every list that came in is read: in between, a clip that is only being looked up would count as missing.
+    if (--taking > 0) return;
+    const missing = objectsOf(storyboard.sections).filter(s => liveMisses(storyboard, s) && !drawn.has(s.id)).map(s => s.id);
+    say({scenes: {missing, begins: Object.fromEntries([...drawn].map(([id, {begins}]) => [id, begins]))}});
+  }
+  function showDrawn() {
+    for (const clip of drawn.values()) {
+      const on = time >= clip.from && time < clip.to;
+      if (!on && (time < clip.from - 3 || time > clip.to + 1)) { if (clip.el) { clip.el.pause(); clip.el.removeAttribute('src'); clip.el.load(); clip.el.remove(); clip.el = null; } continue; }
+      if (!clip.el) {
+        clip.el = Object.assign(document.createElement('video'), {src: clip.src, muted: true, playsInline: true, preload: 'auto'});
+        for (const event of ['loadeddata', 'seeked']) clip.el.addEventListener(event, showDrawn);
+        $('drawn').append(clip.el);
+      }
+      const el = clip.el, at = Math.max(0, (on ? time : clip.from) - clip.begins), off = Math.abs(el.currentTime - at), moving = on && playing;
+      if (el.playbackRate !== rate) el.playbackRate = rate;
+      if (moving && el.paused) el.play().catch(() => {});
+      if (!moving && !el.paused) el.pause();
+      if (off > (moving ? .12 : .02) && !el.seeking) el.currentTime = at;
+      el.style.visibility = on && el.readyState >= 2 && !el.seeking && off < (moving ? .3 : .05) ? 'visible' : 'hidden';
+    }
+  }
+  /** How fast it plays, and whether it is heard: the clip, the voice and the music alike. */
+  function heard() {
+    if (mix.master) mix.master.gain.value = muted ? 0 : 1;
+    draft?.mute?.(muted); draft?.rate?.(rate);
+    for (const {el} of audio) el.playbackRate = rate;
+    if (bed) bed.playbackRate = rate;
+  }
   const talking = t => Boolean(mix.speech?.[Math.floor(t / .05)]);
   function seek(t) {
     const before = time;
@@ -107,6 +159,7 @@ else try {
     playBed();
     if (playing && time > before && time - before < .5) fire(before, time);
     draft?.seek(time);
+    showDrawn();
     for (const a of audio) {
       const at = time - a.at, due = playing && at >= 0 && at < a.duration;
       if (!due) { if (!a.el.paused) a.el.pause(); continue; }
@@ -116,7 +169,7 @@ else try {
     const now = performance.now();
     if (!playing || now - told > 100) { told = now; say({t: time, playing}); }
   }
-  const loop = now => { if (!playing) return; seek(time + (now - last) / 1000); last = now; if (time >= duration) return stop(); requestAnimationFrame(loop); };
+  const loop = (now, mine) => { if (!playing || mine !== run) return; seek(time + (now - last) / 1000 * rate); last = now; if (time >= duration) return stop(); requestAnimationFrame(next => loop(next, mine)); };
   /** The music's level at t, as pipeline/sounds.py sets it: against the speaking level, turned up over a lift, dipped under the words. */
   function bedLevel(t) {
     let up = 0, duck = Math.max(0, music.duck ?? MUSIC.duck);
@@ -135,20 +188,23 @@ else try {
     if (!on || at >= (bed.duration || Infinity)) { if (!bed.paused) bed.pause(); return; }
     if (bed.paused || on !== cue || (!bed.seeking && Math.abs(bed.currentTime - at) > .25)) { cue = on; bed.currentTime = at; bed.play().catch(() => {}); }
   }
-  function play() { sfx.ctx?.resume(); if (time >= duration - .05) seek(0); playing = true; playBed(); draft?.play?.(); last = performance.now(); requestAnimationFrame(loop); }
+  function play() { sfx.ctx?.resume(); if (time >= duration - .05) seek(0); playing = true; playBed(); draft?.play?.(); heard(); last = performance.now(); const mine = ++run; requestAnimationFrame(now => loop(now, mine)); }
   function stop() { playing = false; draft?.pause?.(); seek(time); }
   const scrubTo = t => { if (playing) { playing = false; draft?.pause?.(); } seek(t); };
 
   addEventListener('message', event => {
     if (event.source !== parent || !event.data || typeof event.data !== 'object') return;
-    const {play: go, pause, seek: to, safe} = event.data;
+    const {play: go, pause, seek: to, safe, rate: speed, muted: quiet, clips} = event.data;
+    if (typeof speed === 'number' && speed >= .25 && speed <= 4) { rate = speed; heard(); }
+    if (typeof quiet === 'boolean') { muted = quiet; heard(); }
+    if (Array.isArray(clips)) void takeClips(objectsOf(clips).filter(c => /^[a-z0-9][a-z0-9-]{0,59}$/.test(c.id) && typeof c.version === 'string').slice(0, 300));
     if (typeof safe === 'boolean') $('safe').hidden = !safe;
     if (typeof to === 'number' && Number.isFinite(to)) scrubTo(to);
     if (go === true && !playing) play();
     if (pause === true && playing) stop();
   });
   ready.then(d => {
-    draft = d; seek(time);
+    draft = d; heard(); seek(time);
     const have = voice?.provider;
     say({ready: true, duration, shots, voice: storyboard.footage ? 'recording' : !voice ? 'none' : have === 'elevenlabs' || have === 'recorded' ? 'own' : 'draft'});
   }).catch(error => { console.error(error); fail('The live picture could not be loaded. Reload the page to try again.'); });

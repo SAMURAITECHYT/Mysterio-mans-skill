@@ -1,19 +1,27 @@
 'use client';
 
-import type { Mark, Project } from '@contentskills/api-schema';
+import type { Job, Mark, Project } from '@contentskills/api-schema';
 import { ActionIcon, Button, Card, Group, Modal, Portal, Select, Skeleton, Slider, Stack, Text, Textarea, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { clock } from '@/lib/clock';
 import { projectKeys } from '@/lib/queries/projects';
 import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
+import { handToAgent, noteRequest, sceneToFill } from './agent-request';
 import { Edits, shotName } from './edits';
+import { LivePlayer, type DrawnClip, type LiveHandle, type SeenScenes } from './live-player';
+import { MakeVideo, scenesLeft } from './make-video';
+import { isActive, jobKeys } from '@/lib/queries/jobs';
 import { marksQuery } from './notes';
+import { SceneClip } from './scene-clip';
+import { drawsEffects, scenesSeen } from './scene-seen';
 import { jobWords, useJobs } from './use-jobs';
+import { sameItem, type TimelineItem } from './timeline-items';
+import { useTimelineDelete } from './use-timeline-delete';
 
 /** What is being written about one shot and not yet sent: kept per shot, so switching shots loses nothing. */
 type Draft = { note: string; range: { start: number; end: number } | null; pin: { blob: Blob; preview: string; at: number } | null; pinOff: boolean };
@@ -38,6 +46,8 @@ function stack<T extends { start: number; end: number }>(items: T[], most = 4): 
   return { rows: Math.max(1, ends.length), placed };
 }
 
+const onMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
 /** One row of the timeline: a name in the gutter, then the track, which is as wide as the zoom makes it. */
 function Row({ label, children }: { label?: string; children: ReactNode }) {
   return (
@@ -57,19 +67,109 @@ function Icon({ d }: { d: string }) {
   );
 }
 
+// A shot's state on the strip, in words anyone reads at a glance.
+const PLAN_WORDS = { waiting: 'Waiting', working: 'Working…', ready: 'Ready', fix: 'Fixing…' } as const;
+
+/** Asks people often make of a shot: what the chip says, and the note it writes. */
+const IDEAS = [
+  ['Make text bigger', 'Make the text bigger'],
+  ['Swap graphic', 'Swap this graphic for a different one'],
+  ['Trim pause', 'Trim the pause in this shot'],
+] as const;
+
+type Standing = { tone: 'run' | 'wait' | 'ok' | 'fail'; lead?: string; title: string; help: string; ready: number; draw?: true };
+
 /**
- * The review editor for a finished video: watch it, choose a shot and say what should change there, run that
- * instruction now or keep it for later, and follow every instruction's state while the video keeps playing.
+ * Where the edit stands, as a title and one line: what is ready, and what the user can do about it now.
+ * `unseen` is how many scenes are in the video with graphics that are not on screen yet (null until the picture has said),
+ * `drawing` whether those are on their way, and `notes` how many of the user's notes the agent has and has not finished.
+ * `lead` is what the agent is doing and `title` the count beside it, which the banner sets apart.
+ */
+function standing({ project, job, failed, unseen, drawing, notes }: { project: Project; job: Job | null; failed: string | null; unseen: number | null; drawing: boolean; notes: number }): Standing | null {
+  const plan = project.scenePlan;
+  const { left, all } = scenesLeft(project);
+  const ready = Math.max(0, all - left - (unseen ?? 0));
+  const shots = (n: number) => `${n} shot${n === 1 ? '' : 's'}`;
+  const said = (tone: Standing['tone'], title: string, help: string, lead?: string): Standing => ({ tone, title, help, ready, ...(lead ? { lead } : {}) });
+  const count = `${ready} of ${shots(all)} ready`;
+  // A note the agent has comes first: it is what the user is waiting to hear about.
+  const meanwhile = notes > 0 ? `Your agent has your note${notes === 1 ? '' : 's'} and fixes ${notes === 1 ? 'that shot' : 'those shots'} next.` : 'Click any shot below to request an edit while it finishes.';
+  if (failed) return said('fail', 'Could not make the video', failed);
+  if (!plan) return null;
+  if (!plan.planned)
+    return plan.active
+      ? said('run', 'Agent picking graphics', 'Preview the cut while it chooses what goes on each shot.')
+      : said('wait', 'No graphics yet', 'Ask your agent to add them, or click Make the video to export the cut as it is.');
+  if (left > 0)
+    return plan.active
+      ? said('run', count, meanwhile, 'Agent adding graphics')
+      : said('wait', `Agent stopped at ${all - left} of ${shots(all)}`, 'Ask it to continue, or click Make the video to export it as it is.');
+  if (unseen)
+    return drawing
+      ? said('run', count, meanwhile, 'Agent rendering graphics')
+      : { ...said('wait', `${shots(unseen)} not loaded here`, 'Click Load now to preview their graphics. The export has them either way.'), draw: true };
+  if (job?.kind === 'graphics' && !drawsEffects(job)) return said('run', 'Agent updating graphics', notes > 0 ? meanwhile : 'Preview the video while it works.');
+  return said('ok', unseen === null ? 'Every shot has its graphics' : all === 1 ? 'Your shot is ready' : `All ${all} shots ready`, 'Preview your video, request any tweaks below, or click Make the video to export.');
+}
+
+/** That, over the editor: dark while the agent works, a white card when it rests, with the three steps to a video beside it. */
+function EditProgress({ said, project, onDraw }: { said: Standing; project: Project; onDraw: () => void }) {
+  const plan = project.scenePlan;
+  const all = scenesLeft(project).all;
+  const done = said.tone === 'ok';
+  return (
+    <div className="cs-standing" data-tone={said.tone} role="status">
+      <span className="cs-standing-mark" aria-hidden>
+        {said.tone === 'run' ? <i className="cs-spin" /> : done ? '✓' : '!'}
+      </span>
+      <div className="cs-standing-words">
+        <b>
+          {said.lead ? (
+            <>
+              {said.lead}: <em>{said.title}</em>
+            </>
+          ) : (
+            said.title
+          )}
+        </b>
+        <span>{said.help}</span>
+      </div>
+      {said.draw && (
+        <Button size="compact-sm" variant="default" style={{ flexShrink: 0 }} onClick={onDraw}>
+          Load now
+        </Button>
+      )}
+      {/* The way to a video in three marks, so "now" has a before and an after. They are not buttons: the one that makes the video is in the page's header. */}
+      {plan && said.tone !== 'fail' && (
+        <ol className="cs-standing-steps" aria-label="The steps to your video">
+          <li data-step="done">1. Cut</li>
+          <li data-step={done ? 'done' : 'now'}>2. Graphics{!done && plan.planned ? ` ${said.ready}/${all}` : ''}</li>
+          <li data-step={done ? 'now' : 'next'}>3. Export</li>
+        </ol>
+      )}
+      {said.tone === 'run' && <i className="cs-standing-bar" style={{ width: `${plan?.planned && all > 0 ? Math.round((said.ready / all) * 100) : 0}%` }} aria-hidden />}
+    </div>
+  );
+}
+
+/**
+ * The video editor. Before the video is made it plays the storyboard live, as it is at that moment, so the graphics can be
+ * watched arriving scene by scene; after, it plays the video. Either way: watch it, choose a shot and say what should change
+ * there, and follow every instruction's state while it keeps playing.
  */
 export function ReviewMode({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const jobs = useJobs(project.name);
   const video = useRef<HTMLVideoElement>(null);
+  const place = useRef<{ path: string; at: number } | null>(null);
   const [time, setTime] = useState(0);
   // The chosen shot is state of its own, not where the playhead is: a draft stays on its shot while the video plays on.
   const [selected, setSelected] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [playing, setPlaying] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const livePlayer = useRef<LiveHandle>(null);
+  const [liveReady, setLiveReady] = useState(false);
   const [muted, setMuted] = useState(false);
   // Cuts marked but not yet made: several can be marked across the video and made in one go, as on the open-source page.
   const [cuts, setCuts] = useState<{ start: number; end: number }[]>([]);
@@ -81,11 +181,43 @@ export function ReviewMode({ project }: { project: Project }) {
   const noteBox = useRef<HTMLTextAreaElement>(null);
 
   const marks = useQuery(marksQuery(project.name));
+  const duration = project.duration ?? 0;
+  /** Nothing is made yet, and there is a storyboard to play in its place. */
+  const live = project.madeAt === null && project.sections.length > 0 && duration > 0;
   const files = useQuery({
-    queryKey: ['projects', 'one', project.name, 'video', jobs.latest('make')?.id, jobs.latest('patch')?.id, jobs.latest('trim')?.id, jobs.latest('undo')?.id],
+    queryKey: ['projects', 'one', project.name, 'video', jobs.latest('make')?.id, jobs.latest('patch')?.id, jobs.latest('trim')?.id, jobs.latest('undo')?.id, ...(live ? [jobs.latest('graphics')?.id] : [])],
     queryFn: async () => (await unwrap(api.files.list({ params: { name: project.name }, query: { prefix: 'out/' } }))).files,
     staleTime: 20 * 60 * 1000,
+    placeholderData: live ? keepPreviousData : undefined,
   });
+  // The scenes whose effects were drawn: they arrive one by one while a job runs.
+  const drawn = useQuery({
+    queryKey: ['projects', 'one', project.name, 'drawn', jobs.list[0]?.id, jobs.active === null],
+    queryFn: async () => (await unwrap(api.files.list({ params: { name: project.name }, query: { prefix: 'out/sections/' } }))).files,
+    enabled: live,
+    placeholderData: keepPreviousData,
+    refetchInterval: jobs.active ? 2500 : false,
+  });
+  const clips = useMemo<DrawnClip[]>(
+    () =>
+      (drawn.data ?? []).flatMap((file) => {
+        const id = /^out\/sections\/([a-z0-9-]+)\.json$/.exec(file.path)?.[1];
+        const clip = id && drawn.data?.find((other) => other.path === `out/sections/${id}.mp4`);
+        return id && clip ? [{ id, version: `${clip.updatedAt} ${file.updatedAt}` }] : [];
+      }),
+    [drawn.data],
+  );
+  // What the picture on screen says it shows, and from that the scenes that are seen as they will be.
+  const [seen, setSeen] = useState<SeenScenes | null>(null);
+  const [visible, setVisible] = useState<ReadonlySet<string> | null>(null);
+  const filled = (project.scenePlan?.planned ? project.scenePlan.scenes : []).filter((scene) => scene.state === 'ready' || scene.state === 'fix').map((scene) => scene.section);
+  const filledList = filled.join(' ');
+  useEffect(() => setVisible((before) => scenesSeen(before, filledList.split(' ').filter(Boolean), seen, project.revision)), [filledList, seen, project.revision]);
+  const unseen = live && visible ? filled.filter((id) => !visible.has(id)).length : 0;
+  /** Effects are being drawn, or will be without anyone asking: the agent is still sending scenes, or the last clips are being fetched. */
+  const drawingNow = jobs.list.some((job) => isActive(job) && drawsEffects(job));
+  const drawing = drawingNow || jobs.active?.kind === 'graphics' || drawn.isPlaceholderData || (seen !== null && seen.revision !== project.revision);
+  const drawEffects = () => jobs.start.mutate({ kind: 'preview', effects: true });
   const versions = useMemo(
     () =>
       (files.data ?? [])
@@ -104,6 +236,34 @@ export function ReviewMode({ project }: { project: Project }) {
     setRowsState(next);
     globalThis.localStorage?.setItem(ROWS_KEY, next ? '1' : '0');
   };
+  // What is chosen on the detail rows, to delete it. It stays chosen when the rest of the video changes around it.
+  const [picked, setPicked] = useState<{ item: TimelineItem; lane: string; revision: number } | null>(null);
+  // The effects of a scene are a drawn clip, which no longer fits once something on it changed: it is drawn again, a moment
+  // after the last change. When that is refused the video is busy, and the next scene the agent sends draws it too.
+  const redraw = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(redraw.current), []);
+  const redrawAround = (item: TimelineItem) => {
+    const touched = project.sections.filter((entry) => entry.start < item.end + 0.5 && entry.end > item.start - 0.5);
+    if (!live || !touched.some((entry) => clips.some((clip) => clip.id === entry.id))) return;
+    clearTimeout(redraw.current);
+    redraw.current = setTimeout(() => {
+      void api.jobs.start({ params: { name: project.name }, body: { kind: 'preview', effects: true } }).then(() => queryClient.invalidateQueries({ queryKey: jobKeys.list(project.name) }));
+    }, 1200);
+  };
+  const timeline = useTimelineDelete(project, jobs, earlier !== null, redrawAround);
+  const pickedItem = rows && picked ? sameItem(project, picked.lane, picked.item, picked.revision) : undefined;
+  const deletePicked = () => {
+    if (picked && pickedItem) timeline.remove(pickedItem, picked.lane);
+  };
+  // A press anywhere else lets go of it, except on the video: watching the moment first is part of deciding.
+  useEffect(() => {
+    if (!picked) return;
+    const onPress = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('.cs-lane button, .cs-picked, .cs-edit-stage')) setPicked(null);
+    };
+    document.addEventListener('pointerdown', onPress);
+    return () => document.removeEventListener('pointerdown', onPress);
+  }, [picked]);
   const drag = useRef<number | null>(null);
   const [speed, setSpeed] = useState('1');
   const [loop, setLoop] = useState(false);
@@ -118,7 +278,6 @@ export function ReviewMode({ project }: { project: Project }) {
     if (video.current) video.current.playbackRate = Number(speed);
   }, [speed, files.data, source?.path]);
 
-  const duration = project.duration ?? 0;
   const shotAt = (seconds: number) => project.sections.find((candidate) => seconds >= candidate.start - 0.001 && seconds < candidate.end) ?? project.sections.at(-1) ?? null;
   const playingShot = shotAt(time);
   const section = project.sections.find((candidate) => candidate.id === selected) ?? playingShot;
@@ -129,16 +288,32 @@ export function ReviewMode({ project }: { project: Project }) {
   const patch = (next: Partial<Draft>, id = key) => setDrafts((current) => ({ ...current, [id]: { ...(current[id] ?? EMPTY), ...next } }));
   const setRange = (next: { start: number; end: number } | null) => patch({ range: next });
   const span = range ?? (section ? { start: section.start, end: section.end } : { start: 0, end: Math.max(1, duration) });
+  /**
+   * The agent reads the notes itself: between its calls while scenes are left, and after the last one for as long as their
+   * effects are being drawn (it waits for notes then: contentskills_watch_notes).
+   */
+  const listening = live && project.scenePlan?.active === true && (scenesLeft(project).left > 0 || drawingNow);
+  const canPlay = live ? liveReady : Boolean(source?.url);
   const seek = (seconds: number) => {
-    if (video.current) video.current.currentTime = seconds;
+    if (live) livePlayer.current?.seek(seconds);
+    else if (video.current) video.current.currentTime = seconds;
     setTime(seconds);
   };
+  const play = () => (live ? livePlayer.current?.play() : void video.current?.play());
+  const pause = () => (live ? livePlayer.current?.pause() : video.current?.pause());
   const selectShot = (entry: Project['sections'][number], at = entry.start) => {
     setSelected(entry.id);
     seek(at);
   };
-  const toggle = () => {
-    if (video.current) void (video.current.paused ? video.current.play() : video.current.pause());
+  const toggle = () => ((live ? playing : video.current?.paused === false) ? pause() : play());
+  /** Where the live picture is, as it moves. */
+  const onLiveTime = (at: number, moving: boolean) => {
+    if (moving && loop && range && (at >= range.end || at < range.start - 0.05)) return livePlayer.current?.seek(range.start);
+    // Once made, the video carries on from here.
+    place.current = { path: 'out/cut.mp4', at };
+    setTime(at);
+    setPlaying(moving);
+    if (!moving && playing && loop && !range && at >= duration - 0.05) livePlayer.current?.play(); // from the start again
   };
   // The chosen shot follows the playhead, unless something is being written: then it stays put until the user moves it.
   const playingId = playingShot?.id ?? null;
@@ -196,18 +371,41 @@ export function ReviewMode({ project }: { project: Project }) {
 
   // The open-source review page's keys: space plays, the arrows step a frame (with shift, a second),
   // up and down move between scenes while the focus is on the timeline (elsewhere they scroll the page), M writes a
-  // note, L loops, Esc clears the range. A key pressed on a button, a link, a slider, a tab or a menu item is that control's.
+  // note, L loops, Esc clears the range. Backspace or Delete deletes what is chosen on the detail rows, and the usual undo
+  // keys bring it back. A key pressed on a button, a link, a slider, a tab or a menu item is that control's.
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
     const target = event.target as HTMLElement | null;
     const typing = Boolean(target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable));
+    const inDialog = Boolean(target?.closest('[role="dialog"]'));
+    if (!typing && !inDialog && !event.shiftKey && !event.altKey) {
+      const command = event.metaKey || event.ctrlKey;
+      if (command && event.key.toLowerCase() === 'z' && timeline.canUndo) {
+        event.preventDefault();
+        timeline.undo();
+        return;
+      }
+      if (!command && (event.key === 'Backspace' || event.key === 'Delete')) {
+        if (pickedItem) {
+          event.preventDefault();
+          if (!event.repeat) deletePicked();
+        } else if (target?.closest('.cs-lane button:not([aria-pressed])')) {
+          notifications.show({ message: 'This cannot be deleted on its own. To take out words, cut that part of the video; for anything else, write a note.' });
+        }
+        return;
+      }
+    }
     if (event.key === 'Escape') {
+      if (pickedItem && !typing) {
+        setPicked(null);
+        return;
+      }
       setRange(null);
       if (typing) target?.blur();
       return;
     }
-    if (!video.current || typing || event.metaKey || event.ctrlKey || event.altKey) return;
-    const at = video.current.currentTime;
+    if ((live ? !liveReady : !video.current) || typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    const at = live ? time : (video.current?.currentTime ?? 0);
     const index = project.sections.findIndex((candidate) => at >= candidate.start - 0.001 && at < candidate.end);
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       if (!target?.closest('.cs-zoom')) return;
@@ -226,19 +424,19 @@ export function ReviewMode({ project }: { project: Project }) {
       if (target?.closest('[role="dialog"]')) return;
       if (target?.closest('[role="tab"], [role="menuitem"], [role="option"], [role="listbox"], [role="combobox"]')) return;
       // On the video itself the browser's own controls already play and pause on space: doing it here too undoes it.
-      if (target === video.current) return;
+      if (target && target === video.current) return;
       event.preventDefault();
-      if (!event.repeat) void (video.current.paused ? video.current.play() : video.current.pause());
+      if (!event.repeat) toggle();
       return;
     }
     if (target?.closest('button, a, [role="slider"], [role="tab"], [role="menuitem"]')) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      video.current.pause();
+      pause();
       seek(Math.max(0, at + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 1 : 1 / fps)));
     } else if (event.key === 'm' || event.key === 'M') {
       event.preventDefault();
-      video.current.pause();
+      pause();
       noteBox.current?.focus();
     } else if (event.key === 'l' || event.key === 'L') {
       setLoop((current) => !current);
@@ -250,10 +448,11 @@ export function ReviewMode({ project }: { project: Project }) {
     return () => globalThis.removeEventListener('keydown', onKey);
   }, []);
 
-  // Adding a note only saves it: the notes go to the agent together, with the one button over the list.
-  // The pinned frame goes with the note and the shot's draft is cleared.
+  // "Fix now" is for this note alone. While the agent fills in the scenes it reads the notes itself, so saving it is enough;
+  // otherwise the note is marked as handed over and a request for it is copied. "Add note" only saves it, to send several
+  // together. Either way the pinned frame goes with the note and the shot's draft is cleared.
   const add = useMutation({
-    mutationFn: async ({ kind }: { kind: Mark['kind'] }) => {
+    mutationFn: async ({ kind, fix }: { kind: Mark['kind']; fix: boolean }) => {
       const id = key;
       const held = draft;
       const where = span;
@@ -277,9 +476,11 @@ export function ReviewMode({ project }: { project: Project }) {
       }
       const text = held.note.trim() || (kind === 'cut' ? 'Remove this part' : '');
       const mark = await unwrap(api.marks.add({ params: { name: project.name }, body: { note: text, kind, stage: 'video', section: section?.id ?? '', start: where.start, end: where.end, shots: pictures } }));
-      return { mark, id, sent: held.note };
+      const request = fix && !listening ? noteRequest(project.name, mark, project.kind === 'footage', sceneToFill(project, mark.section)) : null;
+      if (request) await unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }));
+      return { id, sent: held.note, request };
     },
-    onSuccess: async ({ id, sent }) => {
+    onSuccess: async ({ id, sent, request }) => {
       setDrafts((current) => {
         const next = { ...current };
         const draft = next[id];
@@ -291,7 +492,8 @@ export function ReviewMode({ project }: { project: Project }) {
         return next;
       });
       await queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey });
-      notifications.show({ id: 'note-saved', message: 'Note saved. Add more, then send them all to your agent.' });
+      if (request) return handToAgent(request, 'Fix now');
+      notifications.show({ id: 'note-saved', message: listening ? 'Sent to your agent. It fixes this shot next: nothing else to do.' : 'Note saved. Add more, then send them all to your agent.' });
     },
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
   });
@@ -335,7 +537,10 @@ export function ReviewMode({ project }: { project: Project }) {
     const exact = `out/review/${String(number + 1).padStart(2, '0')}-${name}.jpg`;
     // Numbered otherwise (stills drawn before shots were added or moved): the still of that name is still the nearest picture.
     const found = files.data?.find((file) => file.path === exact) ?? files.data?.find((file) => file.path.replace(/^out\/review\/\d+/, '') === `-${name}.jpg`);
-    return found?.url ?? null;
+    if (found?.url) return found.url;
+    // Not drawn yet: the plain picture of that sentence, from the cut.
+    const scene = /^scene-(\d+)$/.exec(id)?.[1];
+    return (scene && files.data?.find((file) => file.path === `out/draft/${scene.padStart(2, '0')}.jpg`)?.url) || null;
   };
   // What is happening to one section: being re-made now, or its last change failed.
   // A whole-video make re-makes every section.
@@ -345,7 +550,8 @@ export function ReviewMode({ project }: { project: Project }) {
     return last?.status === 'failed' && last.kind === 'patch' ? 'failed' : null;
   };
 
-  const videoMarks = (marks.data ?? []).filter((mark) => mark.stage === 'video');
+  // Notes left on the storyboard are about what is played here until the video is made.
+  const videoMarks = (marks.data ?? []).filter((mark) => mark.stage === 'video' || live);
   const open = videoMarks.filter((mark) => mark.status !== 'done' && mark.kind !== 'keep');
   // What the selection holds: the words spoken there.
   const lane = (id: string) => project.lanes.find((entry) => entry.id === id)?.items.filter((item) => overlaps(item, span)) ?? [];
@@ -356,11 +562,12 @@ export function ReviewMode({ project }: { project: Project }) {
   const pct = (seconds: number) => `${(seconds / duration) * 100}%`;
   const canTrim = project.kind === 'footage' && !project.finishedAt && !jobs.busy && section !== null && !earlier;
 
-  const submit = (kind: Mark['kind']) => {
-    if (!add.isPending) add.mutate({ kind });
+  const submit = (kind: Mark['kind'], fix = false) => {
+    if (!add.isPending) add.mutate({ kind, fix });
   };
   // Full screen brings the browser's own controls with it, and gives them back on the way out.
   const fullScreen = () => {
+    if (live) return void stage.current?.requestFullscreen().catch(() => undefined);
     const element = video.current;
     if (!element) return;
     element.controls = true;
@@ -372,6 +579,18 @@ export function ReviewMode({ project }: { project: Project }) {
     document.addEventListener('fullscreenchange', leave);
     void element.requestFullscreen().catch(leave);
   };
+
+  /** Where the edit stands, said in the banner; the button that makes the video waits, quiet, until it says every shot is ready. */
+  const stands = live
+    ? standing({
+        project,
+        job: jobs.active,
+        unseen: visible ? unseen : null,
+        drawing,
+        notes: listening ? open.length : 0,
+        failed: jobs.list.find((job) => job.kind === 'make')?.status === 'failed' ? (jobs.latest('make')?.error ?? 'try again') : null,
+      })
+    : null;
 
   return (
     <Stack gap="md" className="cs-review">
@@ -389,9 +608,12 @@ export function ReviewMode({ project }: { project: Project }) {
               data={[{ value: 'latest', label: 'Watching: latest' }, ...versions.map((file) => ({ value: file.path, label: `Earlier: version ${file.path.match(/\d+/)?.[0]}` }))]}
             />
           )}
+          {project.madeAt === null ? (
+            <MakeVideo project={project} jobs={jobs} notes={open.length} hold={stands?.tone === 'run' || stands?.tone === 'wait'} />
+          ) : (
           <Button
             size="compact-md"
-            className="cs-b1"
+            className="cs-b1 cs-act"
             variant={project.finishedAt ? 'default' : 'filled'}
             loading={setFinal.isPending}
             title={project.finishedAt ? undefined : 'Marks this version as the finished one. You can reopen it.'}
@@ -399,6 +621,7 @@ export function ReviewMode({ project }: { project: Project }) {
           >
             {project.finishedAt ? 'Reopen video' : 'Finish video ✓'}
           </Button>
+          )}
           {/* In plain sight, not in the "more" menu: it is what people come here for. */}
           {source?.url && (
             <Button size="compact-md" className="cs-b1 cs-save" component="a" href={saveLink(source.url, downloadName)} download={downloadName}>
@@ -410,9 +633,26 @@ export function ReviewMode({ project }: { project: Project }) {
 
       {/* The video, what to say about the chosen shot, and every instruction with its state: side by side, always in view. */}
       <div className="cs-edit">
+        {/* Beside the picture, over the note box and the list: the picture keeps its size, and the eye lands here next. */}
+        {stands && <EditProgress said={stands} project={project} onDraw={drawEffects} />}
         <div className="cs-edit-stage">
-          <div className="cs-phone">
-            {files.isPending ? (
+          <div className="cs-phone" ref={stage}>
+            {live ? (
+              <LivePlayer
+                ref={livePlayer}
+                project={project}
+                clips={clips}
+                speed={Number(speed)}
+                muted={muted}
+                onReady={setLiveReady}
+                onTime={onLiveTime}
+                onScenes={setSeen}
+                onPress={toggle}
+                // Without a live picture, the drawn one of the scene is what there is.
+                // eslint-disable-next-line @next/next/no-img-element
+                fallback={section && thumbOf(shotNumber - 1, section.id) ? <img src={thumbOf(shotNumber - 1, section.id) ?? undefined} alt={section.title} /> : null}
+              />
+            ) : files.isPending ? (
               <Skeleton h="100%" />
             ) : source?.url ? (
               <video
@@ -430,8 +670,18 @@ export function ReviewMode({ project }: { project: Project }) {
                 }}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
+                // A new link to the same video (a job started or ended) loads it again: carry on from where it was.
+                onLoadedMetadata={(event) => {
+                  const element = event.currentTarget;
+                  const was = place.current;
+                  if (was?.path !== source.path || element.currentTime > 0 || was.at >= element.duration) return;
+                  element.currentTime = was.at;
+                  if (playing) element.play().catch((error: unknown) => error instanceof DOMException && error.name === 'AbortError' ? undefined : setPlaying(false)); // aborted: another new link, which plays it
+                }}
                 onTimeUpdate={(event) => {
+                  if (event.currentTarget.readyState === 0) return; // being loaded again: 0:00 is not where the viewer is
                   const at = event.currentTarget.currentTime;
+                  place.current = { path: source.path, at };
                   // With a range marked, Loop plays that range over.
                   if (loop && range && (at >= range.end || at < range.start - 0.05)) event.currentTarget.currentTime = range.start;
                   // A stretch marked to be cut is skipped, so the video plays as it will be.
@@ -444,7 +694,15 @@ export function ReviewMode({ project }: { project: Project }) {
             ) : (
               <Stack align="center" justify="center" h="100%" p="lg" gap="xs" style={{ position: 'absolute', inset: 0 }}>
                 <Text c="var(--cs-on-stage)" size="sm" ta="center">
-                  {files.isError ? 'The video could not be loaded.' : 'The video could not be found. Make it again from the storyboard.'}
+                  {files.isError
+                    ? 'The video could not be loaded.'
+                    : project.madeAt === null
+                      ? project.check.problems.length > 0 && Object.keys(project.storyboard).length > 0
+                        ? `Your agent has something to fix before this can play: ${project.check.problems[0]}`
+                        : jobs.active
+                          ? `${jobWords(jobs.active)}. It plays here in a moment.`
+                          : 'There is nothing to play yet. It appears here as soon as your agent has made a start.'
+                      : 'The video could not be found. Make it again from the storyboard.'}
                 </Text>
                 {files.isError && (
                   <Button size="compact-sm" variant="default" onClick={() => void files.refetch()}>
@@ -453,12 +711,19 @@ export function ReviewMode({ project }: { project: Project }) {
                 )}
               </Stack>
             )}
+            {/* The picture leaves out effects that are not drawn yet: without a word it looks as if there were none. */}
+            {live && playingShot && seen?.missing.includes(playingShot.id) && (
+              <div className="cs-live-note">
+                {drawing && <i className="cs-spin" aria-hidden />}
+                {drawing ? `Rendering graphics for Shot ${project.sections.findIndex((entry) => entry.id === playingShot.id) + 1}…` : 'The graphics for this shot are not loaded here yet'}
+              </div>
+            )}
           </div>
           {/* A thin line under the picture to see and move where the video is. */}
-          <Slider className="cs-scrub" aria-label="Position in the video" size={3} thumbSize={11} color="var(--cs-coral)" label={null} min={0} max={Math.max(0.1, duration)} step={0.01} value={Math.min(time, duration)} onChange={seek} disabled={!source?.url} />
+          <Slider className="cs-scrub" aria-label="Position in the video" size={3} thumbSize={11} color="var(--cs-brand)" label={null} min={0} max={Math.max(0.1, duration)} step={0.01} value={Math.min(time, duration)} onChange={seek} disabled={!canPlay} />
           {/* One row of playback controls, and no second set drawn over the picture. */}
           <Group gap={2} className="cs-edit-controls">
-            <ActionIcon size="md" variant="subtle" color="dark" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'} disabled={!source?.url} onClick={toggle}>
+            <ActionIcon size="md" variant="subtle" color="dark" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'} disabled={!canPlay} onClick={toggle}>
               <Icon d={playing ? 'M8 5v14M16 5v14' : 'M8 5v14l11-7z'} />
             </ActionIcon>
             <ActionIcon size="sm" variant="subtle" color="gray" className="cs-step" aria-label="Back one frame" title="Back one frame (←)" onClick={() => seek(Math.max(0, time - 1 / fps))}>
@@ -480,7 +745,7 @@ export function ReviewMode({ project }: { project: Project }) {
             <ActionIcon size="sm" variant="subtle" color="gray" aria-pressed={muted} aria-label={muted ? 'Turn the sound on' : 'Turn the sound off'} title={muted ? 'Turn the sound on' : 'Turn the sound off'} onClick={() => setMuted(!muted)}>
               <Icon d={muted ? 'M5 10v4h3l4 4V6l-4 4zM16 9.5l5 5M21 9.5l-5 5' : 'M5 10v4h3l4 4V6l-4 4zM16 9a4 4 0 0 1 0 6'} />
             </ActionIcon>
-            <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Full screen" title="Full screen" disabled={!source?.url} onClick={fullScreen}>
+            <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Full screen" title="Full screen" disabled={!canPlay} onClick={fullScreen}>
               <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
             </ActionIcon>
           </Group>
@@ -488,87 +753,142 @@ export function ReviewMode({ project }: { project: Project }) {
 
         <div className="cs-edit-composer">
           <div>
-            <Text fw={700} fz={18} lh={1.25}>
-              {section ? `Shot ${shotNumber} · ${shotName(section)}` : 'Whole video'}
-            </Text>
-            {/* When and, if anything is said there, what: the words tell the user which moment this is better than a label would. */}
-            <Text size="xs" c="dimmed" className="cs-count" lineClamp={2} title={said || undefined}>
-              {clock(span.start)} – {clock(span.end)}
-              {range ? ' · part of this shot' : ''}
-              {said ? ` · “${said.trim().replace(/[,;:]$/, '')}”` : ''}
-            </Text>
+            <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+              <Text fw={700} fz={19} lh={1.25} style={{ minWidth: 0 }}>
+                {section ? (
+                  <>
+                    Shot {shotNumber} <span className="cs-shot-kind">· {shotName(section)}</span>
+                  </>
+                ) : (
+                  'Whole video'
+                )}
+              </Text>
+              <span className="cs-time-chip">
+                {clock(span.start)} – {clock(span.end)}
+                {range ? ' · part of this shot' : ''}
+              </span>
+            </Group>
+            {/* If anything is said there, the words tell the user which moment this is better than a label would. */}
+            {said && (
+              <Text size="sm" c="dimmed" mt={4} lineClamp={2} title={said}>
+                “{said.trim().replace(/[,;:]$/, '')}”
+              </Text>
+            )}
           </div>
-          <Textarea
-            ref={noteBox}
-            aria-label="What should change in this shot?"
-            placeholder="What should change here? e.g. make this chart bigger"
-            autosize
-            minRows={3}
-            maxRows={8}
-            maxLength={2000}
-            value={note}
-            onChange={(event) => type(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              // ⌘↵ = Add note.
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && note.trim()) {
-                event.preventDefault();
-                submit('change');
-              }
-            }}
-          />
-          {/* The frame that was on screen when the typing began goes with the instruction, so "this" has a picture. */}
-          {draft.pin ? (
-            <div className="cs-pin">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={draft.pin.preview} alt={`The frame at ${clock(draft.pin.at)}, pinned to this edit`} />
-              <div style={{ minWidth: 0 }}>
-                <Text size="xs" c="dimmed">
-                  Frame at {clock(draft.pin.at)} goes with this edit
-                </Text>
-                <Group gap={4} mt={2}>
-                  <Button size="compact-xs" className="cs-ghost" variant="default" title="Pin the frame on screen now instead" onClick={() => void pinFrame()}>
-                    Replace
-                  </Button>
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    color="gray"
-                    onClick={() => {
-                      if (draft.pin) URL.revokeObjectURL(draft.pin.preview);
-                      patch({ pin: null, pinOff: true });
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </Group>
+          <div className="cs-note-box">
+            <Textarea
+              ref={noteBox}
+              variant="unstyled"
+              aria-label="What should change in this shot?"
+              placeholder="What should change here? e.g. make this chart bigger"
+              autosize
+              minRows={3}
+              maxRows={8}
+              maxLength={2000}
+              value={note}
+              onChange={(event) => type(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                // ⌘↵ = Fix now.
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && note.trim()) {
+                  event.preventDefault();
+                  submit('change', true);
+                }
+              }}
+            />
+            {/* The frame that was on screen when the typing began goes with the instruction, so "this" has a picture. */}
+            {draft.pin ? (
+              <div className="cs-pin">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={draft.pin.preview} alt={`The frame at ${clock(draft.pin.at)}, pinned to this edit`} />
+                <div style={{ minWidth: 0 }}>
+                  <Text size="xs" c="dimmed">
+                    This picture of the video at {clock(draft.pin.at)} goes with your note
+                  </Text>
+                  <Group gap={4} mt={2}>
+                    <Button size="compact-xs" className="cs-ghost" variant="default" title="Pin the frame on screen now instead" onClick={() => void pinFrame()}>
+                      Replace
+                    </Button>
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      color="gray"
+                      onClick={() => {
+                        if (draft.pin) URL.revokeObjectURL(draft.pin.preview);
+                        patch({ pin: null, pinOff: true });
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </Group>
+                </div>
               </div>
-            </div>
-          ) : (
-            note.trim() &&
-            source?.url && (
-              <Button size="compact-xs" variant="subtle" color="gray" w="fit-content" onClick={() => void pinFrame()}>
-                + Pin the frame on screen
+            ) : (
+              note.trim() &&
+              source?.url && (
+                <Button size="compact-xs" variant="subtle" color="gray" w="fit-content" onClick={() => void pinFrame()}>
+                  + Add a picture of the video
+                </Button>
+              )
+            )}
+            {/* Drawn right to left, so the button that sends is last in the row and first with the keyboard. */}
+            <Group gap="xs" className="cs-note-actions">
+              <Button
+                variant="filled"
+                className="cs-go cs-b1"
+                leftSection={<span aria-hidden>✦</span>}
+                // Once there is something to save, the button says how to save it without leaving the keyboard.
+                rightSection={note.trim() ? <kbd className="cs-keys">{onMac() ? '⌘↵' : 'Ctrl ↵'}</kbd> : undefined}
+                loading={add.isPending && add.variables?.kind === 'change' && add.variables.fix}
+                disabled={!note.trim() || add.isPending}
+                title={listening ? 'Sends this note to your agent. It fixes this shot next.' : 'Saves this note and copies a request for it alone, to paste into your agent’s chat.'}
+                onClick={() => submit('change', true)}
+              >
+                Fix now
               </Button>
-            )
-          )}
-          <Group gap="xs">
-            {/* The one button here: a note is only saved. Sending them all is the button over the list. */}
-            <Button
-              variant={note.trim() ? 'filled' : 'default'}
-              className="cs-go cs-b1"
-              // Once there is something to save, the button says how to save it without leaving the keyboard.
-              rightSection={note.trim() ? <kbd className="cs-keys">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵'}</kbd> : undefined}
-              loading={add.isPending && add.variables?.kind === 'change'}
-              disabled={!note.trim() || add.isPending}
-              title="Saves this note. Add as many as you like, then send them to your agent together."
-              onClick={() => submit('change')}
-            >
-              Add note
-            </Button>
+              {/* While the agent reads the notes itself there is nothing to collect and send. */}
+              {!listening && (
+                <Button
+                  className="cs-b1"
+                  variant="subtle"
+                  color="gray"
+                  loading={add.isPending && add.variables?.kind === 'change' && !add.variables.fix}
+                  disabled={!note.trim() || add.isPending}
+                  title="Saves this note for later. Add as many as you like, then send them to your agent together."
+                  onClick={() => submit('change')}
+                >
+                  Add note
+                </Button>
+              )}
+            </Group>
+          </div>
+
+          {/* A few things people ask for, one press away: it writes the note, and they send it. */}
+          <Group gap={6} className="cs-try">
+            <Text size="sm" c="dimmed" mr={2}>
+              Try
+            </Text>
+            {IDEAS.map(([label, words]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  type(words);
+                  noteBox.current?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </Group>
 
+          <div className="cs-more-rows">
           <details className="cs-more">
-            <summary>Adjust range</summary>
+            <summary>
+              <span>Adjust range</span>
+              <small>
+                {clock(span.start)} – {clock(span.end)}
+              </small>
+            </summary>
             <Text size="xs" c="dimmed" mb={6}>
               Feedback is about the whole shot unless you mark a part: play to a moment and set where it starts or ends.
             </Text>
@@ -603,7 +923,9 @@ export function ReviewMode({ project }: { project: Project }) {
           </details>
           {section && (
             <details className="cs-more">
-              <summary>Transcript and details</summary>
+              <summary>
+                <span>Transcript and details</span>
+              </summary>
               <Text size="sm">{section.title}</Text>
               {said && (
                 <Text size="sm" c="dimmed" mt={4}>
@@ -617,6 +939,7 @@ export function ReviewMode({ project }: { project: Project }) {
               )}
             </details>
           )}
+          </div>
         </div>
 
         <Edits
@@ -628,31 +951,53 @@ export function ReviewMode({ project }: { project: Project }) {
           selected={section?.id ?? null}
           shotState={stateOf}
           jobs={jobs.list}
-          videoBehind={(jobs.list.find((job) => ['make', 'patch', 'trim', 'undo'].includes(job.kind) && job.finishedAt)?.revision ?? project.revision) < project.revision}
-          working={jobs.active ? jobWords(jobs.active) : null}
+          videoBehind={!live && timeline.videoBehind}
+          listening={listening}
+          notOnScreen={(id) => live && visible !== null && filled.includes(id) && !visible.has(id)}
+          // Before the video is made, the line over the editor says what the worker is doing.
+          working={jobs.active && !(live && project.scenePlan) ? jobWords(jobs.active) : null}
           emphasis={!note.trim()}
           onSelect={selectShot}
           onReview={(mark) => {
             const home = project.sections.find((entry) => entry.id === mark.section);
             if (home) setSelected(home.id);
             seek(mark.start);
-            void video.current?.play();
+            play();
           }}
         />
       </div>
 
       {project.sections.length > 0 && duration > 0 && (
-        <div>
-          <Group justify="space-between" mb={6} mt={-6} className="cs-shots-head">
+        <div className="cs-shots">
+          <Group justify="space-between" mb={6} className="cs-shots-head">
             <Group gap={8} align="baseline">
               <Text fw={700}>Shots</Text>
               <Text size="xs" c="dimmed" className="cs-count">
                 {project.sections.length} · {clock(duration)}
               </Text>
+              {pickedItem && (
+                <Group gap={6} wrap="nowrap" className="cs-picked">
+                  <Text size="xs" truncate>
+                    <b>{pickedItem.label}</b> · {clock(pickedItem.start)}
+                  </Text>
+                  <Button
+                    size="compact-sm"
+                    className="cs-b3"
+                    variant="default"
+                    loading={timeline.pending}
+                    disabled={timeline.refusal !== null}
+                    title={timeline.refusal ?? 'Deletes it from the video (Backspace or Delete). You can undo it.'}
+                    rightSection={<kbd className="cs-keys">⌫</kbd>}
+                    onClick={deletePicked}
+                  >
+                    Delete
+                  </Button>
+                </Group>
+              )}
             </Group>
             <Group gap={6}>
               {/* Trimming a shot to where the video is paused is always one click away; zoom comes with the detail rows. */}
-              {project.kind === 'footage' && (
+              {project.kind === 'footage' && !live && (
                 <>
                   <Button size="compact-sm" className="cs-b3 cs-ghost" variant="default" disabled={!canTrim || !playingShot || time - playingShot.start < 0.1} title="Cut the shot that is playing from its start to where the video is now" onClick={() => playingShot && markCut(playingShot.start, time)}>
                     ✂ Cut up to here
@@ -680,7 +1025,9 @@ export function ReviewMode({ project }: { project: Project }) {
                     ↑ ↓: shots (on the strip) · M: write · L: loop · Esc: whole shot
                     <br />
                     Drag on the ruler to mark a part of the video.
-                    <br />“Send notes to my agent” copies one request to paste into your agent’s chat.
+                    <br />
+                    Under “More detail”, click a graphic, effect or sound to choose it. ⌫: delete it · {onMac() ? '⌘Z' : 'Ctrl Z'}: undo
+                    <br />“Fix now” is for one note, “Send notes to my agent” for all of them: each copies one request to paste into your agent’s chat.
                   </>
                 }
               >
@@ -762,7 +1109,16 @@ export function ReviewMode({ project }: { project: Project }) {
                   {project.sections.map((entry) => {
                     const waiting = open.filter((mark) => mark.section === entry.id).length;
                     const thumb = thumbOf(project.sections.indexOf(entry), entry.id);
-                    const state = stateOf(entry.id);
+                    const planned = live ? project.scenePlan?.scenes.find((scene) => scene.section === entry.id) : undefined;
+                    const plan = project.scenePlan?.planned ? planned?.state : undefined;
+                    // Once every scene is in, the strip is a plain strip again.
+                    const filledIn = plan === 'fix' && !project.scenePlan?.active ? 'ready' : plan;
+                    // In the video is not the same as seen: with effects still to be drawn it is not ready yet.
+                    const state = filledIn === 'ready' && visible && !visible.has(entry.id) ? 'drawing' : (filledIn ?? stateOf(entry.id));
+                    const settled = state === 'ready' && (!visible || (unseen === 0 && scenesLeft(project).left === 0));
+                    const begins = visible?.has(entry.id) ? seen?.begins[entry.id] : undefined;
+                    const clip = begins === undefined ? undefined : drawn.data?.find((file) => file.path === `out/sections/${entry.id}.mp4`);
+                    const idea = planned?.idea;
                     return (
                       <button
                         key={entry.id}
@@ -770,7 +1126,7 @@ export function ReviewMode({ project }: { project: Project }) {
                         style={{ flex: `${Math.max(0.01, entry.end - entry.start)} 0 0` }}
                         data-current={entry.id === section?.id || undefined}
                         data-state={state ?? undefined}
-                        title={entry.title}
+                        title={[entry.title, idea && `On screen: ${idea}`, state === 'drawing' && 'The graphics for this shot are still loading', ...(planned?.problems ?? [])].filter(Boolean).join('\n')}
                         onClick={(event) => {
                           // A click lands on the moment under the pointer, as on the ruler above; the keyboard (no pointer) goes to the shot's start.
                           const box = event.currentTarget.getBoundingClientRect();
@@ -780,9 +1136,16 @@ export function ReviewMode({ project }: { project: Project }) {
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {thumb && <img src={thumb} alt="" loading="lazy" />}
-                        {state && <span>{state === 'working' ? 'Editing…' : 'Failed'}</span>}
+                        {/* Late in the scene, when its effects have arrived. */}
+                        {clip?.url && begins !== undefined && <SceneClip key={clip.updatedAt} url={clip.url} at={entry.start + 0.8 * (entry.end - entry.start) - begins} />}
+                        {state && !settled && (
+                          <span data-busy={state === 'working' || (state === 'drawing' && drawing) || undefined}>
+                            {(state === 'working' || (state === 'drawing' && drawing)) && <i className="cs-spin" aria-hidden />}
+                            <em>{state === 'drawing' ? (drawingNow ? 'Loading…' : drawing ? 'Up next' : 'Not loaded') : plan ? PLAN_WORDS[state as keyof typeof PLAN_WORDS] : state === 'working' ? 'Changing…' : 'Did not work'}</em>
+                          </span>
+                        )}
                         <b>
-                          {project.sections.indexOf(entry) + 1} · {shotName(entry)}
+                          {project.sections.indexOf(entry) + 1} · {idea || shotName(entry)}
                         </b>
                         {waiting > 0 && <u title={`${waiting} edit${waiting === 1 ? '' : 's'} waiting on this shot`}>{waiting}</u>}
                       </button>
@@ -799,11 +1162,16 @@ export function ReviewMode({ project }: { project: Project }) {
                       <div className="cs-lane" style={{ height: height * 22 + 2 }}>
                         {placed.map((item, index) => (
                           <button
-                            key={index}
+                            // Not its place alone: when one is deleted the next takes its place, and would take its focus too.
+                            key={`${item.ref ?? index}:${item.start}`}
                             type="button"
-                            title={`${item.label}${item.detail ? ` · ${item.detail}` : ''} (${clock(item.start)} – ${clock(item.end)}) · double-click to mark it`}
+                            aria-pressed={item.ref ? item.ref === pickedItem?.ref : undefined}
+                            title={`${item.label}${item.detail ? ` · ${item.detail}` : ''} (${clock(item.start)} – ${clock(item.end)})${item.ref ? ' · ⌫ deletes it' : ''} · double-click to mark it`}
                             style={{ left: pct(item.start), width: `max(3px, ${pct(item.end - item.start)})`, top: 2 + item.row * 22 }}
-                            onClick={() => seek(item.start)}
+                            onClick={() => {
+                              seek(item.start);
+                              setPicked(item.ref ? { item, lane: entry.id, revision: project.revision } : null);
+                            }}
                             onDoubleClick={() => setRange({ start: item.start, end: Math.max(item.end, item.start + 0.1) })}
                           >
                             {item.label}
@@ -815,6 +1183,16 @@ export function ReviewMode({ project }: { project: Project }) {
                 })}
             </div>
           </div>
+          {timeline.waiting && !live && !project.finishedAt && (
+            <Group gap="xs" mt={8}>
+              <Text size="sm">{timeline.making ? 'Updating the video with your changes. You can keep watching.' : timeline.failed ? 'The video could not be updated with your changes. Try again, or ask your agent to look at it.' : 'Your changes to the timeline are saved, but not in the video yet.'}</Text>
+              {!timeline.making && (
+                <Button size="compact-sm" disabled={jobs.busy} loading={jobs.start.isPending && jobs.start.variables?.kind === 'make'} title={jobs.busy ? 'Available when the change being made now is done' : 'Makes the video again with all your changes'} onClick={() => jobs.start.mutate({ kind: 'make', qaWarn: true })}>
+                  Update the video
+                </Button>
+              )}
+            </Group>
+          )}
           {cuts.length > 0 && (
             <Group gap="xs" mt={8}>
               <Text size="sm">

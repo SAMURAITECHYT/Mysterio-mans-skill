@@ -179,8 +179,8 @@ def check_layout(layout, issues, info):
         fb = face_box(face) if face else None
         if fb and occ and occ.covered(t, fb) > .25: cover.append(t)
         if fb and fb[1] < z['top'] - tol: high.append(t)
-        # a headline-size word drawn by a graphic across the face (user: big words never on the face)
-        if fb and any(len(x) > 3 and x[3] and x[2] >= 60 * sy and overlap(x[3], fb) > .2 * max(1, area(x[3])) for x in fr.get('texts', [])): on_text.append(t)        # the face (with forehead) under the app's top bar / search field
+        # a headline-size word drawn by a graphic across the face (user: big words never on the face); one behind the person is hidden by them, not on them
+        if fb and any(len(x) > 3 and x[3] and not any(x[4:]) and x[2] >= 60 * sy and overlap(x[3], fb) > .2 * max(1, area(x[3])) for x in fr.get('texts', [])): on_text.append(t)        # the face (with forehead) under the app's top bar / search field
         if not cap: continue
         if fb:
             c = overlap(cap, fb) / max(1, area(fb))
@@ -461,6 +461,7 @@ def main():
     cli.add_argument('--json', action='store_true'); cli.add_argument('--no-sheet', action='store_true')
     cli.add_argument('--distinct-findings-exit', action='store_true', help=argparse.SUPPRESS)
     cli.add_argument('--preview', action='store_true', help='check out/layout-preview.json (written by npm run qa <name> --preview) instead of a finished video')
+    cli.add_argument('--scenes', help='with --preview: check only these sections of the storyboard ("scene-2,scene-3"), each on its own, into out/scene-check.json')
     args = cli.parse_args()
     findings_exit = 3 if args.distinct_findings_exit else 1
     folder = os.path.join(ROOT, 'projects', args.target, 'out') if not args.target.endswith('.mp4') else os.path.dirname(os.path.abspath(args.target))
@@ -468,7 +469,9 @@ def main():
     if args.preview:            # before the make: placement, captions against the words, text size, contrast where the caption has its own box or outline
         lp = os.path.join(folder, 'layout-preview.json')
         if not os.path.isfile(lp): sys.exit(f'No preview yet. Run: npm run qa {args.target} --preview')
-        lay = json.load(open(lp)); lay['captions_on_graphics'] = captions_on_graphics(folder); info = {'preview': True, 'duration': round(lay['frames'][-1]['t'], 2) if lay['frames'] else 0}
+        lay = json.load(open(lp)); lay['captions_on_graphics'] = captions_on_graphics(folder)
+        if args.scenes: return check_scenes(lay, folder, args.scenes.split(','), findings_exit)
+        info = {'preview': True, 'duration': round(lay['frames'][-1]['t'], 2) if lay['frames'] else 0}
         check_layout(lay, issues, info); check_sync(lay, issues, info); check_readability(lay, issues)
         report(issues, info, os.path.join(folder, 'qa-preview.json'), args.json, f"preview of {args.target}, {info['duration']} s (audio, picture and words heard are checked on the finished video)", findings_exit=findings_exit)
         return
@@ -485,6 +488,20 @@ def main():
                              fix='make the video with npm run make (it writes out/layout.json); otherwise look at the sheet yourself'))
     sheet_path = None if args.no_sheet else sheet(video, p, lay, issues, os.path.join(folder, 'qa.png'))
     report(issues, info, os.path.join(folder, 'qa.json'), args.json, f"{info['size']}, {info['fps']} fps, {info['duration']} s" + (f", {info['lufs']:.1f} LUFS" if 'lufs' in info else ''), sheet_path, findings_exit=findings_exit)
+
+
+def check_scenes(lay, folder, ids, findings_exit):
+    """The preview check of some scenes, each on its own: {"scene-2": [{check, level, msg, fix, at}]}, [] for one with nothing to fix."""
+    sections = {s['id']: s for s in json.load(open(os.path.join(os.path.dirname(folder), 'storyboard.json'))).get('sections') or []}; found = {}
+    for name in ids:
+        s = sections.get(name)
+        if not s: continue
+        issues, part = [], {**lay, 'frames': [f for f in lay['frames'] if s['start'] <= f['t'] < s['end']]}
+        check_layout(part, issues, {}); check_sync(part, issues, {}); check_readability(part, issues)
+        found[name] = issues
+        print(f"{name}: " + ('nothing to fix' if not issues else '; '.join(f"{i['level']} {i['check']}: {i['msg']}" for i in issues)))
+    json.dump(found, open(os.path.join(folder, 'scene-check.json'), 'w'), indent=1)
+    sys.exit(findings_exit if any(i['level'] == FAIL for issues in found.values() for i in issues) else 0)
 
 
 def report(issues, info, path, as_json, headline, sheet_path=None, *, findings_exit=1):

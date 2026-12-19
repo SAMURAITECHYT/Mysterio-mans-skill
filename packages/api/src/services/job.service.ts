@@ -66,6 +66,7 @@ export interface JobInput {
   mode?: 'scenes' | 'strip' | 'moments' | 'run';
   seconds?: number[];
   section?: string;
+  effects?: boolean;
   label?: string;
   marks?: string[];
   change?: string;
@@ -106,7 +107,11 @@ type Row = Selectable<JobsTable> & { project_name: string };
 /** How many jobs one video may have running and waiting together. */
 const MAX_WAITING = 6;
 /** Jobs that only draw pictures to look at; they change nothing a video is made from. */
-const DRAWINGS = new Set<string>(['frames', 'stills', 'sketch']);
+const DRAWINGS = new Set<string>(['frames', 'stills', 'sketch', 'preview']);
+/** A "graphics" job that fills in some scenes (`only`) and leaves the rest of the storyboard as it is. */
+const fillsScenes = (input: JobInput) => input.kind === 'graphics' && Array.isArray(input.spec?.only);
+/** Draws again what a change by the user put out of date. It takes over what a scene's job was still drawing. */
+const redraws = (input: JobInput) => input.kind === 'preview' && input.effects === true;
 
 export function makeJobService(deps: {
   db: Db;
@@ -167,6 +172,8 @@ export function makeJobService(deps: {
       case 'sketch':
         return valid();
       case 'preview':
+        // The scenes of a video that is being put together, each as a clip of its own: the editor shows those in place of the live picture.
+        if (input.effects) return project.kind === 'footage' ? valid() : missing('Drawing the effects on their own is for a talking-head video. For one part of a video from a script, name its "section".');
         if (!input.section) return missing('A preview needs "section": a section id, or a range in seconds such as "18.2-20.4".');
         {
           // A quick look at one part, not a way to make the whole video without the user's approval.
@@ -200,6 +207,8 @@ export function makeJobService(deps: {
         if (Object.keys(project.storyboard).length > 0 && template?.id !== 'talking-head') return missing('This project already has a storyboard that "graphics" did not write, and it would be replaced. Change that storyboard, or start a new project.');
         const bad = unsafePath(input.spec);
         if (bad) return missing(`The spec names a file outside the project: "${bad}". Upload files to the project and refer to them as "assets/<file>".`);
+        const { only } = input.spec ?? {};
+        if (only !== undefined && !(Array.isArray(only) && only.length <= 300 && only.every((scene) => Number.isInteger(scene) && scene >= 1 && scene <= 999))) return missing('"only" in the spec is a list of scene numbers, such as [3], or [] for the cut alone.');
         return JSON.stringify(input.spec ?? {}).length > 100_000 ? missing('The spec is too large.') : null;
       }
       case 'footage':
@@ -317,12 +326,21 @@ export function makeJobService(deps: {
       // One job at a time per video. A change to one section may wait in line behind what is running, so several
       // sections can be asked for at once; anything else is refused while the video is busy.
       const waiting = await db.selectFrom('jobs').select(['kind', 'status']).where('project_id', '=', projectId).where('status', 'in', ['queued', 'running']).execute();
-      // The video itself may also wait in line, behind pictures that are only being drawn for the storyboard page:
-      // the person who has seen enough does not have to wait for a drawing before asking for the video.
-      const behindDrawings = input.kind === 'make' && waiting.every((job) => DRAWINGS.has(job.kind));
+      // The video itself may also wait in line, behind pictures that are only being drawn to look at, and so may the next
+      // scene to fill in: whoever has seen enough does not have to wait for a drawing first. A scene's job ends with such
+      // drawings (its effects), and gives way to what waits behind it: at once, or after the scenes it is drawing when
+      // what waits is the agent's next scene.
+      const behindDrawings = (input.kind === 'make' || fillsScenes(input) || redraws(input)) && waiting.every((job) => DRAWINGS.has(job.kind) || job.kind === 'graphics');
       if (waiting.length > 0 && ((input.kind !== 'patch' && !behindDrawings) || waiting.length >= MAX_WAITING)) return { t: 'busy' };
 
       const { kind: _kind, ...jobInput } = input;
+      if (fillsScenes(input)) {
+        // The project keeps what was sent for every scene, so the agent sends one at a time and the job still knows its neighbours.
+        const sent = await projects.sendScenes(userId, projectName, input.spec ?? {});
+        if (sent.t === 'not_found') return { t: 'project_not_found' };
+        if (sent.t === 'no_such_scene') return missing(`There is no scene ${sent.scene} in this video: it has scenes 1 to ${sent.scenes}.`);
+        jobInput.spec = sent.spec;
+      }
       let row: Selectable<JobsTable>;
       try {
         row = await db

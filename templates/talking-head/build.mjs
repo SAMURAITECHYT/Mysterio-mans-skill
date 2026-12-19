@@ -3,8 +3,10 @@
 import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {zoomRoom} from '../../pipeline/timeline.js';
+import {captionStep, fillScenes} from '../../pipeline/scenes.js';
 
-const INK = '#121213', WHITE = '#FFFFFF', CARDS = ['prompt', 'steps', 'chart', 'messages', 'picture', 'terminal'], GRAPHICS = ['text', 'word', 'stat', 'effect', ...CARDS];
+const INK = '#121213', WHITE = '#FFFFFF', CARDS = ['prompt', 'steps', 'chart', 'messages', 'picture', 'terminal'], GRAPHICS = ['text', 'word', 'stat', 'effect', 'piece', ...CARDS];
+const PLACES = ['card', 'over', 'full'];
 const SHORTEST = .6;            // a graphic on screen for less than this cannot be read
 const r3 = x => Math.round(x * 1000) / 1000;
 const bare = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -122,6 +124,12 @@ export function scenesOf(draft, words, duration) {
   return out.map((s, i) => ({...s, end: out[i + 1]?.at ?? duration}));
 }
 
+/** The scenes as a storyboard that is there already has them: a scene keeps its number when the video was trimmed since. */
+export function scenesIn(storyboard, words) {
+  const found = (storyboard?.sections ?? []).flatMap(s => { const n = /^scene-(\d+)$/.exec(s.id ?? ''); return n ? [{n: Number(n[1]), at: s.start, end: s.end, text: words.filter(w => w.start >= s.start - .02 && w.start < s.end - .02).map(w => w.text).join(' ') || s.title}] : []; });
+  return found.length ? found : null;
+}
+
 /** With no spec: the short phrases the speaker says ("No apps," "typed one prompt,"), each on its own words. */
 export function phrases(scenes, words) {
   const out = [], said = new Set();
@@ -141,8 +149,8 @@ export function phrases(scenes, words) {
 /** Each entry of the spec with the second it lands and the second it leaves. */
 export function place(entries, scenes, words) {
   const timed = entries.map((e, i) => {
-    const name = `scenes[${i}]`, scene = scenes[e.scene - 1], kind = GRAPHICS.filter(k => e[k] !== undefined);
-    if (!scene) throw Error(`${name}: there is no scene ${e.scene}. The cut has ${scenes.length}: ${scenes.map((s, n) => `${n + 1} "${s.text}"`).join('; ')}`);
+    const name = `scenes[${i}]`, scene = scenes[0]?.n ? scenes.find(s => s.n === e.scene) : scenes[e.scene - 1], kind = GRAPHICS.filter(k => e[k] !== undefined);
+    if (!scene) throw Error(`${name}: there is no scene ${e.scene}. The cut has ${scenes.length}: ${scenes.map((s, n) => `${s.n ?? n + 1} "${s.text}"`).join('; ')}`);
     if (kind.length !== 1) throw Error(`${name} needs exactly one graphic: ${GRAPHICS.join(', ')}.`);
     const inside = words.filter(w => w.start >= scene.at - .02 && w.start < scene.end - .02);
     const hear = (word, from) => { const w = inside.find(w => w.start >= from && bare(w.text) === bare(word)); if (!w) throw Error(`${name}: "${word}" is not said in scene ${e.scene}: "${scene.text}".`); return w; };
@@ -206,10 +214,20 @@ export default async function build(ctx) {
   const own = JSON.parse(readFileSync(themeFile, 'utf8')).look?.accent, accent = want.accent ?? (/^#[0-9a-f]{6}$/i.test(own ?? '') ? own : '#38BDF8');
   if (!/^#[0-9a-f]{6}$/i.test(accent)) throw Error(`"accent" must be a colour such as "#38BDF8", not "${accent}".`);
   const words = json('words.json').words, faces = json('faces.json'), duration = faces.duration;
-  const draft = existsSync(join(dir, 'out/draft/draft.json')) ? json('out/draft/draft.json') : null, scenes = scenesOf(draft, words, duration);
+  // "only": the scenes to fill in now, by number; the rest of the storyboard that is there stays as it is. With none of them
+  // ([]) and no storyboard yet, the cut alone: its zooms and captions, and no graphics.
+  let only = Array.isArray(spec.only) ? spec.only.map(Number) : null;
+  const saved = only && existsSync(join(dir, 'storyboard.json')) ? json('storyboard.json') : null, there = saved?.sections?.length ? saved : null, entries = spec.scenes ?? [];
+  if (only && !there) only = [...new Set([...only, ...entries.map(e => Number(e.scene))])];      // nothing to add to yet: every scene planned so far goes in
+  const draft = existsSync(join(dir, 'out/draft/draft.json')) ? json('out/draft/draft.json') : null, scenes = scenesIn(there, words) ?? scenesOf(draft, words, duration);
+  for (const n of only ?? []) if (!scenes.some((s, i) => (s.n ?? i + 1) === n)) throw Error(`There is no scene ${n} in this video${there ? ' any more' : ''}. Its scenes are: ${scenes.map((s, i) => `${s.n ?? i + 1} "${s.text}"`).join('; ')}`);
   // No spec of scenes: the short phrases as tabs, and for a busy edit a graphic drawn from what each scene says.
-  const tabs = spec.scenes?.length ? [] : phrases(scenes, words), drawn = !spec.scenes?.length && want.busy;
-  const placed = place(spec.scenes?.length ? spec.scenes : [...tabs, ...(drawn ? choose(scenes, words, place(tabs, scenes, words)) : [])], scenes, words);
+  const tabs = only || spec.scenes?.length ? [] : phrases(scenes, words), drawn = !only && !spec.scenes?.length && want.busy;
+  // Scene by scene, an entry with no graphic ({"scene": 4}) leaves that scene on the speaker's face. What was planned for the
+  // scenes that are done only says what lies next to the new ones: if it no longer fits (its word was trimmed away) it is let go.
+  const shows = list => place(list.filter(e => GRAPHICS.some(k => e[k] !== undefined)), scenes, words), done = only ? entries.filter(e => !only.includes(Number(e.scene))) : [];
+  const placed = only ? [...shows(entries.filter(e => only.includes(Number(e.scene)))), ...[...new Set(done.map(e => e.scene))].flatMap(n => { try { return shows(done.filter(e => e.scene === n)); } catch { return []; } })].sort((a, b) => a.start - b.start)
+    : place(entries.length ? entries : [...tabs, ...(drawn ? choose(scenes, words, place(tabs, scenes, words)) : [])], scenes, words);
   const letters = inkOn(accent), modern = theme === 'modern' ? {} : {theme: 'modern'}, claude = {theme: 'ui/claude'};
   // What an "effect" entry may name: the theme's effects and the shared ones; and the sounds one may bring.
   const ids = (...folders) => new Set(folders.flatMap(f => { try { return JSON.parse(readFileSync(join(root, f, 'catalog.json'), 'utf8')).items.map(i => i.id); } catch { return []; } }));
@@ -219,6 +237,8 @@ export default async function build(ctx) {
   const overlays = [], layouts = [{at: 0, to: 'full', ramp: 0}], zooms = [], covered = [];
   // The face over a stretch: the top of its box, its chin, and its brow (the forehead's top, as the face checks measure it).
   const faceAt = (a, b) => { const seen = faces.track.filter(t => t[0] >= a && t[0] <= b); return seen.length ? {top: Math.min(...seen.map(t => t[2])) * 1920, chin: Math.max(...seen.map(t => t[2] + t[4])) * 1920, brow: Math.min(...seen.map(t => t[2] - .2 * t[4])) * 1920} : {top: 700, chin: 1100, brow: 600}; };
+  const pieceOf = e => { if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(String(e.piece))) throw Error(`${e.name}: "piece" must be a piece's id with its category, such as "three/bar-chart-3d", not "${e.piece}".`); return String(e.piece); };
+  const propsOf = e => e.props && typeof e.props === 'object' && !Array.isArray(e.props) ? e.props : {};
   let cards = 0;
   const loud = new Set();       // the big moments of a full-frame stretch (a word, a figure): a punch-in lands on each
   const above = new Map();      // those set above the head, with their lowest pixel: a punch-in may not push the face into them
@@ -252,6 +272,12 @@ export default async function build(ctx) {
       planned.push({name, at: start, seconds: r3(life), amount: 1, where: 'all', ...props, ...(e.sound !== undefined ? {sound: e.sound === null ? null : String(e.sound)} : {})});
       continue;
     }
+    if (e.kind === 'piece' && e.place !== 'card') {
+      // A piece named by itself (a 3D scene, a Lottie animation, one made for this very moment): over the clip, or the whole screen.
+      const place = e.place ?? 'full'; if (!PLACES.includes(place)) throw Error(`${e.name}: "place" must be one of ${PLACES.map(p => `"${p}"`).join(', ')}, not "${e.place}".`);
+      add(pieceOf(e), propsOf(e), {...(place === 'full' ? {cutaway: true, region: {x: 0, y: 0, width: 1080, height: 1920}} : {}), ...(e.theme ? {theme: String(e.theme)} : {})});
+      continue;
+    }
     if (e.kind === 'stat') {
       // The figure counts up in the accent colour, above the head when there is room, else on the chest.
       if (e.stat?.value === undefined) throw Error(`${e.name}: "stat" needs "value" (and a "label"): {"value": "9", "label": "PLATFORMS"}.`);
@@ -261,7 +287,7 @@ export default async function build(ctx) {
       loud.add(o); if (up) above.set(o, bottom(y, size));
       continue;
     }
-    const backdrop = e.kind === 'chart' || e.kind === 'picture' ? INK : accent;
+    const backdrop = ['chart', 'picture', 'piece'].includes(e.kind) ? INK : accent;
     covered.push([start, end]); layouts.push({at: start, to: 'bottom', ramp: 0, backdrop}); cards++;
     if (e.kind === 'terminal') {
       // Claude Code opens, the command types as it is said, the video drops in when the speaker says so, and it is sent.
@@ -280,6 +306,7 @@ export default async function build(ctx) {
       if (!items.length || items.some(([label, value]) => !label || typeof value !== 'number')) throw Error(`${e.name}: "chart" needs "items" as [label, number] pairs.`);
       add('d3/bar-chart', {title: String(e.chart.title ?? ''), unit: String(e.chart.unit ?? ''), note: false, ...(e.chart.figures === false ? {values: false} : {}), items: items.map(([label, value], i) => ({label: String(label), value, tone: i === items.length - 1 ? 'cobalt' : 'steel'}))}, {region: {x: 180, y: 225, width: 720, height: 720}, offset: r3(Math.max(0, Math.min(1.3, 2.2 - life))), ...modern});
     }
+    if (e.kind === 'piece') add(pieceOf(e), propsOf(e), {region: {x: 60, y: 225, width: 960, height: 720}, ...(e.theme ? {theme: String(e.theme)} : {})});
     if (e.kind === 'messages') { const items = e.messages.slice(0, 4); add('overlays/notif-stack', {y: 230, gap: r3(Math.min(.55, life / (items.length + 1))), max: 4, items: items.map(([title, body = '']) => ({title: String(title), body: String(body)}))}); }
     if (e.kind === 'picture') {
       const file = String(e.picture).replace(/^\/?projects\/[^/]+\//, '');
@@ -323,7 +350,8 @@ export default async function build(ctx) {
     if (z.end - z.start > 2.6 && w) split(i--, w.start);
   }
   let joined = 0;
-  for (const seg of draft?.segments ?? []) { joined += seg.out - seg.in; const i = zooms.findIndex(z => joined > z.start + .3 && joined < z.end - .3); if (i >= 0) split(i, joined); }
+  const cut = there && existsSync(join(dir, 'edit/edl.json')) ? json('edit/edl.json') : null;      // trimmed since the draft: its own record says where the joins are now
+  for (const seg of (cut?.trims?.length && cut.segments) || (draft?.segments ?? [])) { joined += seg.out - seg.in; const i = zooms.findIndex(z => joined > z.start + .3 && joined < z.end - .3); if (i >= 0) split(i, joined); }
   // No closer than the face allows: a punch-in pushes toward the face, and where the face is high in the frame it would
   // rise under the app's top bar (the quality check after the make fails on that). Too little room for any: no zoom.
   for (let i = zooms.length - 1; i >= 0; i--) {
@@ -337,13 +365,22 @@ export default async function build(ctx) {
     footage: {file: 'footage.mp4', duration},
     ...(theme === 'modern' ? {style: {name: 'talking-head', theme, colors: {accent}, captions: {font: 'Montserrat', weight: 800, size: 6.2, case: 'upper', color: WHITE, highlight: {mode: 'color', color: accent}, future: 'hide', words: 3, background: {mode: 'box', color: INK, opacity: .94, radius: .12}}}} : {}),
     layouts, zooms, effects, transitions, overlays,
-    // Captions step aside while the picture changes between full and half; a little longer as a card leaves, when the
-    // speaker's framing changes under them and there is no clear spot left.
-    captionTrack: layouts.slice(1).map(l => ({start: r3(Math.max(0, l.at - (l.to === 'full' ? .3 : .12))), end: r3(Math.min(duration, l.at + .3)), hide: true})),      // no "plan": the template is the plan
-    sections: scenes.map((s, i) => ({id: `scene-${i + 1}`, title: title(s.text), start: r3(s.at), end: r3(s.end), job: i === 0 ? 'hook' : i === scenes.length - 1 ? 'ask' : 'demo'})),
+    captionTrack: layouts.slice(1).map(l => captionStep(l, duration)),      // no "plan": the template is the plan
+    sections: scenes.map((s, i) => ({id: `scene-${s.n ?? i + 1}`, title: title(s.text), start: r3(s.at), end: r3(s.end), job: i === 0 ? 'hook' : i === scenes.length - 1 ? 'ask' : 'demo'})),
     template: {id: 'talking-head', graphics: placed.length},
   };
-  writeFileSync(join(dir, 'storyboard.json'), JSON.stringify(storyboard, null, 2) + '\n');
+  const write = it => writeFileSync(join(dir, 'storyboard.json'), JSON.stringify(it, null, 2) + '\n');
+  if (only) {
+    // The cut alone has no effects or transitions of its own yet: each comes with its scene.
+    const plain = there ?? {...storyboard, effects: [], transitions: [], template: {id: 'talking-head', graphics: 0}};
+    const filled = only.length ? fillScenes(plain, storyboard, only.map(n => `scene-${n}`), {look: Boolean(spec.relook)}) : plain;
+    if (!filled) throw Error('These scenes could not be put into the storyboard that is there: its sections are not the scenes of this cut any more.');
+    write(filled);
+    const mine = placed.filter(e => only.includes(e.scene));
+    console.log(only.length ? `Scene${only.length > 1 ? 's' : ''} ${only.join(', ')}: ${mine.length} graphic${mine.length === 1 ? '' : 's'}${mine.length ? ` (${mine.map(e => e.kind).join(', ')})` : ''}.` : `${scenes.length} scenes, the cut alone. The graphics go on scene by scene.`);
+    return;
+  }
+  write(storyboard);
   console.log(`${scenes.length} scenes, ${placed.length} graphics (${cards} with a card), ${effects.length} effects, ${transitions.length} transitions${spec.scenes?.length ? '' : drawn ? '. No scenes were given, so the graphics come from what is said' : '. No spec was given, so only short phrases were set as text'}.`);
   // A minimal edit leaves scenes on the face on purpose; a busy one is told which are still bare (an effect counts).
   const shown = [...placed.map(e => [e.start, e.end]), ...planned.map(f => [f.at, f.at + f.seconds])];

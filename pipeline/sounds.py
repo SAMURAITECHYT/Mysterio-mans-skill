@@ -21,7 +21,8 @@ House mix (always): voice at the house level (voiceLufs; settings audio.voiceLuf
   voiceGains optional [{start, end, db}]: the voice turned up by db over that stretch (a quiet passage), after the
           normalisation, so the rest keeps its level (storyboard "voiceGains"; a note like "turn up audio here").
   report  optional path for a json report {voiceLufs, voiceTruePeak, mixLufs, truePeak, busTrim, sounds, duckedSeconds, note}
-The picture is copied untouched. Apart from the optional normalisation, the voice is never changed: it is decoded, the effects are added to it
+The picture is copied untouched, and the sound lasts as long as it does: a voice that ends earlier is followed by silence, with the music and effects still over it.
+Apart from the optional normalisation, the voice is never changed: it is decoded, the effects are added to it
 sample by sample at unity gain, and the sum is encoded once (AAC 192k, the source rate and channels).
 Peaks: where an effect lands on a loud moment of the voice and the sum would pass -1.5 dBTP, the effects are
 dipped for those few milliseconds (soft edges). Afterwards the encoded mix is measured (EBU R128); if its true peak is
@@ -49,6 +50,11 @@ def loudness(path):
     lufs, peak = re.search(r'I:\s*(-?[\d.]+) LUFS', summary), re.search(r'Peak:\s*(-?inf|-?[\d.]+) dBFS', summary)
     if not lufs or not peak: sys.exit(f'Could not measure the loudness of {path}')
     return float(lufs.group(1)), max(-120.0, float(peak.group(1)))   # a silent track (a template with no voice) reports -inf
+def picture_seconds(path):
+    """How long the picture lasts (0 for a file with none)."""
+    info = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration:format=duration', '-of', 'json', str(path)]).stdout)
+    if not info.get('streams'): return 0.
+    return float(info['streams'][0].get('duration') or info.get('format', {}).get('duration') or 0)
 def peaks(x):
     """|x| at OVERSAMPLE times the rate (band-limited interpolation), the largest of the channels: an estimate of the true peak at every moment."""
     n = len(x); size = 1 << (n - 1).bit_length(); out = np.zeros(size * OVERSAMPLE, np.float32)
@@ -129,7 +135,7 @@ def lufs_of(x, rate):
         return loudness(p)[0]
 
 def music_bed(m, voice, rate, voice_lufs, env, cap=MUSIC_MAX):
-    """The music bed, mono, as long as the voice: its loudness (LUFS, as heard) set `gain` LU against the voice's
+    """The music bed, mono, as long as `voice` (which main() makes as long as the picture): its loudness (LUFS, as heard) set `gain` LU against the voice's
     loudness (at most `cap`), then dipped `duck` dB under the words (`env`, the speech envelope from speech())."""
     path = Path(m['dir']) / f"{m['name']}.mp3"
     if not path.exists(): sys.exit(f'No music file {path}')
@@ -199,6 +205,10 @@ def main():
     else:
         voice = np.frombuffer(run(['ffmpeg', '-v', 'error', '-i', source, '-map', '0:a:0', '-f', 'f32le', '-'], ).stdout, '<f4').reshape(-1, channels).copy()
         voice_lufs, voice_peak = loudness(source)
+    # The sound lasts as long as the picture. A narration ends with its last word, and the bed and the effects are cut to
+    # this track's length: without the silence after it the music stopped dead there, and an effect on the last picture was dropped.
+    short = int(round(picture_seconds(source) * rate)) - len(voice)
+    if short > 0: voice = np.pad(voice, ((0, short), (0, 0)))
 
     cache, placed = {}, []                                            # placed: [first sample, samples, gain dB, sound]
     for s in sounds:

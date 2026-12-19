@@ -120,6 +120,12 @@ function Details({ project }: { project: Project }) {
 
 type View = 'storyboard' | 'review' | 'details';
 
+/**
+ * The project page is the video editor from the start: it plays the storyboard live, scene by scene as it is filled in, and
+ * the user has the video made from there. The separate storyboard page is kept: set this to false to bring it back.
+ */
+const EDITOR_FROM_THE_START = true;
+
 export function ProjectView({ name }: { name: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -178,7 +184,7 @@ export function ProjectView({ name }: { name: string }) {
   const data = project.data;
   const made = data.madeAt !== null;
   // Before there is a video the storyboard is the page; after, the review is.
-  const view: View = chosen ?? (made ? 'review' : 'storyboard');
+  const view: View = chosen ?? (EDITOR_FROM_THE_START || made ? 'review' : 'storyboard');
   const valid = data.check.problems.length === 0;
 
   // What the video is: beside the title, except in the review editor, where the header is one slim row.
@@ -252,9 +258,9 @@ export function ProjectView({ name }: { name: string }) {
   const tabs = (
       <Tabs value={view} onChange={(value) => value && setChosen(value as View)} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="storyboard">Storyboard</Tabs.Tab>
-          <Tabs.Tab value="review" disabled={!made} title={made ? undefined : 'Available once the video is made'}>
-            Review
+          {!EDITOR_FROM_THE_START && <Tabs.Tab value="storyboard">Storyboard</Tabs.Tab>}
+          <Tabs.Tab value="review" disabled={!made && !EDITOR_FROM_THE_START} title={made || EDITOR_FROM_THE_START ? undefined : 'Available once the video is made'}>
+            {made ? 'Review' : 'Edit'}
           </Tabs.Tab>
           <Tabs.Tab value="details">Details</Tabs.Tab>
         </Tabs.List>

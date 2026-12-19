@@ -1,7 +1,7 @@
 'use client';
 
 import { when } from '@/lib/clock';
-import { Anchor, Button, Card, Group, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core';
+import { Button, Card, Group, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
@@ -73,7 +73,7 @@ export function Projects() {
       <Group justify="space-between" align="flex-start">
         <div>
           <Title order={1}>My videos</Title>
-          <Text c="dimmed">Your agent writes each storyboard; you review and approve it here.</Text>
+          <Text c="dimmed">Your agent edits each video. Open one to watch and change it.</Text>
         </div>
         {projects.isSuccess && editClip}
       </Group>
@@ -142,7 +142,7 @@ export function Projects() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={project.preview.url} alt="" loading="lazy" />
                 ) : (
-                  <span>{project.title ? 'Not drawn yet' : 'Just started'}</span>
+                  <span>{project.title ? 'Open it to watch' : 'Just started'}</span>
                 )}
               </div>
               <Stack gap="xs" p="md">

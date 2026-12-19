@@ -45,6 +45,7 @@ export function makeFileService(deps: { db: Db; storage: ObjectStorage }): FileS
     status: row.status,
     url: row.status === 'ready' ? await storage.createDownloadUrl(row.storage_key, LINK_SECONDS) : null,
     createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
   });
 
   const projectOf = (userId: string, name: string) =>

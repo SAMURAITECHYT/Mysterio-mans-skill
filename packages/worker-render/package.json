@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@contentskills/db": "*",
+    "@contentskills/engine": "*",
     "@contentskills/queue": "*",
     "@contentskills/shared": "*",
     "@contentskills/storage": "*",
