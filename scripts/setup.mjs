@@ -3,6 +3,7 @@
 //   npm run setup              the whole thing
 //   npm run setup -- --lite    smaller: no tools for editing your own footage (about 1 GB instead of 2.5 GB)
 //   npm run setup -- --stack   for working on the hosted service itself: also the Supabase stack (needs Docker)
+//   npm run setup -- --agent   also what lets the web app send notes straight to Claude Code (CONTENTSKILLS_AGENT=claude)
 // Safe to run again: finished steps are skipped. It never deletes anything.
 //
 // It needs what the open-source repo needs, and nothing else: Node 22+, FFmpeg and uv.
@@ -18,6 +19,7 @@ import { join, resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
 const LITE = process.argv.includes('--lite');
 const STACK = process.argv.includes('--stack');
+const AGENT = process.argv.includes('--agent');
 const say = (text) => console.log(`\n— ${text}`);
 const has = (command, args = ['--version']) => spawnSync(command, args, { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
 const run = (command, args, options = {}) => {
@@ -51,6 +53,13 @@ try {
   if (!existsSync(join(root, 'node_modules'))) {
     say('Installing packages (a few minutes the first time)');
     run('npm', ['install']);
+  }
+
+  if (AGENT) {
+    // Claude Code's ACP adapter, from its own lock file (exact versions and integrity hashes), with no install scripts.
+    // It is not one of this repository's packages because it is large and only needed by people who turn the agent on.
+    say("Installing Claude Code's connection to ContentSkills (about 400 MB)");
+    run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: join(root, 'packages/local/agent-adapter') });
   }
 
   if (STACK) {
@@ -143,7 +152,8 @@ Setup is complete.
   npm start          starts ContentSkills (leave that window open)
   then open          http://localhost:3000
   connect an agent   it is told how in the window, and on the "Connect and settings" page. No account, no key.
-`);
+${AGENT ? `  notes to Claude    start with CONTENTSKILLS_AGENT=claude npm start, and notes from the web app go straight to it
+` : ''}`);
 } catch (error) {
   console.error(`\nSetup stopped: ${error.message}`);
   process.exit(1);

@@ -3,7 +3,8 @@
 import type { Mark, Project } from '@contentskills/api-schema';
 import { ActionIcon, Anchor, Button, Card, Group, NumberInput, SegmentedControl, Select, Skeleton, Stack, Text, Textarea, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { handToAgent, noteRequest } from './agent-request';
+import { AgentHint } from './agent-hint';
+import { handToAgent, noteRequest, sendingTo } from './agent-request';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { LoadError } from '@/components/query-state';
@@ -56,6 +57,7 @@ export function Shots({ project, paths, height = 72 }: { project: string; paths:
 const KIND_LABEL: Record<Mark['kind'], string> = { change: 'Change', cut: 'Remove this part', keep: 'Keep this', question: 'Question' };
 
 export function NoteCard({ project, mark, footage, onJump }: { project: string; mark: Mark; footage?: boolean; onJump?: (seconds: number) => void }) {
+  const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
   const fail = (error: Error) => notifications.show({ color: 'red', message: error.message });
@@ -135,8 +137,8 @@ export function NoteCard({ project, mark, footage, onJump }: { project: string; 
                 </Tooltip>
               )}
               {mark.status !== 'done' && mark.stage === 'video' && mark.kind !== 'keep' && (
-                <Tooltip label="Copies a request for your agent to change only this part">
-                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={`Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, footage ?? false), 'This note')}>
+                <Tooltip label={agent ? `Sends ${agent} a request to change only this part. It starts at once.` : 'Copies a request for your agent to change only this part'}>
+                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={agent ? `Send note ${mark.id} to ${agent}` : `Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, footage ?? false), 'This note', undefined, { project })}>
                     ⧉
                   </ActionIcon>
                 </Tooltip>
@@ -267,7 +269,7 @@ export function Notes({ project }: { project: Project }) {
             </Group>
             {made && (
               <Text size="xs" c="dimmed">
-                Buttons marked ⧉ copy a request: paste it into your agent’s chat.
+                <AgentHint />
               </Text>
             )}
           </Stack>
