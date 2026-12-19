@@ -37,6 +37,15 @@ describe('Microsoft online voice consent boundary', () => {
     const denied = await api.settings.update({ body: { own: { voice: { provider: 'microsoft' } } } });
     expect(denied).toMatchObject({ ok: false, status: 403 });
 
+    // An OAuth client (an agent connected through the MCP server, and the agent on a person's own computer) is no more the person than a key is.
+    h.as(await sign(USER_A, { clientId: 'mcp-client' }));
+    const client = await api.settings.update({ body: { own: { me: { name: 'Ada' }, voice: { provider: 'microsoft' } } } });
+    expect(client).toMatchObject({ ok: false, status: 403, error: { code: 'session_required' } });
+    // Nothing of that refused save was kept, and the job is still refused.
+    const kept = await api.settings.get();
+    expect(kept.ok && kept.data.own).toEqual({});
+    expect(await api.jobs.start({ params: { name: 'ms-consent' }, body: { kind: 'voice' } })).toMatchObject({ ok: false, status: 422 });
+
     // The user enables it in their own web session:
     h.as(session);
     const enabled = await api.settings.update({ body: { own: { voice: { provider: 'microsoft' } } } });
