@@ -118,7 +118,7 @@ A piece that shows a person's name, handle or call to action takes it from the u
 
 ## Checking
 
-The server is usually running on port 4600 (`node dashboard/serve.mjs` starts it).
+The server is usually running on port 4600 (`npm run dashboard` starts it).
 
 ```sh
 CH=$(find .tools/browser -type f -name chrome-headless-shell | head -1)
