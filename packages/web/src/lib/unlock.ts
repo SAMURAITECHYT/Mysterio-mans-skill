@@ -1,6 +1,6 @@
 /**
  * What the access page decides, kept apart from the page so it can be tested as it is: where a person goes once
- * the install is unlocked.
+ * the install is unlocked, and what they are told when it is not.
  */
 
 /** The pages that ask for the token themselves: going "back" to one would only ask again. */
@@ -35,4 +35,41 @@ export function destinationAfterUnlock(here: string): string {
   // The whole address, never its path alone: `/.//example.org` has the path `//example.org`, which followed by
   // itself would leave the site.
   return wanted.href;
+}
+
+/** How the server answered a token: who it belongs to, or why there is no answer. */
+export type TokenAnswer = 'session' | 'oauth' | 'api_key' | 'refused' | 'limited' | 'unreachable';
+
+/**
+ * Reads the answer of `GET /v1/me`. `status` is null when the request never got an answer. Anything that is not
+ * a plain "yes, and it is a person's" is a no: an answer this page does not understand must never unlock it.
+ */
+export function tokenAnswer(status: number | null, body: unknown): TokenAnswer {
+  if (status === null) return 'unreachable';
+  if (status === 429) return 'limited';
+  if (status === 401 || status === 403) return 'refused';
+  if (status < 200 || status > 299) return 'unreachable';
+  const via = body !== null && typeof body === 'object' ? (body as { via?: unknown }).via : undefined;
+  return via === 'session' || via === 'oauth' || via === 'api_key' ? via : 'refused';
+}
+
+/** Only the person's own token opens the web app. An agent's token and an API key are for agents. */
+export const unlocksAccess = (answer: TokenAnswer): boolean => answer === 'session';
+
+/** What to tell the person when the token did not unlock the page: what happened, and what to do. Null when it did. */
+export function accessProblem(answer: TokenAnswer, apiUrl: string): string | null {
+  switch (answer) {
+    case 'session':
+      return null;
+    case 'oauth':
+      return 'That is the agent\'s token (agentToken in .data/mcp.json). Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.';
+    case 'api_key':
+      return 'That is an API key, which is for agents. Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.';
+    case 'refused':
+      return 'That access token is not valid for this ContentSkills install.';
+    case 'limited':
+      return 'Too many wrong tokens were tried from this address. Wait a minute, then try again.';
+    case 'unreachable':
+      return `ContentSkills could not be reached at ${apiUrl}, so the token was not checked. Check that it is running and that this address is the right one, then try again.`;
+  }
 }

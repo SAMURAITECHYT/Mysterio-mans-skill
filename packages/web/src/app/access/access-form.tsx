@@ -1,8 +1,9 @@
 'use client';
 
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
-import { remoteTokenKind, unlocksAccess } from '@/lib/api';
-import { destinationAfterUnlock } from '@/lib/unlock';
+import { askWhoseToken } from '@/lib/api';
+import { env } from '@/lib/env';
+import { accessProblem, destinationAfterUnlock, unlocksAccess } from '@/lib/unlock';
 import { useState, type FormEvent } from 'react';
 
 /** Unlocks the operator's local public exposure without putting its token in a URL, cookie, or JavaScript bundle. */
@@ -19,14 +20,10 @@ export function AccessForm({ onUnlocked }: { onUnlocked?: () => void }) {
     }
     setChecking(true);
     setError(null);
-    const kind = await remoteTokenKind(token);
-    if (!unlocksAccess(kind)) {
+    const answer = await askWhoseToken(token);
+    if (!unlocksAccess(answer)) {
       setChecking(false);
-      setError(
-        kind === 'oauth' || kind === 'api_key'
-          ? 'That is the agent\'s token (agentToken in .data/mcp.json). Enter the person\'s token: userToken in .data/local.json on the computer running ContentSkills.'
-          : 'That access token is not valid for this ContentSkills install.',
-      );
+      setError(accessProblem(answer, env.apiUrl));
       return;
     }
     try {

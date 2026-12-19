@@ -1,6 +1,7 @@
 import { ApiSpec, createApiClient, type ApiResult } from '@contentskills/api-schema';
 import { env } from './env';
 import { authClient } from './supabase/browser';
+import { tokenAnswer, type TokenAnswer } from './unlock';
 
 const ACCESS_TOKEN_KEY = 'contentskills_access_token';
 
@@ -23,32 +24,24 @@ export function clearRemoteAccessToken(): void {
   }
 }
 
-export type RemoteTokenKind = 'session' | 'oauth' | 'api_key';
-
 /**
- * How the server accepted a token: `session` is the person signed in to the web app; in protected
- * remote mode `oauth` is this install's agent token (from .data/mcp.json), which must not unlock /access.
+ * Asks the server whose token this is: `session` is the person's, which opens the web app; `oauth` is this install's
+ * agent token (from .data/mcp.json) and `api_key` a key made for an agent, which must not. A server that did not
+ * answer is told apart from one that said no, so the person is not sent looking for a mistake in a right token.
  */
-export async function remoteTokenKind(token: string): Promise<RemoteTokenKind | null> {
-  if (!token) return null;
+export async function askWhoseToken(token: string): Promise<TokenAnswer> {
+  if (!token) return 'refused';
+  let response: Response;
   try {
-    const response = await fetch(`${env.apiUrl.replace(/\/+$/, '')}/v1/me`, {
+    response = await fetch(`${env.apiUrl.replace(/\/+$/, '')}/v1/me`, {
       headers: { accept: 'application/json', authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    if (!response.ok) return null;
-    const body = (await response.json().catch(() => null)) as { via?: unknown } | null;
-    return body?.via === 'session' || body?.via === 'oauth' || body?.via === 'api_key' ? body.via : null;
   } catch {
-    return null;
+    return tokenAnswer(null, null);
   }
+  return tokenAnswer(response.status, await response.json().catch(() => null));
 }
-
-/**
- * Only the person's own server session unlocks /access. A network failure, an unexpected answer or
- * an agent credential all fail closed: an unknown kind must never be treated as an unlock.
- */
-export const unlocksAccess = (kind: RemoteTokenKind | null): boolean => kind === 'session';
 
 /** The typed API client, sending the signed-in user's access token. */
 export const api = createApiClient(ApiSpec, {

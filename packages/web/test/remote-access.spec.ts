@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.NEXT_PUBLIC_LOCAL_MODE = 'false';
 });
 
-import { api, clearRemoteAccessToken, readRemoteAccessToken, remoteTokenKind, unlocksAccess } from '../src/lib/api';
+import { api, askWhoseToken, clearRemoteAccessToken, readRemoteAccessToken } from '../src/lib/api';
 
 const storage = {
   value: null as string | null,
@@ -46,20 +46,24 @@ describe('remote browser access', () => {
 
   it('tells the person’s token from the agent’s, so /access can refuse the agent one', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'session' }), { status: 200 })));
-    expect(await remoteTokenKind('person-key')).toBe('session');
+    expect(await askWhoseToken('person-key')).toBe('session');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'oauth' }), { status: 200 })));
-    expect(await remoteTokenKind('agent-key')).toBe('oauth');
+    expect(await askWhoseToken('agent-key')).toBe('oauth');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ via: 'api_key' }), { status: 200 })));
-    expect(await remoteTokenKind('api-key')).toBe('api_key');
+    expect(await askWhoseToken('api-key')).toBe('api_key');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
-    expect(await remoteTokenKind('wrong-key')).toBeNull();
+    expect(await askWhoseToken('wrong-key')).toBe('refused');
   });
 
-  it('unlocks only for the person’s session and fails closed on an unknown answer', () => {
-    expect(unlocksAccess('session')).toBe(true);
-    expect(unlocksAccess('oauth')).toBe(false);
-    expect(unlocksAccess('api_key')).toBe(false);
-    expect(unlocksAccess(null)).toBe(false);
+  it('tells a server that did not answer from one that said no', async () => {
+    const asked = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    vi.stubGlobal('fetch', asked);
+    expect(await askWhoseToken('person-key')).toBe('unreachable');
+    expect(asked).toHaveBeenCalledWith('https://api.example.test/v1/me', expect.objectContaining({ headers: expect.objectContaining({ authorization: 'Bearer person-key' }) }));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 502 })));
+    expect(await askWhoseToken('person-key')).toBe('unreachable');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 429 })));
+    expect(await askWhoseToken('person-key')).toBe('limited');
   });
 
   it('denies an app API call without the session token, then authorizes only after unlock', async () => {

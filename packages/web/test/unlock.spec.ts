@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinationAfterUnlock } from '../src/lib/unlock';
+import { accessProblem, destinationAfterUnlock, tokenAnswer, unlocksAccess, type TokenAnswer } from '../src/lib/unlock';
 
 const SITE = 'https://studio.example';
 const HOME = `${SITE}/`;
@@ -68,5 +68,39 @@ describe('where a person goes once the install is unlocked', () => {
     expect(destinationAfterUnlock(`${SITE}/library/modern?category=scenes`)).toBe(`${SITE}/library/modern?category=scenes`);
     // A next on such a page is that page's own business, not somewhere to be sent.
     expect(destinationAfterUnlock(`${SITE}/projects?next=%2F%2Fexample.org`)).toBe(`${SITE}/projects?next=%2F%2Fexample.org`);
+  });
+});
+
+describe('what the access page tells the person', () => {
+  it('reads the server’s answer, and takes anything it does not understand as a no', () => {
+    expect(tokenAnswer(200, { via: 'session' })).toBe('session');
+    expect(tokenAnswer(200, { via: 'oauth' })).toBe('oauth');
+    expect(tokenAnswer(200, { via: 'api_key' })).toBe('api_key');
+    expect(tokenAnswer(200, { via: 'admin' })).toBe('refused');
+    expect(tokenAnswer(200, {})).toBe('refused');
+    expect(tokenAnswer(200, null)).toBe('refused');
+    expect(tokenAnswer(401, { code: 'unauthorized' })).toBe('refused');
+    expect(tokenAnswer(403, { via: 'session' })).toBe('refused');
+    expect(tokenAnswer(429, { via: 'session' })).toBe('limited');
+    expect(tokenAnswer(502, { via: 'session' })).toBe('unreachable');
+    expect(tokenAnswer(404, null)).toBe('unreachable');
+    expect(tokenAnswer(null, null)).toBe('unreachable');
+  });
+
+  it('unlocks for the person’s own token and nothing else', () => {
+    const answers: TokenAnswer[] = ['session', 'oauth', 'api_key', 'refused', 'limited', 'unreachable'];
+    expect(answers.filter(unlocksAccess)).toEqual(['session']);
+    expect(accessProblem('session', 'https://api.studio.example')).toBeNull();
+  });
+
+  it('says the server could not be reached, not that a right token is wrong', () => {
+    const unreachable = accessProblem('unreachable', 'https://api.studio.example');
+    expect(unreachable).toMatch(/could not be reached at https:\/\/api\.studio\.example/);
+    expect(unreachable).toMatch(/the token was not checked/);
+    expect(unreachable).not.toMatch(/not valid/);
+    expect(accessProblem('refused', 'https://api.studio.example')).toMatch(/not valid for this ContentSkills install/);
+    expect(accessProblem('limited', 'https://api.studio.example')).toMatch(/Wait a minute/);
+    expect(accessProblem('oauth', 'https://api.studio.example')).toMatch(/agent's token.*userToken in \.data\/local\.json/);
+    expect(accessProblem('api_key', 'https://api.studio.example')).toMatch(/API key.*userToken in \.data\/local\.json/);
   });
 });
