@@ -1,37 +1,16 @@
-import {themeParent} from './tools.mjs';
+import {pieceFolders, pieceNames, unusablePieces} from './theme-pieces.mjs';
 import {fileURLToPath} from 'node:url';
 // npm run check-theme [theme ...]   Structure check for theme folders (see library/themes/BUILDING-A-THEME.md).
 // Reel looks (theme.json "reel": true) only need the single world kit, so piece-count minimums are skipped for them.
 // So are they for a starter ("starter": true, the empty theme a from-scratch theme begins as), which also needs no demo.
+// In every theme, each piece must be one a storyboard can use.
 import fs from 'node:fs'; import path from 'node:path';
 const root = fileURLToPath(new URL('../library/themes/', import.meta.url));
 const all = JSON.parse(fs.readFileSync(path.join(root, 'index.json'), 'utf8'));
 const wanted = process.argv.slice(2).filter(a => !a.startsWith('-')), themes = wanted.length ? wanted : all;
 const MIN = {overlays: 12, text: 19, effects: 6, transitions: 8, fonts: 10, captions: 5, d3: 10, three: 6, lottie: 10};
 const count = (d, ext) => { if (!fs.existsSync(d)) return -1; let n = 0; const w = p => { for (const f of fs.readdirSync(p, {withFileTypes: true})) { const q = path.join(p, f.name); if (f.isDirectory()) w(q); else if (!ext || f.name.endsWith(ext)) n++; } }; w(d); return n; };
-function pieceFolders(dir) {
-  const folders = [dir];
-  // themeFile resolves up to four parent hops.
-  for (let hop = 0; hop < 4; hop++) {
-    const parent = themeParent(dir);
-    if (!parent) break;
-    dir = path.join(root, parent);
-    if (folders.includes(dir)) break;
-    folders.push(dir);
-  }
-  return folders;
-}
-function pieceCount(folders, category) {
-  const names = new Set();
-  for (const folder of folders) {
-    const dir = path.join(folder, category, 'pieces');
-    if (!fs.existsSync(dir)) continue;
-    for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
-      if (entry.isFile() && entry.name.endsWith('.js')) names.add(entry.name);
-    }
-  }
-  return names.size;
-}
+const pieceCount = (folders, category) => pieceNames(folders, category).size;
 let bad = 0;
 for (const t of themes) {
   const b = path.join(root, t), issues = [], th = fs.existsSync(`${b}/theme.json`) ? JSON.parse(fs.readFileSync(`${b}/theme.json`, 'utf8')) : null;
@@ -42,6 +21,7 @@ for (const t of themes) {
   else if (!/theme\.json/.test(fs.readFileSync(`${b}/${kit}`, 'utf8'))) issues.push(`${kit} does not read theme.json (hard-coded palette?)`);
   if (!fs.existsSync(`${b}/RULES.md`)) issues.push('no RULES.md');
   if (fs.existsSync(`${b}/tokens.json`) || fs.existsSync(`${b}/sync-tokens.mjs`)) issues.push('leftover tokens.json / sync-tokens.mjs (theme.json is the only source)');
+  issues.push(...unusablePieces(b));
   if (!th.reel && !th.starter) {
     const folders = pieceFolders(b);
     const overlayFolder = folders.find(dir => ['overlays', 'hud'].some(name => fs.existsSync(path.join(dir, name))));
