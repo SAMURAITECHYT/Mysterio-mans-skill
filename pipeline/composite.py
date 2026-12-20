@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'library' / '_shared'))
 from effects_engine import effect, smooth, load_theme
-from lighting import lift_person, person_mask
+from lighting import lay_behind, person_mask
 
 plan, output = json.loads(Path(sys.argv[1]).read_text()), sys.argv[2] if len(sys.argv) > 2 else None
 for extra in plan.get('accentThemeDirs', []): load_theme(extra)      # themes named by single effects ("theme": "..."), loaded first so the storyboard's theme wins a shared name
@@ -119,11 +119,7 @@ def behind_person(image, layer, index):
     layer = two_tone(layer, image)
     alpha = layer[:, :, 3].astype(np.float32) / 255 if layer.shape[2] == 4 else np.ones(layer.shape[:2], np.float32)
     if not alpha.any(): return image
-    person, m = lift_person(image, person_mask(image, index))
-    under = alpha[..., None]                # only where a graphic sits behind the speaker
-    picture = image * (1 - under) + person * under
-    alpha = (alpha * (1 - m))[..., None]
-    return np.clip(picture * (1 - alpha) + layer[:, :, :3] * alpha, 0, 255).astype(np.uint8)
+    return lay_behind(image, person_mask(image, index), layer[:, :, :3], alpha)
 
 # ---------- layouts: the clip in one or two windows over a backdrop ----------
 unit = w / plan.get('formatWidth', w)          # plan numbers are storyboard pixels (1080 wide)

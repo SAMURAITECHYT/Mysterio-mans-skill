@@ -257,6 +257,16 @@ def lift_person(img, mask):
     return img * keep + own * (1 - keep), m
 
 
+def lay_behind(img, mask, colours, alpha):
+    """A graphic laid between the room and the person, who stays in front: the new picture, from the picture, its person matte,
+    and the graphic's colours and alpha (0..1). It is drawn as if solid (the person, lifted, over it), then mixed into the picture
+    by its own alpha, so the room shows through a see-through graphic as much as anywhere else. Mixing the lifted person in
+    first instead would darken it twice: away from the person its colour is black."""
+    person, m = lift_person(img, mask)
+    m, a = m[..., None], alpha[..., None]
+    solid = person * m + colours * (1 - m)
+    return np.clip(img * (1 - a) + solid * a, 0, 255).astype(np.uint8)
+
 
 @lru_cache(maxsize=4)
 def _grid(h, w):
