@@ -20,6 +20,8 @@ any section you have nothing for. Never put the filled-in file in a repository: 
 ## Final export
 
 - File naming pattern, if you have one: `<pattern>`.
+- The size you export at: `<width>x<height>, <fps> fps, <quality>`. Above 1080p the graphics skill tests the export
+  against Borumi's limits before the final one.
 - Where the finished video is uploaded, and the command for it: `<folder>`, `<command>`. Say whether the agent may
   upload without asking each time. Leave this out and the skill stops at the finished file.
 

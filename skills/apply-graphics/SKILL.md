@@ -205,12 +205,31 @@ Style rules that must hold in every frame:
 - **Chapter risers** into every new section: they end on the cut to the new section, they do not start there (rules at the top). The low-volume pop on the subscribe button.
 - **Background music and levels:** see "Sound mix" in the rules at the top, and the `sound-design` skill.
 
+## Borumi's export limits (test before the final export)
+
+A graphic can look right on every still and still stop the export. Borumi's export renderer has two hard limits, and only a real export enforces them: `inspect_composition` and `inspect_timeline` draw the same frame without complaint, even at a 3840x2160 viewport. The app shows only "Export failed". The reason is a "Renderer error" line in Borumi's log (macOS: `~/Library/Application Support/borumi/logs/<session>/<pid>-0.log`), naming the composition and the time on the timeline.
+
+- **One layer** may not pass 8192 px on a side or 32 megapixels ("layer exceeds 8192 pixels per axis or 32 megapixels"). Seen with a picture scaled by hand past the frame inside a blur layer. Draw it into the frame box with `{ fit: "cover" }` instead.
+- **One frame** has a 256 megapixel budget for all its layers and effects ("frame exceeds the 256 megapixel layer/effect budget"). Measured, not documented: each `ctx.applyShader` layer costs about two full frames of it, however small what it draws, and clipping the layer does not lower that. Blur layers are cheap. The theme's neon lettering (`blLetters`) makes one shader layer per call, so every glowing word on screen is one. At 3840x2160 a frame with 12 passed and with 13 failed. A 1920x1080 export has four times the room, so the problem never shows there.
+
+While building, for a video that will be exported above 1080p (ask the size, or read it in the style file, before the first graphic):
+- **At most 10 shader layers in a frame**, which in this theme means at most 10 neon words on screen at once: title, rows, labels and a side tray's title all count. A scoreboard of four rows with two words a side is 16 plus its title.
+- A graphic that needs more words draws its lettering in shared layers: all the words' glows into two blur layers, then one shader layer per colour and size, with each letter carrying its own top-to-bottom body shade (a gradient in one colour channel that the shader reads back). The picture is the same, and the four-row board drops from 20 shader layers to 6.
+- Tried, and no help: clipping each word's layers to its box, sharing only the glow layers, turning motion blur off.
+
+Test before telling the author the video is ready to export, and again after any change to a graphic:
+1. Tell the author first: a failed test shows as an "Export failed" pop-up in their app.
+2. Export the whole video at the final size, 20 fps, quality low (`export_video` with custom settings) into a scratch folder. It takes about two-thirds of the video's length.
+3. If it fails, read the log line, fix that graphic, and export again from a few seconds before the failure to the end. Repeat until a run reaches the end.
+4. Then export a few seconds at the final frame rate over each of the heaviest moments. 20 fps draws every third frame of a 60 fps export, so a peak that lasts a frame or two can slip through.
+5. Delete the test files. In the report say what was tested and what was not: the final export is the first true run from start to end.
+
 ## Loudness, export and upload
 
 Only after all edits are committed and the author says editing is finished (an export is stale the moment they change something). Target loudness is always **-14 LUFS**; Borumi has no loudness normalisation, so it is done on the exported file.
 
 1. **Name.** The file is the full Borumi project name plus `.mp4`. Do not shorten it. If the style file gives a naming pattern and the project name does not follow it, or the name carries a suffix like `_test` or `_copy`, ask the author for the right name before exporting.
-2. `export_video` (preset `balanced` unless told otherwise) and wait for completion.
+2. `export_video` at the size, frame rate and quality the style file gives (preset `balanced` when it gives none) and wait for completion. Above 1080p, the test under "Borumi's export limits" must have passed first.
 3. Normalise to I=-14 LUFS with true peak near -1.5 dBTP, video stream copied (`-c:v copy`). Raw voice exports sit around -20 LUFS with peaks near -1 dBFS, so two-pass `loudnorm` cannot stay linear, falls back to dynamic mode and lands short (about -14.7). What works: `-af "volume=<G>dB,alimiter=limit=0.71:attack=5:release=80:level=false"`, starting at G of about 8 dB, measuring with `ebur128=peak=true`, and adjusting G until integrated loudness is within 0.2 LU of -14 (about 9.6 dB last time). Keep the un-normalised export locally with a `_raw` suffix; the normalised file carries the final name from step 1.
 4. Measure the final file with `ebur128=peak=true`: integrated loudness, true peak, loudness range.
 5. **Upload the normalised file where the style file says.** A standing destination named there needs no further ask; with no destination named, say where the file is and stop. First list the destination: if a file with the same name is already there, ask whether to replace it or keep both; never overwrite or delete without a yes. Upload nothing else there (no raw export, no audio).
