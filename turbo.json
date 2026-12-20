@@ -6,6 +6,7 @@
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"], "env": ["NEXT_PUBLIC_*", "MCP_URL", "MCP_CONNECTION_NAME"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
     "test": { "dependsOn": ["^typecheck"], "inputs": ["$TURBO_DEFAULT$", "../../supabase/migrations/**"] },
+    "@contentskills/library#test": { "dependsOn": ["^typecheck"], "inputs": ["$TURBO_DEFAULT$", "../../library/themes/**/*.js", "../../library/themes/**/*.json", "../../pipeline/*.mjs"] },
     "dev": { "cache": false, "persistent": true }
   }
 }
