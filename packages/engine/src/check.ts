@@ -37,6 +37,8 @@ export interface CheckInput {
   edl?: any | null;
   /** Face track and caption-band measurements, for footage projects. */
   faces?: any | null;
+  /** The transcript's words, for footage projects: a long stretch without a cut is split into sections where a sentence ends. */
+  words?: any[] | null;
   /** The recorded or generated voice, which sets shot timing. */
   voice?: any | null;
   /** A video has already been made: it keeps the rules it was made under. */
@@ -372,7 +374,7 @@ function storyboardProblems(input: CheckInput, ctx: Context): string[] {
 }
 
 function sectionLines(input: CheckInput, timeline: any): string[] {
-  const sections = sectionsOf(input.storyboard, { timeline });
+  const sections = sectionsOf(input.storyboard, { timeline, words: input.words ?? [] });
   if (!sections.length) return [];
   return ['', 'Sections:', ...sections.map((s) => `  ${secs(s.start).padStart(5)}s – ${secs(s.end).padStart(5)}s  ${s.id}${s.title && s.title !== s.id ? `  "${s.title}"` : ''}${s.job ? `  (${s.job})` : ''}`)];
 }

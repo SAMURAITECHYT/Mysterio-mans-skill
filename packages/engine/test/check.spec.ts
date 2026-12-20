@@ -1,6 +1,6 @@
 import { builtinCatalog, indexCatalog, resolveCustomTheme } from '@contentskills/library';
 import { describe, expect, it } from 'vitest';
-import { checkProject, type CheckInput, type Storyboard } from '../src';
+import { checkProject, outlineOf, type CheckInput, type Storyboard } from '../src';
 import faceless from './fixtures/faceless-ai-voice.storyboard.json' with { type: 'json' };
 import talkingHead from './fixtures/talking-head.storyboard.json' with { type: 'json' };
 
@@ -26,6 +26,21 @@ describe('the real example storyboards', () => {
     const result = check(talkingHead, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 } });
     expect(result.problems).toEqual([]);
     expect(result.summary).toContain('footage, 36.167s');
+  });
+});
+
+describe('the sections of a footage project without its own', () => {
+  it('are split where a sentence ends, the same in the check as on the storyboard page', () => {
+    // One long take with no cut in the picture: every 6 s or more is split, at a sentence end when the words are known.
+    const story = { ...copy(talkingHead), layouts: [], overlays: [], transitions: [] } as Storyboard;
+    delete (story as { sections?: unknown }).sections;
+    const words = Array.from({ length: 72 }, (_, i) => ({ text: [9, 21, 33, 47, 60].includes(i) ? 'end.' : 'word', start: i * .5, end: i * .5 + .4 }));
+    const result = check(story, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 }, words });
+    expect(result.problems).toEqual([]);
+    const listed = [...(result.summary ?? '').matchAll(/^\s+([\d.]+)s – \s*([\d.]+)s {2}(s\d+)/gm)].map(([, start, end, id]) => `${id} ${start}-${end}`);
+    const page = outlineOf(story, { words }).sections.map((s) => `${s.id} ${s.start.toFixed(1)}-${s.end.toFixed(1)}`);
+    expect(listed).toEqual(page);
+    expect(page[0]).toBe('s01 0.0-5.0');        // the sentence that ends on word 10, not a cut at 4 s into it
   });
 });
 
