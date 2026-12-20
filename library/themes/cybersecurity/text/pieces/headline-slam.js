@@ -1,9 +1,9 @@
 import {slide, h, set, span, ease, mix, fit, appendMarked, MONO} from '../../kit.js';
 export const meta = {duration: 3.0, live: true};
-export const defaults = {kicker: 'SECURITY BRIEF', lines: ['How prompt injection', '*leaks data.*'], note: 'Example walkthrough — illustrative only', foot: '', ground: 'dark'};
+export const defaults = {kicker: 'SECURITY BRIEF', lines: ['How prompt injection', '*leaks data.*'], note: 'Example walkthrough — illustrative only', foot: '', emphasis: [], ground: 'dark'};
 export function mount(el, props) {
   const p = {...defaults, ...props}, s = slide(el, p);
-  const rawLines = Array.isArray(p.lines) && p.lines.length ? p.lines : (p.headline ? String(p.headline).split('\n') : defaults.lines);
+  const rawLines = [].concat(p.lines ?? []).filter(Boolean);
   const maxLine = rawLines.reduce((m, ln) => Math.max(m, String(ln).replace(/\*/g, '').length), 1);
   const headSize = fit('x'.repeat(maxLine), s.w - 160, rawLines.length >= 4 ? 72 : rawLines.length >= 3 ? 84 : 98, 52, 0.56);
   const col = h(s.root, {left: 80, right: 80, top: s.mid, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: 26});
@@ -12,7 +12,7 @@ export function mount(el, props) {
   const head = h(col, {position: 'relative', fontSize: headSize, fontWeight: 800, lineHeight: 1.06, letterSpacing: '-.03em', color: s.ink, textWrap: 'balance', overflowWrap: 'break-word'});
   rawLines.forEach((ln, i) => {
     if (i > 0) head.appendChild(document.createElement('br'));
-    appendMarked(head, ln, s.accent);
+    appendMarked(head, ln, s.accent, p.emphasis);
   });
   const note = h(col, {position: 'relative', fontSize: 36, lineHeight: 1.3, color: s.dim, maxWidth: s.w - 160}, p.note || '');
   if (!p.note) note.style.display = 'none';

@@ -27,6 +27,8 @@ Source of truth: `theme.json` for colours and fonts, `kit.js` for dark slate pan
 - Scale of exposure: `leak-counter` (always labelled illustrative unless sourced).
 - Incident progression: `timeline-breach`.
 - Verdict stamp (`BLOCKED`, `PATCHED`, `EXPOSED`, `VERIFIED`): `badge-verdict`.
+- A leaked key that was caught: `secret-scan` (always redacted, never a real key).
+- Requests against a limit, or a brute-force attempt: `rate-limit-card`.
 - Closing security reminder: `cta-hardening`.
 - Title cards & text overlays: `text/headline-slam`, `text/statement`, `text/big-number`, `text/quote-card`, `text/end-card`, `text/keyword-slam`, `text/corner-labels`.
 

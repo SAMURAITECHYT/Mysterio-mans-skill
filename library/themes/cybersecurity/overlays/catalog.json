@@ -1,7 +1,7 @@
 {
  "id": "overlays",
  "title": "Overlays",
- "summary": "Twelve sharp SOC and threat-intelligence overlays for cybersecurity, AppSec, and privacy videos.",
+ "summary": "Fourteen sharp SOC and threat-intelligence overlays for cybersecurity, AppSec, and privacy videos.",
  "usage": "In a talking-head storyboard: {\"piece\": \"overlays/threat-alert\", \"start\": 2, \"end\": 5.4, \"props\": {...}}.",
  "groups": [
   "Alerts",
@@ -39,7 +39,7 @@
    "group": "Alerts",
    "piece": "overlays/vuln-score",
    "over": true,
-   "description": "Animated 0.0\u201310.0 CVSS risk ring. Props: label, score, rating, title, note, y."
+   "description": "Animated 0.0–10.0 CVSS risk ring. Props: label, score, rating, title, note, y."
   },
   {
    "id": "ioc-card",
@@ -108,31 +108,18 @@
   {
    "id": "secret-scan",
    "name": "Secret scan",
-   "file": "pieces/secret-scan.js",
    "group": "Alerts",
-   "duration": 3.2,
-   "description": "Redacted secret-detection finding panel showing file path, redacted key, and blocked status.",
-   "props": {
-    "label": "Secret scan",
-    "file": "config/example.env",
-    "finding": "API_KEY=[REDACTED]",
-    "status": "BLOCKED"
-   }
+   "description": "A found secret, redacted: file, finding, and outcome. Props: label, file, finding (never a real key), status, y.",
+   "piece": "overlays/secret-scan",
+   "over": true
   },
   {
    "id": "rate-limit-card",
    "name": "Rate limit card",
-   "file": "pieces/rate-limit-card.js",
    "group": "Alerts",
-   "duration": 3.4,
-   "description": "Animated sliding-window request counter with threshold colour coding (signal, amber, crimson).",
-   "props": {
-    "label": "Rate limit",
-    "endpoint": "POST /api/login",
-    "used": 88,
-    "limit": 100,
-    "note": "Example window \u2014 60s sliding bucket"
-   }
+   "description": "Request counter against its limit; green, amber from 65%, crimson from 85%. Props: label, endpoint, used, limit, note, y.",
+   "piece": "overlays/rate-limit-card",
+   "over": true
   }
  ]
 }
