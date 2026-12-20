@@ -1,4 +1,4 @@
-import {timed, ui, card, h, txt, pill, rawSvg, animateCard, ease, span, icon, C} from '../../kit.js';
+import {timed, ui, card, h, txt, fitText, pill, rawSvg, animateCard, ease, span, icon, C} from '../../kit.js';
 export const meta = {duration: 4.0, live: true};
 export const defaults = {at: 0, label: 'Protocol checklist', items: ['Check resting pulse', 'Review recent symptoms', 'Verify medication list'], y: 226};
 export function mount(el, props) {
@@ -11,7 +11,7 @@ export function mount(el, props) {
     const row = h(c, {left: 34, top: ry, width: 884, height: 52, borderRadius: 14, background: C.tint});
     const dot = h(row, {left: 16, top: 10, width: 32, height: 32, borderRadius: 16, background: C.emerald});
     rawSvg(dot, {left: 5, top: 5}, icon.check(22, {color: '#FFFFFF', sw: 3}));
-    txt(row, 64, 10, String(item), 29, {color: C.ink, fontWeight: 600, maxWidth: 800, overflow: 'hidden', textOverflow: 'ellipsis'});
+    fitText(txt(row, 64, 9, String(item), 29, {color: C.ink, fontWeight: 600}), 800, 36, 18);
     return {row, dot, cue: p.at + .35 + i * .45};
   });
   return {seek(t0) {

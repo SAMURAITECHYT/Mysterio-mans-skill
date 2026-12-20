@@ -2,7 +2,7 @@
  "id": "text",
  "title": "Text",
  "summary": "Calm title cards and text overlays built for healthcare and science storytelling.",
- "usage": "Title cards work from square (1000\u00d71000) to vertical (1080\u00d71920). Overlays sit in the safe top lane.",
+ "usage": "Title cards work from square (1000×1000) to vertical (1080×1920). Overlays sit in the safe top lane.",
  "groups": [
   "Title cards",
   "Overlays"
@@ -14,16 +14,7 @@
    "group": "Title cards",
    "piece": "text/headline-slam",
    "tall": true,
-   "description": "Kicker, bold headline, and supporting note. Props: kicker, headline, note, ground.",
-   "props": {
-    "kicker": "Health Brief",
-    "lines": [
-     "Clear steps for",
-     "*better sleep.*"
-    ],
-    "note": "Example explainer \u2014 general information only",
-    "ground": "dark"
-   }
+   "description": "Kicker, bold headline, and supporting note. Mark words with *asterisks*, or name them in emphasis, for the accent colour. Props: kicker, lines (a list), note, foot, emphasis, ground (dark|light)."
   },
   {
    "id": "statement",
@@ -31,13 +22,7 @@
    "group": "Title cards",
    "piece": "text/statement",
    "tall": true,
-   "description": "Single calm clinical statement with teal rule. Props: text, ground.",
-   "props": {
-    "statement": "Prevention starts long before symptoms appear.",
-    "tag": "",
-    "foot": "",
-    "ground": "dark"
-   }
+   "description": "Single calm clinical statement with teal rule; shrinks to fit. Mark words with *asterisks*, or name them in emphasis, for the accent colour. Props: statement, tag, foot, emphasis, ground."
   },
   {
    "id": "big-number",
@@ -45,13 +30,7 @@
    "group": "Title cards",
    "piece": "text/big-number",
    "tall": true,
-   "description": "Animated count-up figure with label and source note. Props: value, label, note, ground.",
-   "props": {
-    "value": "42",
-    "label": "example daily target (minutes)",
-    "note": "Example figure \u2014 illustrative only",
-    "ground": "dark"
-   }
+   "description": "Animated count-up figure with label and source note. Props: value, label, note, ground."
   },
   {
    "id": "quote-card",
@@ -59,7 +38,7 @@
    "group": "Title cards",
    "piece": "text/quote-card",
    "tall": true,
-   "description": "Clean quote with attribution. Props: quote, by, ground."
+   "description": "Clean quote with attribution. Props: quote, by, role, emphasis, ground."
   },
   {
    "id": "end-card",
@@ -67,16 +46,7 @@
    "group": "Title cards",
    "piece": "text/end-card",
    "tall": true,
-   "description": "Closing card with educational tag. Props: title, sub, tag, ground.",
-   "props": {
-    "lines": [
-     "Stay",
-     "*informed.*"
-    ],
-    "action": "Follow for clear, science-first explainers.",
-    "tag": "Educational content",
-    "ground": "dark"
-   }
+   "description": "Closing card: the last words, what to do next, and an optional tag such as \"Educational content\". Mark words with *asterisks*, or name them in emphasis, for the accent colour. Props: lines (a list), action, handle, tag, emphasis, ground."
   },
   {
    "id": "keyword-slam",
@@ -84,7 +54,7 @@
    "group": "Overlays",
    "piece": "text/keyword-slam",
    "over": true,
-   "description": "Bold clinical teal pill highlighting one word. Props: word, y."
+   "description": "Bold clinical teal pill highlighting one word or a short phrase. Props: word, y."
   },
   {
    "id": "corner-labels",
@@ -92,13 +62,7 @@
    "group": "Overlays",
    "piece": "text/corner-labels",
    "over": true,
-   "description": "Two quiet context pills in the top corners. Props: left, right, y.",
-   "props": {
-    "topLeft": "Health",
-    "topRight": "Example",
-    "bottomLeft": "",
-    "bottomRight": ""
-   }
+   "description": "Quiet context pills in the corners; an empty one is left out. Props: topLeft, topRight, bottomLeft, bottomRight, inset, top, bottom."
   }
  ]
 }

@@ -57,19 +57,31 @@ export function fit(text, maxWidth, baseSize, minSize = 36, ratio = 0.56) {
   const len = Math.max(1, String(text ?? '').length);
   return Math.max(minSize, Math.min(baseSize, Math.floor(maxWidth / (len * ratio))));
 }
-/** Renders plain text with optional *italic/accent* markers safely (no innerHTML). */
-export function appendMarked(node, text, accentColor) {
-  const parts = String(text ?? '').split(/(\*[^*]+\*)/g);
-  for (const part of parts) {
-    if (!part) continue;
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      const spanEl = document.createElement('span');
-      spanEl.textContent = part.slice(1, -1);
-      spanEl.style.color = accentColor;
-      node.appendChild(spanEl);
-    } else {
-      node.appendChild(document.createTextNode(part));
-    }
+/**
+ * Makes text fit a box: it wraps to `width`, then shrinks from its own size down to `min` until it is at most `height`
+ * tall. Long text is set smaller; it is never cut off with "…". Call it once the node is in the page.
+ */
+export function fitText(node, width, height, min = 20) {
+  set(node, {width: width - 1, whiteSpace: 'normal'}); // scrollWidth is a whole number: a pixel less here, so a word never misses by a fraction
+  for (let size = parseFloat(node.style.fontSize); size > min && (node.offsetHeight > height || node.scrollWidth > width - 1); size--) node.style.fontSize = `${size - 1}px`;
+  return set(node, {width, overflowWrap: 'anywhere'});
+}
+/** Sets a row of labels in one size: the smallest any of them needed. */
+export function sameSize(nodes) {
+  const size = Math.min(...nodes.map(node => parseFloat(node.style.fontSize)));
+  for (const node of nodes) node.style.fontSize = `${size}px`;
+}
+/** Sets plain text (never parsed as HTML); *marked* words and the words in `emphasis` take the accent colour. */
+export function appendMarked(node, text, accentColor, emphasis = []) {
+  const bare = word => word.toLowerCase().replace(/[^\p{L}\p{N}'%$]/gu, '');
+  const hot = new Set([].concat(emphasis ?? []).flatMap(words => String(words).split(/\s+/)).map(bare).filter(Boolean));
+  const add = (words, accented) => {
+    if (!accented) return node.appendChild(document.createTextNode(words));
+    h(node, {position: 'static', display: 'inline', color: accentColor}, words);
+  };
+  for (const part of String(text ?? '').split(/(\*[^*]+\*)/g)) {
+    if (part.length > 2 && part.startsWith('*') && part.endsWith('*')) add(part.slice(1, -1), true);
+    else for (const word of part.split(/(\s+)/)) if (word) add(word, hot.has(bare(word)));
   }
 }
 export function txt(parent, x, y, text, size, css = {}) {

@@ -26,6 +26,8 @@ Source of truth: `theme.json` for colours and fonts, `kit.js` for cards, shadows
 - Research summary or citation: `study-citation` (always keep `"Example"` / source note accurate).
 - Single percentage outcome: `stat-ring`.
 - Dosing or daily routine schedule: `medication-card`.
+- Progress toward a daily goal (cups, steps, sessions): `hydration-tracker`.
+- Upcoming visit and what to bring: `appointment-summary` (never a real patient's details).
 - Calm closing reminder: `cta-consult`.
 - Title cards & text overlays: `text/headline-slam`, `text/statement`, `text/big-number`, `text/quote-card`, `text/end-card`, `text/keyword-slam`, `text/corner-labels`.
 

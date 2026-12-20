@@ -1,7 +1,7 @@
 {
  "id": "overlays",
  "title": "Overlays",
- "summary": "Twelve calm clinical cards designed to sit above the speaker: vitals, checklists, ranges, alerts, care pathways, citations, and closing guidance.",
+ "summary": "Fourteen calm clinical cards designed to sit above the speaker: vitals, checklists, ranges, alerts, care pathways, citations, and closing guidance.",
  "usage": "In a talking-head storyboard: {\"piece\": \"overlays/vitals-strip\", \"start\": 2, \"end\": 5.5, \"props\": {...}}.",
  "groups": [
   "Clinical",
@@ -15,7 +15,7 @@
    "group": "Clinical",
    "piece": "overlays/patient-card",
    "over": true,
-   "description": "Summary card with label, headline, metric badge, and footnote. Props: label, title, metric, tone, sub, y."
+   "description": "Summary card with label, headline, metric badge, and footnote. Props: label, title, metric, tone (teal|blue|emerald|amber|coral), sub, y."
   },
   {
    "id": "vitals-strip",
@@ -39,7 +39,7 @@
    "group": "Data",
    "piece": "overlays/dosage-meter",
    "over": true,
-   "description": "Low / Optimal / High reference range bar with marker. Props: label, metric, value, position, note, y."
+   "description": "Low / Optimal / High reference range bar with marker; the value takes the colour of its zone. Props: label, metric, value, position (0 to 1; optimal is 0.26 to 0.74), note, y."
   },
   {
    "id": "risk-alert",
@@ -71,7 +71,7 @@
    "group": "Data",
    "piece": "overlays/lab-result",
    "over": true,
-   "description": "Biomarker readout with status badge and reference range. Props: test, value, status, range, tone, note, y."
+   "description": "Biomarker readout with status badge and reference range. Props: test, value, status, range, tone (normal|caution|critical: the colour of the value, so set it with the status), note, y."
   },
   {
    "id": "study-citation",
@@ -87,7 +87,7 @@
    "group": "Data",
    "piece": "overlays/stat-ring",
    "over": true,
-   "description": "Animated percentage progress ring. Props: label, percent, title, sub, tone, y."
+   "description": "Animated percentage progress ring. Props: label, percent, title, sub, tone (teal|blue|emerald|amber|coral), y."
   },
   {
    "id": "medication-card",
@@ -108,32 +108,18 @@
   {
    "id": "hydration-tracker",
    "name": "Hydration tracker",
-   "file": "pieces/hydration-tracker.js",
    "group": "Clinical",
-   "duration": 3.2,
-   "description": "Segmented daily goal bar for calm patient-education trackers (cups, steps, or sessions).",
-   "props": {
-    "label": "Daily goal",
-    "title": "Hydration log",
-    "current": 6,
-    "target": 8,
-    "unit": "cups",
-    "note": "Example tracker \u2014 adjust to your needs"
-   }
+   "description": "Progress bar for a daily goal (cups, steps, or sessions). Props: label, title, current, target, unit, note, y.",
+   "piece": "overlays/hydration-tracker",
+   "over": true
   },
   {
    "id": "appointment-summary",
    "name": "Appointment summary",
-   "file": "pieces/appointment-summary.js",
    "group": "Clinical",
-   "duration": 3.2,
-   "description": "Compact clinical visit summary card showing specialty, example date, and next step.",
-   "props": {
-    "label": "Visit summary",
-    "specialty": "Primary care follow-up",
-    "date": "Example date",
-    "nextStep": "Bring your updated question list"
-   }
+   "description": "Visit summary card: specialty, date, and next step. Props: label, specialty, date, nextStep, y.",
+   "piece": "overlays/appointment-summary",
+   "over": true
   }
  ]
 }

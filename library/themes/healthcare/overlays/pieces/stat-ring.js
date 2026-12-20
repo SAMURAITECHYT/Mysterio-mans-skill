@@ -1,4 +1,4 @@
-import {timed, ui, card, txt, pill, rawSvg, animateCard, ease, span, toneColor, C, MONO} from '../../kit.js';
+import {timed, ui, card, h, txt, fitText, pill, rawSvg, animateCard, ease, span, toneColor, C, MONO} from '../../kit.js';
 export const meta = {duration: 3.4, live: true};
 export const defaults = {at: 0, label: 'Outcome', percent: 84, title: 'Followed the protocol', sub: 'Example figure', tone: 'teal', y: 230};
 export function mount(el, props) {
@@ -10,8 +10,9 @@ export function mount(el, props) {
   const arc = ring.querySelector('#arc');
   const num = txt(c, 36, 88, '0%', 38, {fontWeight: 700, fontFamily: MONO, color: C.ink, width: 160, textAlign: 'center'});
   pill(c, 232, 38, p.label, {bg: tone.bg, color: tone.fg, size: 22});
-  txt(c, 232, 92, p.title, 42, {fontWeight: 700, color: C.ink, maxWidth: 680, overflow: 'hidden', textOverflow: 'ellipsis'});
-  txt(c, 232, 150, p.sub, 26, {color: C.dim});
+  const col = h(c, {left: 232, top: 90, width: 686, display: 'flex', flexDirection: 'column', gap: 8});
+  fitText(h(col, {position: 'relative', fontSize: 42, fontWeight: 700, lineHeight: 1.15, color: C.ink}, p.title), 686, 76, 26);
+  fitText(h(col, {position: 'relative', fontSize: 26, lineHeight: 1.2, color: C.dim}, p.sub), 686, 32, 20);
   return {seek(t0) {
     const T = p.at + t0;
     animateCard(c, T, p);
