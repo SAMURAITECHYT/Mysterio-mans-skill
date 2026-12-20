@@ -81,9 +81,19 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
 
   const planFile = join(edit, 'showcase-plan.json'), source = join(edit, 'showcase.mp4');
   const thumbFrom = spec.clip ? [resolve(spec.clip), Number(spec.thumb_at ?? .3)] : [items[0].video, .3];
+  // The clip attached in the chat is the item's own footage before the effect: its "clip" (a still at "clip_at", default
+  // its "from" + 0.3 s), else the spec's one "clip" for every item, else a still of the item's result. One clip shown for
+  // results made from other footage would not match what the chat then returns.
+  const thumbs = spec.items.map((it, i) => {
+    const own = it.clip && resolve(it.clip);
+    if (it.clip && !existsSync(own)) throw Error(`Item ${i + 1} (${it.name}): no clip at ${own}. "clip" is the footage before the effect, shown attached in the chat.`);
+    const [video, at] = own ? [own, Number(it.clip_at ?? Number(it.from ?? 0) + .3)] : spec.clip ? thumbFrom : [items[i].video, .3];
+    return {video, at, out: join(dir, 'thumbs', `${i + 1}.jpg`)};
+  });
+  mkdirSync(join(dir, 'thumbs'), {recursive: true});
   const tiles = cta ? [...items.map(it => ({video: it.video, at: it.tile_at ?? it.length * .5})), ...extra]
     .map((x, i) => ({video: x.video, at: x.at, out: join(dir, 'tiles', `${i + 1}.jpg`)})) : [];
-  writeFileSync(planFile, JSON.stringify({items: plan, total, card: [CARD.width, CARD.height], thumb_from: thumbFrom, music, tiles}, null, 1));
+  writeFileSync(planFile, JSON.stringify({items: plan, total, card: [CARD.width, CARD.height], thumb_from: thumbFrom, thumbs, music, tiles}, null, 1));
   console.log(`Assembling ${items.length} items, ${total.toFixed(2)} s ...`);
   run(python(), [join(templateDir, 'assemble.py'), planFile, source, join(dir, 'thumb.jpg')], 'Assembling the footage');
 
@@ -91,7 +101,7 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
   const words = join(edit, 'no-words.json'); writeFileSync(words, JSON.stringify({words: []}));
   run('node', [join(root, 'pipeline/footage.mjs'), project, source, words, '--uncut'], 'Preparing the footage');   // already-edited results (no raw take to cut); its starter storyboard is replaced below
 
-  const thumb = `/projects/${project}/thumb.jpg`, commandDesc = spec.command_desc ?? 'video effects for your clips';
+  const thumbOf = i => `/projects/${project}/thumbs/${i + 1}.jpg`, commandDesc = spec.command_desc ?? 'video effects for your clips';
   const quiet = music ? -6 : 0;                                                     // sound effects sit under the music
   const keys = Number(spec.keys_gain ?? -10);                                        // typing (key_run) is heard over the music
   const stampOn = spec.stamp === false ? () => false : spec.stamp === 'all' ? () => true : i => i === 0;
@@ -101,9 +111,9 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
     layouts.push({at: r3(s.tc), ...CARD, shadow: 0, border: 0, ramp: 0, backdrop: '#262624', face: [.5, .45]});
     layouts.push({at: r3(s.tg), to: 'full', ramp: T.grow, ease: 'smooth'});
     overlays.push({piece: 'overlays/composer', start: r3(s.t0), end: r3(s.tc),   // full frame: it paints the app over the (black) footage
-      props: {command, commandDesc, name: it.name, desc: it.desc ?? '', thumb, ...(s.hold ? {menu, hold: s.hold} : {}), ...(s.pace !== 1 ? {pace: s.pace} : {})}});
+      props: {command, commandDesc, name: it.name, desc: it.desc ?? '', thumb: thumbOf(i), ...(s.hold ? {menu, hold: s.hold} : {}), ...(s.pace !== 1 ? {pace: s.pace} : {})}});
     overlays.push({piece: 'overlays/chat', start: r3(s.tc), end: r3(s.tf), behind: true,
-      props: {command: `${command} ${it.name}`, name: it.name, thumb, label: it.label ?? 'SPED UP'}});
+      props: {command: `${command} ${it.name}`, name: it.name, thumb: thumbOf(i), label: it.label ?? 'SPED UP'}});
     if (stampOn(i)) overlays.push({piece: 'overlays/stamp', start: r3(s.tf), end: r3(s.t1), props: {text: spec.stamp_text ?? 'Edited by Claude', y: 1615}});
     if (spec.sfx !== false) sounds.push({name: 'key_run', at: r3(s.ts + s.hold), gain: keys + quiet}, {name: 'pop', at: r3(s.send), gain: -14 + quiet},
       {name: 'whoosh', at: r3(Math.max(0, s.tg - .12)), gain: -16 + quiet});

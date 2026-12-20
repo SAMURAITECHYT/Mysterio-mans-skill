@@ -29,7 +29,7 @@ npm run make my-showcase -- --scale 1                               # -> project
 |---|---|
 | `command` | The slash command typed each time (default `/effects`) |
 | `command_desc` | The autocomplete line under it |
-| `clip` | Optional: the attached clip shown as the thumbnail (default: a frame of the first result) |
+| `clip` | Optional: the attached clip shown as the thumbnail for every item, when every result was made from the same footage (default: a frame of each item's own result). Results made from different clips give each item its own `clip` instead |
 | `items` | One per result, in order (see below) |
 | `end_hold` | Extra seconds on the last result (default 0.3) |
 | `sfx` | `false` turns the sounds off |
@@ -42,7 +42,7 @@ npm run make my-showcase -- --scale 1                               # -> project
 | `cta` | `{keyword, greeting, reply, title, subtitle, more, extra, hold}`: the comment-keyword ending; `more` = how many results are not in the video; `extra` = `[{name, video, at}]`, more results shown only as tiles in the end grid (a still from `video` at `at` s), so the grid looks as big as the library (up to 29 tiles in all) |
 | `outro` | `{title, steps, note, hold}`: a closing how-to screen (`overlays/setup-steps`): a title, numbered steps landing one by one (words in "double quotes" show in orange) and one closing line; `hold` seconds on screen (default 6.5). Comes after the `cta` ending when both are set |
 
-Per item: `name` (typed after the command), `desc` (the autocomplete line), the result as `video` (any file) or `project` (a made project: its `out/cut.mp4`), `from` / `to` (seconds: show only that stretch of a longer video, such as one effect out of a finished reel; about 3 s works best), `full` (seconds shown full screen at the end, default 0.85; 1.4+ for long effects) and `label` (default SPED UP) and `tile_at` (seconds into the result for its end-card tile, default the middle) and `sounds` (`[{name, at, gain}]`, `at` in seconds of the result: e.g. a `key_run` where the result shows typing; it plays when that moment is on screen, sped up in the card or full screen).
+Per item: `name` (typed after the command), `desc` (the autocomplete line), `clip` (the item's footage before the effect, shown attached in the chat, so the clip sent matches the result that comes back; a still at `clip_at` s, default `from` + 0.3), the result as `video` (any file) or `project` (a made project: its `out/cut.mp4`), `from` / `to` (seconds: show only that stretch of a longer video, such as one effect out of a finished reel; about 3 s works best), `full` (seconds shown full screen at the end, default 0.85; 1.4+ for long effects) and `label` (default SPED UP) and `tile_at` (seconds into the result for its end-card tile, default the middle) and `sounds` (`[{name, at, gain}]`, `at` in seconds of the result: e.g. a `key_run` where the result shows typing; it plays when that moment is on screen, sped up in the card or full screen).
 
 The example cuts five 3-second moments out of the finished reels in `gallery/reels/` with `from` / `to`. To show your own results, make each one as a project and list it with `"project"`, or point `video` at any file.
 
