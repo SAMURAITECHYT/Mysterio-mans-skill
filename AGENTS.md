@@ -13,6 +13,24 @@ what the viewer sees at each moment, as much as they asked for, and fill in the 
 the cut from the start and shows each scene as it arrives: go straight on, and look nothing up in between. When every scene
 is in, wait for the user's notes with `contentskills_watch_notes` while the effects are drawn, then send the link and stop.
 The video is made when the user clicks "Make the video" there; only they can. The rest of this file is not needed for that.
+The one exception: they also gave a video, picture or link whose look they love. That one is never the clip to edit. Study it
+first (playbook `make-video`, "A brand new user"), then make the call above with its look in the fields.
+
+**Asked only to "make a video" or "edit a video", by someone new?** They may have no idea what you need, so help them
+start. Call `contentskills_get_settings`: for someone brand new its `next` holds your first reply, which is this. Then stop:
+
+> Happy to! Two quick things:
+>
+> 1. **What is your video about?** One line is enough, like "3 ways to save money on groceries". Or, if you filmed yourself talking, drop that video in here and I will edit it.
+> 2. **Have you seen a video you love the look of?** You can skip this one. Drop it in here, or a screenshot of it. I will study how it was made and give yours the same style. It makes the first try much better.
+>
+> Not sure? Say "you pick" and I will choose for you.
+
+For "edit a video", 1 is: "**Which video?** Drop it in here, or tell me its file name." If they already said what it is about,
+ask only 2. Say it in their language, once, and add no other question. A clip they have already given is never held up by it.
+**No `contentskills_…` tools?** ContentSkills is not running yet. Do not send them away to set it up: if `.pipeline/.tools`
+exists, start it (Part 1, steps 4 and 5); if not, do Part 1 for them, and give them this reply first, so that they can answer
+while it downloads.
 
 It has two parts, for two different jobs:
 
@@ -62,8 +80,10 @@ It runs on their own computer, in one window: no Docker, no account, nothing to 
    a role or skip this step. If they give values, change those fields in `settings.me`, then pass `me`, `audio`,
    `captions` and `voice` from `settings` as `own` to `contentskills_update_settings`, so their other preferences are
    kept. Leave `style` out: it is not a setting, and the save is refused with it.
-7. **Tell the user**: "It is ready. Open http://localhost:3000 to see your videos. Ask me for a video whenever you
-   like: 'make a 30-second video about …', or give me a clip of you talking."
+7. **Tell the user**: "It is ready. Your videos will show up at http://localhost:3000. Let's make your first one! Tell me
+   what it is about, or drop in a video of you talking. And if you have seen a video you love the look of, drop that in
+   too, or a screenshot of it: I will study how it was made and give yours the same style." If they have already told
+   you, go straight on to their video.
 
 **"Open my studio" / "open my dashboard"**: if `http://localhost:3000` does not answer, run `npm start` in the
 background again, then give them the address. Their videos, uploads and settings are kept in `.data/` between runs.

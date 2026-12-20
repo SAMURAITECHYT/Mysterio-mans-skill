@@ -42,8 +42,10 @@ The user may never have used a terminal: run every command for them, and say in 
    `it-IT`), run `npm run setup -- --multilingual` once so the offline voice files are ready before their first video
    (`npm start` saves `me.language` in the web app database rather than `settings/user.json`, so plain `npm run setup`
    does not see it automatically).
-8. Tell the user to open `http://localhost:3000`, and that they can now say things like "make a faceless video about
-   …" or "edit this video".
+8. Tell the user it is ready, that their videos will show up at `http://localhost:3000`, and help them start the first
+   one: they can say what it is about, or drop in a video of themselves talking. If they have seen a video they love the
+   look of, they can drop that in too, or a screenshot of it, and you will study how it was made and give theirs the same
+   style. If they have already told you, go straight on to their video.
 
 **A ContentSkills that someone else hosts** (the user gives you its address, or has an account on one): nothing is
 installed. Add its MCP address to your client; the first tool call opens the web app in the user's browser to sign in

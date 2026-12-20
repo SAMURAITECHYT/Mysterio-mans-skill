@@ -90,8 +90,8 @@ export function Projects() {
           <Stack gap="xs">
             <Text fw={700}>No videos yet</Text>
             <Text size="sm" c="dimmed">
-              Videos are made by your coding agent. Connect it to ContentSkills, then ask it for a video: it will write a
-              storyboard and send you a link to review.
+              Videos are made by your coding agent. Connect it to ContentSkills, then tell it “make a video”. It asks what
+              your video is about, and you can show it a video you love the look of: yours gets the same style.
             </Text>
             <Group gap="sm">
               <Button component={Link} href="/settings" size="compact-md">
