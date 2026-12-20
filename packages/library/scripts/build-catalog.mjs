@@ -172,6 +172,9 @@ const SKILLS = [
   // One walkthrough per platform for a beginner, each running the skills above in order.
   ['automate-instagram', 'writing'], ['automate-youtube', 'writing'], ['automate-linkedin', 'writing'], ['automate-facebook', 'writing'], ['automate-twitter', 'writing'],
 ];
+// Not in the list, so not served by the service: edit-first-draft, sound-design and apply-graphics. They drive the
+// Borumi desktop editor on the author's own machine, which the service cannot do; they reach people through the
+// plugin and the repository.
 // A skill's scripts are run by the worker (the carousel renderer), not read by an agent: they are not served.
 const SKIP_FILES = /^scripts\//;
 // This repository's own skills/ and docs/: the open-source ones rewritten for this service. Each is used when it is
