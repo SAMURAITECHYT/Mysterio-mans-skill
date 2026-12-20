@@ -1,0 +1,125 @@
+{
+ "id": "overlays",
+ "title": "Overlays",
+ "summary": "Fourteen sharp SOC and threat-intelligence overlays for cybersecurity, AppSec, and privacy videos.",
+ "usage": "In a talking-head storyboard: {\"piece\": \"overlays/threat-alert\", \"start\": 2, \"end\": 5.4, \"props\": {...}}.",
+ "groups": [
+  "Alerts",
+  "Architecture",
+  "Defense"
+ ],
+ "items": [
+  {
+   "id": "threat-alert",
+   "name": "Threat alert",
+   "group": "Alerts",
+   "piece": "overlays/threat-alert",
+   "over": true,
+   "description": "Severity banner with CVE/incident ID and summary. Props: severity, id, title, detail, y."
+  },
+  {
+   "id": "kill-chain",
+   "name": "Kill chain",
+   "group": "Alerts",
+   "piece": "overlays/kill-chain",
+   "over": true,
+   "description": "Horizontal attack-stage progression bar. Props: label, stages, active, y."
+  },
+  {
+   "id": "terminal-cmd",
+   "name": "Terminal command",
+   "group": "Defense",
+   "piece": "overlays/terminal-cmd",
+   "over": true,
+   "description": "Sanitized monospace command and output card. Props: title, command, output, ok, y."
+  },
+  {
+   "id": "vuln-score",
+   "name": "CVSS gauge",
+   "group": "Alerts",
+   "piece": "overlays/vuln-score",
+   "over": true,
+   "description": "Animated 0.0–10.0 CVSS risk ring. Props: label, score, rating, title, note, y."
+  },
+  {
+   "id": "ioc-card",
+   "name": "IOC card",
+   "group": "Alerts",
+   "piece": "overlays/ioc-card",
+   "over": true,
+   "description": "Placeholder indicator-of-compromise card. Props: kind, value, note, y."
+  },
+  {
+   "id": "permission-diff",
+   "name": "Permission diff",
+   "group": "Defense",
+   "piece": "overlays/permission-diff",
+   "over": true,
+   "description": "Over-privileged vs least-privilege matrix. Props: badTitle, badItem, goodTitle, goodItem, y."
+  },
+  {
+   "id": "mitigation-list",
+   "name": "Mitigation list",
+   "group": "Defense",
+   "piece": "overlays/mitigation-list",
+   "over": true,
+   "description": "Animated defensive checklist with shield icons. Props: label, items, y."
+  },
+  {
+   "id": "packet-flow",
+   "name": "Packet flow",
+   "group": "Architecture",
+   "piece": "overlays/packet-flow",
+   "over": true,
+   "description": "Animated trust-boundary request flow diagram. Props: label, nodes, y."
+  },
+  {
+   "id": "leak-counter",
+   "name": "Leak counter",
+   "group": "Alerts",
+   "piece": "overlays/leak-counter",
+   "over": true,
+   "description": "Animated monospace count-up metric. Props: label, count, unit, note, y."
+  },
+  {
+   "id": "timeline-breach",
+   "name": "Incident timeline",
+   "group": "Architecture",
+   "piece": "overlays/timeline-breach",
+   "over": true,
+   "description": "Vertical T+0 incident response timeline. Props: label, events, y."
+  },
+  {
+   "id": "badge-verdict",
+   "name": "Verdict badge",
+   "group": "Defense",
+   "piece": "overlays/badge-verdict",
+   "over": true,
+   "description": "Tactical stamp: BLOCKED, PATCHED, EXPOSED, VERIFIED. Props: verdict, sub, tone, y."
+  },
+  {
+   "id": "cta-hardening",
+   "name": "Hardening CTA",
+   "group": "Defense",
+   "piece": "overlays/cta-hardening",
+   "over": true,
+   "description": "Closing security checklist CTA card. Props: title, sub, y."
+  },
+  {
+   "id": "secret-scan",
+   "name": "Secret scan",
+   "group": "Alerts",
+   "description": "A found secret, redacted: file, finding, and outcome. Props: label, file, finding (never a real key), status, y.",
+   "piece": "overlays/secret-scan",
+   "over": true
+  },
+  {
+   "id": "rate-limit-card",
+   "name": "Rate limit card",
+   "group": "Alerts",
+   "description": "Request counter against its limit; green, amber from 65%, crimson from 85%. Props: label, endpoint, used, limit, note, y.",
+   "piece": "overlays/rate-limit-card",
+   "over": true
+  }
+ ]
+}

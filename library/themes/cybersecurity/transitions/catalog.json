@@ -1,0 +1,13 @@
+{
+ "id": "transitions",
+ "title": "Transitions",
+ "summary": "Four tactical transitions for incident reports, SOC breakdowns, and technical explainers.",
+ "usage": "In a storyboard: {\"transition\": {\"name\": \"scan_wipe\", \"seconds\": 0.35}}.",
+ "groups": ["Wipe", "Tactical"],
+ "items": [
+  {"id": "scan_wipe", "name": "Scan wipe", "group": "Wipe", "description": "Horizontal emerald scan bar revealing the next scene."},
+  {"id": "matrix_dissolve", "name": "Matrix dissolve", "group": "Tactical", "description": "Deterministic cell grid dissolve across the frame."},
+  {"id": "signal_dip", "name": "Signal dip", "group": "Tactical", "description": "Brief obsidian dip between chapters."},
+  {"id": "punch_zoom", "name": "Punch zoom", "group": "Tactical", "description": "Crisp snap zoom push into the next beat."}
+ ]
+}

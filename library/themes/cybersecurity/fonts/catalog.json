@@ -1,0 +1,36 @@
+{
+ "id": "fonts",
+ "title": "Fonts",
+ "summary": "One neutral sans (Inter) for headlines, cards, and captions, and one monospace (JetBrains Mono) for IOCs, hashes, logs, and badges \u2014 both bundled under OFL-1.1.",
+ "usage": "In a piece: BODY (Inter) and MONO (JetBrains Mono) from kit.js; F.body and F.mono are the bundled faces by name.",
+ "groups": [
+  "Sans",
+  "Mono"
+ ],
+ "items": [
+  {
+   "id": "inter",
+   "family": "Inter",
+   "file": "files/Inter-Variable.ttf",
+   "group": "Sans",
+   "weights": [
+    100,
+    900
+   ],
+   "note": "Headlines, panel titles, body copy, and captions.",
+   "license": "OFL-1.1"
+  },
+  {
+   "id": "jetbrains-mono",
+   "family": "JetBrains Mono",
+   "file": "files/JetBrainsMono-Variable.ttf",
+   "group": "Mono",
+   "weights": [
+    100,
+    800
+   ],
+   "note": "IOCs, hashes, timestamps, endpoints, logs, and severity badges.",
+   "license": "OFL-1.1"
+  }
+ ]
+}
