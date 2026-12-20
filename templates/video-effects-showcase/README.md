@@ -4,7 +4,7 @@ The Claude app (Code tab) running a slash command on your clip, item after item.
 
 Per item:
 
-1. The composer with your clip attached. `/ef...` autocompletes to `/effects`, the item name is typed (autocomplete again), and it sends. 0.95 s.
+1. The composer with your clip attached. `/effects` and the item name are typed one letter at a time, a letter every 0.04 s (autocomplete shows each), and it sends 0.15 s after the last letter: about 1 s for a short name.
 2. The chat: your command as a pill, the spinning Claude spark with "Editing with <name>..." and SPED UP. The result reveals inside a card: a dim grid of pixels in blacklight colours (indigo, electric blue, violet, magenta), each popping on its own random beat, with little pixel mushrooms (magenta, coral, neon-green caps) popping up in it; the dots take the picture's colours, grow, and resolve into the result. Sped up to fit 1.2 s.
 3. The card grows to full screen (0.1 s) and the result's ending plays at real speed (`full`, 0.85 s). Hard cut to the next item.
 
@@ -36,7 +36,7 @@ npm run make my-showcase -- --scale 1                               # -> project
 | `keys_gain` | Loudness of the typing sounds in dB (default -10, so they are heard over the music) |
 | `music` | `{file, start, gain, snap}`: soundtrack; zooms and cuts snap to its beats (`snap: false` to keep the fixed timing). Use a track you have the rights to; `example-music.wav` is original and synthesized (`make_example_music.py`) |
 | `menu` | The slash-command list on the first item, `[[command, description], ...]`; `false` for none |
-| `card` | Seconds the result works inside the chat card before filling the screen (default 1.2; 1.3 gives a tight 3.35 s item: 0.95 s typing, 1.3 s card + 0.1 s grow, 1.0 s full = 3.35 s per item, with `menu: false`, `first_pace: 1`, `music.snap: false`). A result shorter than card + full plays once at real speed and ends on its last frame |
+| `card` | Seconds the result works inside the chat card before filling the screen (default 1.2; 1.3 gives a tight item: about 1 s typing, 1.3 s card + 0.1 s grow, 1.0 s full, with `menu: false`, `first_pace: 1`, `music.snap: false`). A result shorter than card + full plays once at real speed and ends on its last frame |
 | `menu_hold` / `first_pace` | How long the first item's slash-command list stays up (default 0.55 s) and how much slower its typing is (default 1.6x), so the opening is not rushed |
 | `stamp` / `stamp_text` | `first` (default), `all` or `false`; the pill text (default "Edited by Claude") |
 | `cta` | `{keyword, greeting, reply, title, subtitle, more, hold}`: the comment-keyword ending; `more` = how many results are not in the video |

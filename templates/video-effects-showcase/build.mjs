@@ -1,5 +1,5 @@
 // video-effects-showcase: the Claude app running a slash command on your clip, item after item.
-// Per item: composer types "/effects <name>" and sends (0.95 s) -> the result reveals in a chat card, sped up (1.2 s)
+// Per item: composer types "/effects <name>" a letter at a time and sends (about 1 s) -> the result reveals in a chat card, sped up (1.2 s)
 // -> the card grows to full screen (0.1 s) -> the result's ending at real speed (`full`, 0.85 s) -> hard cut.
 // With "music": the track is the audio and every full-screen moment and every cut lands on a beat.
 // With "cta": a "comment <keyword>" ending (new chat, keyword typed and sent, Claude's reply, a grid of every result).
@@ -8,7 +8,10 @@ import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const T = {compose: .15, type: .8, card: 1.2, grow: .1, full: .85, menu: .55, pace: 1.6, greet: .95, end: 3.2};   // menu, pace: the first item opens slower
+const T = {compose: .15, card: 1.2, grow: .1, full: .85, menu: .55, pace: 1.6, greet: .95, end: 3.2};   // menu, pace: the first item opens slower
+// When the composer sends: a letter every 0.04 s, the send 0.15 s after the last one. Keep in step with STEP, SEND and
+// typeTime in library/ui/claude/overlays/pieces/composer.js.
+const typeTime = (cmd, name) => (`${cmd} ${name}`.length - 1) * .04 + .15;
 const duration = f => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString());
 const r3 = x => +x.toFixed(3);
 
@@ -59,7 +62,7 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
     const first = i === 0, hold = first && menu ? Number(spec.menu_hold ?? T.menu) : 0, pace = first ? Number(spec.first_pace ?? T.pace) : 1, last = i === items.length - 1;
     const want = Number(it.full ?? T.full) + (last && !cta ? Number(spec.end_hold ?? .3) : 0);
     const s = {video: it.video, hold, pace, t0: t, ts: t + T.compose};
-    s.tc = s.ts + T.type * pace + hold;
+    s.send = s.ts + typeTime(command, it.name) * pace + hold; s.tc = s.send + .05;
     const card = Number(spec.card ?? T.card);   // seconds the result works in the chat card before it fills the screen
     const tf = snap(beats, s.tc + card + T.grow, s.tc + Math.min(.85, card) + T.grow, s.tc + Math.max(1.7, card) + T.grow);   // full screen lands on a beat
     s.tg = tf - T.grow; s.tf = tf;
@@ -95,7 +98,7 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
     overlays.push({piece: 'overlays/chat', start: r3(s.tc), end: r3(s.tf), behind: true,
       props: {command: `${command} ${it.name}`, name: it.name, thumb, label: it.label ?? 'SPED UP'}});
     if (stampOn(i)) overlays.push({piece: 'overlays/stamp', start: r3(s.tf), end: r3(s.t1), props: {text: spec.stamp_text ?? 'Edited by Claude', y: 1615}});
-    if (spec.sfx !== false) sounds.push({name: 'key_run', at: r3(s.ts + s.hold), gain: keys + quiet}, {name: 'pop', at: r3(s.ts + s.hold + .75 * s.pace), gain: -14 + quiet},
+    if (spec.sfx !== false) sounds.push({name: 'key_run', at: r3(s.ts + s.hold), gain: keys + quiet}, {name: 'pop', at: r3(s.send), gain: -14 + quiet},
       {name: 'whoosh', at: r3(Math.max(0, s.tg - .12)), gain: -16 + quiet});
     // an item's own sounds ("sounds": [{name, at, gain}], `at` in seconds of its clip): placed where that moment of
     // the clip is on screen, following assemble.py's timing (sped up in the chat card, then real speed full screen)
