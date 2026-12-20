@@ -49,5 +49,6 @@ The example cuts five 3-second moments out of the finished reels in `gallery/ree
 ## How it is built
 
 - `build.mjs` schedules the items, then `assemble.py` writes one picture track: black under the composer, the result sped up with the reveal baked in, then the ending at real speed.
-- The storyboard (UI kit `ui/claude`, in `library/ui/claude/`) puts `overlays/composer` over the footage while typing, `overlays/chat` behind the clip while it works, and a card layout (x 30, y 545, 632 x 1125) that ramps to `full`.
+- The storyboard (UI kit `ui/claude`, in `library/ui/claude/`) puts `overlays/composer` over the footage while typing, `overlays/chat` behind the clip while it works, and a card layout (`CARD` in the kit's `ui.js`: x 72, y 508, 666 x 1184) that ramps to `full`.
+- It reads as a recording of a 9:16 phone: the top bar at the top, the keyboard or the reply bar at the bottom, the app across the width. Taller phones zoom the video to fill the height and trim its sides (56 px each in Instagram on an iPhone), so the keys, the composer, the chat and the ending stay inside x 64 to 1016 (`left` / `right` in `library/_shared/safe-zone.json`); only plain background and the full-screen results reach the edges. As with any screen recording, the app's own caption and buttons sit over the keyboard.
 - Change timing in `build.mjs` (`T`), the app's look in `library/ui/claude/`.

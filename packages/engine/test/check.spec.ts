@@ -232,6 +232,20 @@ describe('what the checker catches', () => {
     expect(check(story).problems.some((problem) => problem.includes("under the app's top bar"))).toBe(true);
   });
 
+  it('refuses a footage overlay at the edge of the frame, not one that only starts left of the margin', () => {
+    const story = copy(talkingHead) as Storyboard;
+    story.footage.uncut = true;
+    delete story.overlays[0].cutaway;
+    delete story.overlays[0].behind;
+    const offTheSide = (x: number, width: number) => {
+      story.overlays[0].region = { x, y: 300, width, height: 300 };
+      return check(story).problems.some((problem) => problem.includes('runs off the side margin (x 64 to 1016)'));
+    };
+    expect(offTheSide(20, 1040)).toBe(false);
+    expect(offTheSide(0, 600)).toBe(true);
+    expect(offTheSide(480, 600)).toBe(true);
+  });
+
   it('holds a plan to completeness and variety', () => {
     const story = { ...copy(faceless), plan: 'plan.json' } as Storyboard;
     delete story.visuals; // the example is text-led on purpose, which waives variety

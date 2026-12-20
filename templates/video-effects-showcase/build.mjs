@@ -6,9 +6,9 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 const T = {compose: .15, type: .8, card: 1.2, grow: .1, full: .85, menu: .55, pace: 1.6, greet: .95, end: 3.2};   // menu, pace: the first item opens slower
-const CARD = {x: 30, y: 545, width: 632, height: 1125, radius: 30};
 const duration = f => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString());
 const r3 = x => +x.toFixed(3);
 
@@ -20,6 +20,7 @@ function snap(beats, want, lo, hi) {
 }
 
 export default async function build({spec, resolve, dir, project, root, run, python, templateDir}) {
+  const {CARD} = await import(pathToFileURL(join(root, 'library/ui/claude/ui.js')).href);   // where the chat draws the result's card: the kit's own numbers
   const command = spec.command ?? '/effects';
   if (!Array.isArray(spec.items) || !spec.items.length) throw Error('The spec needs "items": [{"name", "desc", "video" | "project"}, ...]');
   const edit = join(dir, 'edit'); mkdirSync(join(edit, 'items'), {recursive: true}); mkdirSync(join(dir, 'tiles'), {recursive: true});
@@ -72,7 +73,7 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
   const planFile = join(edit, 'showcase-plan.json'), source = join(edit, 'showcase.mp4');
   const thumbFrom = spec.clip ? [resolve(spec.clip), Number(spec.thumb_at ?? .3)] : [items[0].video, .3];
   const tiles = cta ? items.map((it, i) => ({video: it.video, at: it.tile_at ?? it.length * .5, out: join(dir, 'tiles', `${i + 1}.jpg`)})) : [];
-  writeFileSync(planFile, JSON.stringify({items: plan, total, thumb_from: thumbFrom, music, tiles}, null, 1));
+  writeFileSync(planFile, JSON.stringify({items: plan, total, card: [CARD.width, CARD.height], thumb_from: thumbFrom, music, tiles}, null, 1));
   console.log(`Assembling ${items.length} items, ${total.toFixed(2)} s ...`);
   run(python(), [join(templateDir, 'assemble.py'), planFile, source, join(dir, 'thumb.jpg')], 'Assembling the footage');
 
@@ -93,7 +94,7 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
       props: {command, commandDesc, name: it.name, desc: it.desc ?? '', thumb, ...(s.hold ? {menu, hold: s.hold} : {}), ...(s.pace !== 1 ? {pace: s.pace} : {})}});
     overlays.push({piece: 'overlays/chat', start: r3(s.tc), end: r3(s.tf), behind: true,
       props: {command: `${command} ${it.name}`, name: it.name, thumb, label: it.label ?? 'SPED UP'}});
-    if (stampOn(i)) overlays.push({piece: 'overlays/stamp', start: r3(s.tf), end: r3(s.t1), props: {text: spec.stamp_text ?? 'Edited by Claude', y: 1640}});
+    if (stampOn(i)) overlays.push({piece: 'overlays/stamp', start: r3(s.tf), end: r3(s.t1), props: {text: spec.stamp_text ?? 'Edited by Claude', y: 1615}});
     if (spec.sfx !== false) sounds.push({name: 'key_run', at: r3(s.ts + s.hold), gain: keys + quiet}, {name: 'pop', at: r3(s.ts + s.hold + .75 * s.pace), gain: -14 + quiet},
       {name: 'whoosh', at: r3(Math.max(0, s.tg - .12)), gain: -16 + quiet});
     // an item's own sounds ("sounds": [{name, at, gain}], `at` in seconds of its clip): placed where that moment of

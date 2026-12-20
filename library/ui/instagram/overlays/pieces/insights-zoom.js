@@ -51,6 +51,8 @@ export function mount(el, props = defaults) {
   const x0s = w * .5, x1s = w - pad, yb = hh * .82, yt = hh * .2;
   const pts = SPARK.map((v, i) => [x0s + (x1s - x0s) * i / (SPARK.length - 1), yb - (yb - yt) * v]);
   const life = p.life ?? meta.duration;
+  // pushed in, the card stays between the side margins (or where it was placed, when that is further out)
+  const lo = Math.min(p.x, SAFE.left), hi = Math.max(p.x + w, SAFE.right), fits = w * p.push <= hi - lo;
   return {
     seek(t) {
       live.replaceChildren();
@@ -70,8 +72,9 @@ export function mount(el, props = defaults) {
       // slide in from the left, then push in on the top row
       const kin = easeOut(t / .35), zin = easeInOut((t - .45) / .5), zout = easeInOut((t - (life - .45)) / .4);
       const z = 1 + (p.push - 1) * zin * (1 - zout), ax = w * .62, ay = y0;
+      const left = p.x + ax * (1 - z), keep = fits ? Math.max(lo, Math.min(left, hi - w * z)) - left : 0;
       root.setAttribute('opacity', fadeOut(t, p.life));
-      root.setAttribute('transform', `translate(${p.x - (1 - kin) * 756 + ax} ${p.y + ay}) scale(${z}) translate(${-ax} ${-ay})`);
+      root.setAttribute('transform', `translate(${p.x - (1 - kin) * 756 + ax + keep} ${p.y + ay}) scale(${z}) translate(${-ax} ${-ay})`);
     },
   };
 }

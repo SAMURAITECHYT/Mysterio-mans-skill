@@ -69,7 +69,7 @@ Default route: **design in HTML, render locally, free.**
    | Platform | Size |
    |---|---|
    | Instagram feed / carousel | 1080×1350 |
-   | TikTok / Reels / Shorts cover, Stories | 1080×1920 (keep text inside y 220–1470, x 35–1045) |
+   | TikTok / Reels / Shorts cover, Stories | 1080×1920 (keep text inside y 220–1470, x 64–1016) |
    | YouTube thumbnail | 1280×720 |
    | Pinterest pin | 1000×1500 |
    | LinkedIn / X / blog OG image | 1200×627 (OG: 1200×630) |

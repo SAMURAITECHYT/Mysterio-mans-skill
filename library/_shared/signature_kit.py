@@ -535,7 +535,9 @@ def insights_zoom(img, progress, amount, frame, seed, props=None):
     place(f, L, x, y, 1.0, 0, _kout(o, lt, d) * amount); _kguard(f, before, m, face)
     z_in = ease_inout((lt - .45) / .5); z_out = ease_inout((lt - (d - .45)) / .4) if 'seconds' in o else 0
     z = 1 + (float(o.get('zoom', 1.35)) - 1) * z_in * (1 - z_out)
-    f, _, _ = camera(f, None, face, z, l + w * .62, t + H * .01 + hh + rh * .5)
+    cx = l + w * .62
+    if w * float(o.get('zoom', 1.35)) <= ru - l: cx = min(cx, l * (1 - 1 / z) + W / (2 * z))   # the card's left edge stays at the margin
+    f, _, _ = camera(f, None, face, z, cx, t + H * .01 + hh + rh * .5)
     return _out(np.clip(f, 0, 1))
 
 

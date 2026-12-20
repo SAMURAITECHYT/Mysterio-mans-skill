@@ -178,7 +178,7 @@ const savePiece = defineTool({
     'A piece is one ES module, drawn at 1080x1920: `export const meta = {duration}` (seconds); optional `export const defaults = {...}` with everything a storyboard may override (all text, data, colours, positions); ' +
     '`export function mount(el, props)` builds DOM/SVG/canvas inside el and returns `{seek(t)}`. seek(t) must be a pure function of t (seconds): set every animated value from t, never from timers, requestAnimationFrame or Math.random, because frames are drawn out of order. ' +
     'It may import the theme’s kit (`../../kit.js`) and the shared vendor libraries (d3, three, lottie) the way the theme’s own pieces do: read one first with the skill "building-a-theme". ' +
-    'Keep text inside the safe zone (x 35-1045, y 220-1470). Then use it in a storyboard and draw stills to see it.',
+    'Keep text inside the safe zone (x 64-1016, y 220-1470). Then use it in a storyboard and draw stills to see it.',
   input: Type.Object(
     {
       slug,

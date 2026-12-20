@@ -168,8 +168,8 @@ before choosing a theme or writing a storyboard. Reading its script or notes is 
 - **The Claude app look** (`ui/claude`, a UI kit, not a theme) works in any video, over any base theme: an
   overlay with `"theme": "ui/claude"`. Use it whenever a video shows Claude doing the work. Pieces (`overlays/…`):
   `composer` (clip attached, slash command typed on the keyboard with autocomplete; `menu` + `hold` show the
-  slash-command list), `chat` (command pill, "Editing with…" spark; put the clip in a card layout x 30, y 545,
-  632 x 1125 for the result; or `reply` for a streamed answer), `stamp` ("Edited by Claude" pill on a result),
+  slash-command list), `chat` (command pill, "Editing with…" spark; put the clip in a card layout x 72, y 508,
+  666 x 1184 for the result; or `reply` for a streamed answer), `stamp` ("Edited by Claude" pill on a result),
   `greeting` (new chat, a keyword typed and sent), `endcard` (comment-keyword end card with a grid of results).
   Full-screen pieces paint the whole app, so use them as cutaway moments, not over the face. Not available in the
   hosted service: restyling the app by editing the kit's `ui.js` (colours, top bar, keyboard, icons); the kit is built
