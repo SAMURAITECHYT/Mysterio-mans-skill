@@ -2,7 +2,7 @@
   "id": "overlays",
   "title": "Claude app screens",
   "summary": "Full-screen app states. They read like a screen recording of the Claude app, so the result of a command can appear inside the chat.",
-  "usage": "composer: {\"piece\": \"overlays/composer\", \"theme\": \"ui/claude\", \"props\": {\"command\": \"/effects\", \"name\": \"glitch\"}}. chat: {\"piece\": \"overlays/chat\", \"theme\": \"ui/claude\", \"behind\": true} with a layout card at x 30, y 545, 632 x 1125 for the result. prompt and worklog are floating cards for any footage storyboard: {\"piece\": \"overlays/prompt\", \"theme\": \"ui/claude\", \"props\": {\"text\": \"Turn this into a reel\", \"y\": 1150}}.",
+  "usage": "composer: {\"piece\": \"overlays/composer\", \"theme\": \"ui/claude\", \"props\": {\"command\": \"/effects\", \"name\": \"glitch\"}}. chat: {\"piece\": \"overlays/chat\", \"theme\": \"ui/claude\", \"behind\": true} with a layout card at x 72, y 508, 666 x 1184 for the result. prompt and worklog are floating cards for any footage storyboard: {\"piece\": \"overlays/prompt\", \"theme\": \"ui/claude\", \"props\": {\"text\": \"Turn this into a reel\", \"y\": 1150}}.",
   "items": [
     {
       "id": "composer",

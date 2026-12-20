@@ -1,4 +1,5 @@
-import {say, C, F, stage, group, rr, circle, node, text, topBar, spark, iconPlus, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import {say, C, F, CARD, stage, group, rr, circle, node, text, topBar, talk, foot, spark, iconPlus, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import ZONE from '../../../../_shared/safe-zone.json' with {type: 'json'};
 
 // The "comment <keyword>" ending. Claude answers the keyword in the chat (the reply streams in), a card in the chat
 // resolves from a dot matrix (pixels popping at random in blacklight colours with little mushrooms, the showcase's working look)
@@ -10,7 +11,6 @@ export const meta = {duration: 3.2, live: true};
 export const defaults = {keyword: '{me.keyword}', reply: 'Comment "{me.keyword}" and I\'ll send you every effect', title: 'Comment “{me.keyword}”',
   subtitle: 'for all the effects', tiles: [], more: 0, resolveAt: 0.45, zoomAt: 1.35};
 
-const CARD = {x: 30, y: 545, s: 632 / 1080};
 const clamp = x => Math.max(0, Math.min(1, x)), ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 let ids = 0;
 // The showcase's working look (templates/video-effects-showcase/assemble.py, Reveal): popping pixels in a dimmed
@@ -25,24 +25,25 @@ const MUSHROOM = ['.CCC.', 'CWCCC', 'CCCCC', '..S..', '.SSS.'];
 export function mount(el, props = defaults) {
   const p = {...defaults, ...props}, svg = stage(el), id = 'ec' + (++ids);
   const tiles = (p.tiles ?? []).slice(0, 29), count = tiles.length + (p.more > 0 ? 1 : 0);
-  // grid geometry inside the full-screen card (1080 x 1920): tiles 9:16, fitted to x 60..1020, y 540..1470 (the Reels
-  // safe zone: nothing under the app's caption and buttons), with whichever column count gives the biggest tiles
+  // grid geometry inside the full-screen card (1080 x 1920): tiles 9:16, centred, x 64..1016, y 540..1470 (the safe zone:
+  // nothing in the sides a tall phone trims or under the app's caption), with whichever column count gives the biggest tiles
   // Tiles narrower than 110 px drop their name labels (and the 44 px under each row the label needs).
-  const gap = 18, fitL = (c, lab) => { const r = Math.ceil(count / c); return Math.min((960 - gap * (c - 1)) / c, ((930 - gap * (r - 1)) / r - lab) * 9 / 16); };
+  const gap = 18, lane = ZONE.right - ZONE.left, most = lane;
+  const fitL = (c, lab) => { const r = Math.ceil(count / c); return Math.min((lane - gap * (c - 1)) / c, ((ZONE.bottom - 540 - gap * (r - 1)) / r - lab) * 9 / 16); };
   const best = lab => [2, 3, 4, 5, 6, 7, 8].reduce((a, c) => fitL(c, lab) > fitL(a, lab) + .5 ? c : a, 2);
   const labels = fitL(best(44), 44) >= 110, lab = labels ? 44 : 0, cols = best(lab), rows = Math.ceil(count / cols), tw = fitL(cols, lab), th = tw * 16 / 9;
   const gx = 540 - (cols * tw + (cols - 1) * gap) / 2, gy = 540;
 
   // ---- the chat behind the card
-  const chat = group(svg);
-  topBar(chat);
+  const behind = group(svg), chat = talk(behind), bar = foot(behind);
+  topBar(behind);
   const pill = text(chat, 982, 229, p.keyword, 40, 500, C.text, 'end');
   const w = pill.getComputedTextLength ? pill.getComputedTextLength() : p.keyword.length * 21;
   chat.insertBefore(rr(chat, 1012 - w - 60, 192, 1012, 266, 37, C.surf2), pill);
-  rr(chat, 24, 1748, 1056, 1868, 60, C.surf, EDGE); iconPlus(chat, 80, 1808, 20);
-  text(chat, 122, 1808, 'Reply to Claude...', 38, 450, C.placeholder); iconMic(chat, 880, 1808);
-  circle(chat, 988, 1808, 40, C.surf2); iconArrowUp(chat, 988, 1808, C.muted, 17);
-  const live = group(svg);
+  rr(bar, 24, 1748, 1056, 1868, 60, C.surf, EDGE); iconPlus(bar, 80, 1808, 20);
+  text(bar, 122, 1808, 'Reply to Claude...', 38, 450, C.placeholder); iconMic(bar, 880, 1808);
+  circle(bar, 988, 1808, 40, C.surf2); iconArrowUp(bar, 988, 1808, C.muted, 17);
+  const live = group(chat);
 
   // ---- the end screen, drawn once at full size; a transform places it in the chat card, a dot mask resolves it
   const defs = node(svg, 'defs');
@@ -60,11 +61,12 @@ export function mount(el, props = defaults) {
       if (ch !== '.' && h && ox + i < gw) Object.assign(h, {mush: ch === 'C' ? cap : ch === 'W' ? SPOT : STEM, at: at + .025 * (4 - j)});   // grows up from the stem
     }));
   }
-  const clip = node(defs, 'clipPath', {id: id + 'c'}); const clipRect = rr(clip, 0, 0, 1080, 1920, 54, '#000');
+  const clip = node(defs, 'clipPath', {id: id + 'c'}); const small = CARD.width / 1080, clipRect = rr(clip, 0, 0, 1080, 1920, CARD.radius / small, '#000');
   const card = group(svg), inner = group(card, {mask: `url(#${id}m)`, 'clip-path': `url(#${id}c)`});
   rr(inner, 0, 0, 1080, 1920, 0, C.bg);
-  text(inner, 540, 330, p.title, 92, 800, '#fafaf8', 'middle', {'letter-spacing': -1});
-  const sub = text(inner, 540, 446, p.subtitle, 40, 700, '#fff', 'middle');
+  const fitted = (n, size, room) => { const wide = n.getComputedTextLength?.() ?? 0; if (wide > room) n.setAttribute('font-size', size * room / wide); return n; };   // a long line shrinks to stay on a tall phone
+  fitted(text(inner, 540, 330, p.title, 92, 800, '#fafaf8', 'middle', {'letter-spacing': -1}), 92, most);
+  const sub = fitted(text(inner, 540, 446, p.subtitle, 40, 700, '#fff', 'middle'), 40, most - 60);
   const sw = sub.getComputedTextLength ? sub.getComputedTextLength() : p.subtitle.length * 21;
   inner.insertBefore(rr(inner, 540 - sw / 2 - 30, 412, 540 + sw / 2 + 30, 480, 14, C.orange), sub);
   const pulse = [];
@@ -107,10 +109,10 @@ export function mount(el, props = defaults) {
         h.c.setAttribute('fill', pop > .5 ? h.mush : `rgb(${h.hue.map(c => Math.round(c * (.2 + .8 * v))).join(',')})`); h.c.setAttribute('opacity', (.95 * (1 - ease(w * 1.25))).toFixed(2));
       }
       // zoom from the chat card to the full screen
-      const z = ease((t - p.zoomAt) / .18), s = CARD.s + (1 - CARD.s) * z;
+      const z = ease((t - p.zoomAt) / .18), s = small + (1 - small) * z;
       card.setAttribute('transform', `translate(${(CARD.x * (1 - z)).toFixed(2)} ${(CARD.y * (1 - z)).toFixed(2)}) scale(${s.toFixed(4)})`);
-      clipRect.setAttribute('rx', (54 * (1 - z)).toFixed(1));
-      chat.setAttribute('opacity', z >= 1 ? 0 : 1); live.setAttribute('opacity', z >= 1 ? 0 : 1);
+      clipRect.setAttribute('rx', (CARD.radius / small * (1 - z)).toFixed(1));
+      behind.setAttribute('opacity', z >= 1 ? 0 : 1);
       // the hold keeps a little life: the "+N more" tile breathes
       const b = 1 + .035 * Math.sin(Math.max(0, t - p.zoomAt) * 6);
       for (const q of pulse) q.g.setAttribute('transform', `translate(${q.cx} ${q.cy}) scale(${b.toFixed(4)}) translate(${-q.cx} ${-q.cy})`);

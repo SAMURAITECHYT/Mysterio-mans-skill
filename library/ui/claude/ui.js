@@ -1,5 +1,9 @@
 // Drawing kit for the ui/claude theme: the Claude app (Code tab, dark) in frame pixels (1080x1920).
-// Plain SVG, no dependencies. Coordinates match the video-effects-showcase template so both look the same.
+// Plain SVG, no dependencies. It reads as a 9:16 phone's own screen: the top bar at the top, the keyboard or the reply bar at the
+// bottom, the app across the width. The pieces draw in the app's own coordinates, edge to edge on a 1080 wide screen; topBar, typing,
+// talk and foot below place each part of that screen in the frame, with its sides just inside what a taller phone trims.
+import ZONE from '../../_shared/safe-zone.json' with {type: 'json'};
+
 const NS = 'http://www.w3.org/2000/svg';
 // Neutral greys sampled from claude.ai in dark mode (page #181818, input #2a2a2a with a #3b3b3b hairline, text #efefef).
 export const C = {bg: '#181818', surf: '#2a2a2a', surf2: '#3b3b3b', edge: '#3b3b3b', text: '#efefef', muted: '#9b9b9b', sub: '#b4b4b4',
@@ -11,8 +15,20 @@ export const EDGE = {stroke: '#3b3b3b', 'stroke-width': 2};
 // so Inter and Source Serif 4 stand in: F for everything you tap or type, FS for anything Claude says.
 export const F = 'Inter, "Inter Tight", system-ui, sans-serif';
 export const FS = '"Source Serif 4", Georgia, serif';
-export const CARD = {x: 30, y: 545, width: 632, height: 1125};   // where the result sits in the chat (the clip's layout window)
-export const KB_Y = 1245;
+export const KB_Y = 1245;                                        // the keyboard's top, in app coordinates
+
+// ---------- where the app sits in the frame ----------
+const K = (ZONE.right - ZONE.left) / 1036;                       // the widest thing, the keyboard (shift to delete), just fits between the sides a tall phone keeps
+/** A group in app coordinates whose line y = `from` lands on the frame's y = `to`. */
+const placed = (p, from, to) => group(p, {transform: `translate(${540 * (1 - K)} ${to - from * K}) scale(${K})`});
+/** The composer and its keyboard, which sits on the bottom of the screen. */
+export const typing = p => placed(p, KB_END, 1920);
+/** The chat after sending: the messages, from just under the top bar. */
+export const talk = p => placed(p, 195, 185);
+/** The reply bar under the chat, at the bottom of the screen. */
+export const foot = p => placed(p, 1868, 1868);
+/** Where the result sits in the chat, in frame pixels (the clip's layout window, 9:16): the chat's left edge, under its status line. */
+export const CARD = {x: 72, y: 508, width: 666, height: 1184, radius: 32};
 
 export function stage(el, background = C.bg) {
   const svg = document.createElementNS(NS, 'svg');
@@ -68,7 +84,9 @@ export function spark(p, cx, cy, r, angle) {
   return g;
 }
 
-export function topBar(p) {
+/** The top bar. Draw it on the stage itself, not inside typing() or talk(). */
+export function topBar(frame) {
+  const p = placed(frame, 81, 76);
   circle(p, 82, 125, 44, C.surf); line(p, [[64, 116], [100, 116]], C.icon, 4); line(p, [[64, 134], [88, 134]], C.icon, 4);
   rr(p, 362, 82, 718, 168, 43, '#232323'); rr(p, 540, 90, 710, 160, 35, C.surf2);
   text(p, 451, 125, 'Chat', 40, 600, C.muted, 'middle'); text(p, 625, 125, 'Code', 40, 600, C.text, 'middle');
@@ -79,15 +97,21 @@ export function topBar(p) {
 // ---------- keyboard ----------
 const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 export const KEYS = (() => {
-  const r = {}, kw = 93, kh = 112, gx = 12, y0 = KB_Y + 105;
-  ROWS.forEach((row, ri) => { let x = (1080 - (row.length * kw + (row.length - 1) * gx)) / 2; const y = y0 + ri * (kh + 26); for (const ch of row) { r[ch] = [x, y, x + kw, y + kh]; x += kw + gx; } });
-  const y3 = y0 + 2 * (kh + 26), y4 = y3 + kh + 26;
+  const r = {}, kw = 93, kh = 126, gx = 12, gy = 32, y0 = KB_Y + 105;   // a phone's key: a third taller than it is wide
+  ROWS.forEach((row, ri) => { let x = (1080 - (row.length * kw + (row.length - 1) * gx)) / 2; const y = y0 + ri * (kh + gy); for (const ch of row) { r[ch] = [x, y, x + kw, y + kh]; x += kw + gx; } });
+  const y3 = y0 + 2 * (kh + gy), y4 = y3 + kh + gy;
   r.shift = [22, y3, 150, y3 + kh]; r.back = [930, y3, 1058, y3 + kh];
   r['123'] = [100, y4, 298, y4 + kh]; r[' '] = [310, y4, 776, y4 + kh]; r['/'] = [788, y4, 986, y4 + kh];
   return r;
 })();
+const KB_END = KEYS[' '][3] + 44;                                // the bottom of the screen under the keyboard, in app coordinates
+/** The bubble over a key while it is pressed. It stays on the screen over the outer keys (q, p), as on a phone. */
+export function popUp(p, k) {
+  const [x0, y0, x1, y1] = KEYS[k], left = Math.max(22, Math.min(930, (x0 + x1) / 2 - 64));
+  rr(p, left, y0 - 150, left + 128, y1 + 4, 22, C.keyHi); text(p, left + 64, y0 - 72, k, 92, 400, '#fafaf8', 'middle');
+}
 export function keyboard(p) {
-  rr(p, 0, KB_Y, 1080, 1920, 0, C.kbBg); rr(p, 0, KB_Y + 86, 1080, KB_Y + 88, 0, '#2c2c2c');
+  rr(p, -200, KB_Y, 1280, 2400, 0, C.kbBg); rr(p, -200, KB_Y + 86, 1280, KB_Y + 88, 0, '#2c2c2c');   // its plain ground runs past every edge of the frame
   for (const [k, [x0, y0, x1, y1]] of Object.entries(KEYS)) {
     const special = ['shift', 'back', '123'].includes(k); rr(p, x0, y0, x1, y1, 14, special ? C.key2 : C.key);
     const label = {shift: '⇧', back: '⌫', '123': '123', ' ': 'space'}[k] ?? k, big = label.length === 1 && !['shift', 'back'].includes(k);

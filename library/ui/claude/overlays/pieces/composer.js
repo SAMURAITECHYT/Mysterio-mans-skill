@@ -1,4 +1,4 @@
-import {C, stage, group, rr, circle, line, text, image, topBar, keyboard, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import {C, stage, group, rr, circle, line, text, image, topBar, typing, keyboard, popUp, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
 
 // The Claude app composer with your clip attached. Types the slash command (autocomplete shows it),
 // then the command's argument (autocomplete shows that too), and sends. It fills the frame with the app, so a plain overlay covers the footage.
@@ -35,8 +35,8 @@ function events(cmd, name, hold = 0, pace = 1) {
 }
 
 export function mount(el, props = defaults) {
-  const p = {...defaults, ...props}, svg = stage(el), base = group(svg), live = group(svg), ev = p.prompt ? promptEvents(String(p.prompt), Number(p.typeFor) || 1.2, Number(p.hold) || 0) : p.direct ? directEvents(p.command, Number(p.hold) || 0, Number(p.pace) || 1) : events(p.command, p.name, Number(p.hold) || 0, Number(p.pace) || 1);
-  topBar(base);
+  const p = {...defaults, ...props}, svg = stage(el), app = typing(svg), base = group(app), live = group(app), ev = p.prompt ? promptEvents(String(p.prompt), Number(p.typeFor) || 1.2, Number(p.hold) || 0) : p.direct ? directEvents(p.command, Number(p.hold) || 0, Number(p.pace) || 1) : events(p.command, p.name, Number(p.hold) || 0, Number(p.pace) || 1);
+  topBar(svg);
   rr(base, 38, 815, 1048, 1220, 48, C.surf, EDGE);                                       // composer
   let drop = null;
   if (p.thumb) {                                                                    // the attached clip, with its remove button
@@ -45,7 +45,7 @@ export function mount(el, props = defaults) {
     circle(att, 165, 861, 15, '#fafaf8'); line(att, [[159, 855], [171, 867]], '#141414', 3.5); line(att, [[171, 855], [159, 867]], '#141414', 3.5);
     if (p.dropAt != null) {                                                         // dragged in from above, then dropped
       const zone = rr(base, 46, 823, 1040, 1212, 42, 'none', {stroke: '#D97757', 'stroke-width': 5, 'stroke-dasharray': '18 12'});
-      const fly = group(svg); image(fly, p.thumb, -110, -154, 220, 308, 22);
+      const fly = group(app); image(fly, p.thumb, -110, -154, 220, 308, 22);
       const tag = text(fly, 0, 190, 'edit-this-one.MOV', 30, 600, '#fafaf8', 'middle');
       drop = {att, zone, fly, tag};
     }
@@ -87,10 +87,7 @@ export function mount(el, props = defaults) {
       rr(live, 936, 1110, 1020, 1194, 26, key === 'send' ? C.orangeHot : C.orange); iconArrowUp(live, 978, 1152);
       if (word) text(live, 260, KB_Y + 44, `“${word}”`, 38, 500, C.text);
       const k = key && key !== 'send' && pressedFor < .09 ? key : null;               // key pop-up while pressed
-      if (k && KEYS[k] && k.length === 1 && k !== ' ') {
-        const [x0, y0, x1, y1] = KEYS[k], cx = (x0 + x1) / 2;
-        rr(live, cx - 64, y0 - 150, cx + 64, y1 + 4, 22, C.keyHi); text(live, cx, y0 - 72, k, 92, 400, '#fafaf8', 'middle');
-      }
+      if (k && KEYS[k] && k.length === 1 && k !== ' ') popUp(live, k);
     },
   };
 }
