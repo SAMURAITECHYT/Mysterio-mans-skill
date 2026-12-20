@@ -1,0 +1,13 @@
+{
+ "id": "transitions",
+ "title": "Transitions",
+ "summary": "Four calm clinical transitions designed for medical and educational pacing.",
+ "usage": "In a storyboard: {\"transition\": {\"name\": \"clinical_wipe\", \"seconds\": 0.4}}.",
+ "groups": ["Soft", "Wipe"],
+ "items": [
+  {"id": "soft_zoom", "name": "Soft zoom", "group": "Soft", "description": "Gentle push dissolve between scenes."},
+  {"id": "blur_dissolve", "name": "Blur dissolve", "group": "Soft", "description": "Smooth optical defocus crossfade."},
+  {"id": "clinical_wipe", "name": "Clinical wipe", "group": "Wipe", "description": "Crisp frosted scan line wiping cleanly across the frame."},
+  {"id": "pulse_dip", "name": "Pulse dip", "group": "Soft", "description": "Calm pale-teal dip between clinical sections."}
+ ]
+}
