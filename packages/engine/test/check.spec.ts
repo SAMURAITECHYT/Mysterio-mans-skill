@@ -233,6 +233,14 @@ describe('what the checker catches', () => {
     expect(check([] as unknown as Storyboard).problems).toHaveLength(1);
     expect(check({ title: 'x', theme: 'minimal', shots: 'no' }).problems.length).toBeGreaterThan(0);
   });
+
+  it('takes a box for the captions, and says what is wrong with one', () => {
+    const at = (captionPlacement: unknown) => check({ ...copy(talkingHead), captionPlacement } as Storyboard, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 } }).problems;
+    expect(at({ x: 76, y: 1470, width: 404, height: 170 })).toEqual([]);
+    expect(at({ x: 76, y: 1470 })[0]).toContain('"x", "y", "width", "height"');
+    expect(at({ x: 900, y: 1470, width: 404, height: 170 })[0]).toContain('leaves the 1080 x 1920 frame');
+    expect(at({ x: 76, y: 1470, width: 90, height: 170 })[0]).toContain('too small to read');
+  });
 });
 
 describe('styles', () => {

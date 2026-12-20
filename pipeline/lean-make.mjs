@@ -26,6 +26,7 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {root, problemsOf, readProjectJson, readStoryboard, sfxDir} from './check.mjs';
 import {buildFootageTimeline, DEFAULT_THEME} from './timeline.js';
 import {openDraft} from './browser.mjs';
+import {captionBox} from '../library/_shared/placement.js';
 import {effectsPython} from './tools.mjs';
 import {houseLufs, settings} from './settings.mjs';
 import {buildAss, captionWindows, fontsDirFor, inWindows, mergeWindows, resolveLook} from './captions-simple.mjs';
@@ -43,6 +44,7 @@ try {
   if (!project) throw Error('Usage: node pipeline/lean-make.mjs <project> [--scale 1] [--from s] [--to s] [--frames-dir <dir>] [--out <file>] [--no-sound] [--captions browser|ass|off]');
   if (!['browser', 'ass', 'off'].includes(capMode)) throw Error(`--captions is browser, ass or off, not "${capMode}".`);
   const storyboard = readStoryboard(project);
+  if (capMode === 'ass' && captionBox(storyboard)) throw Error('--captions ass cannot keep the captions in the storyboard\'s own box ("captionPlacement"). Leave --captions out.');
   if (capMode === 'ass' && !storyboard.captions) throw Error('--captions ass needs a caption style in the storyboard ("captions": "<style>"), so it knows what look to draw.');
   if (!storyboard.footage) throw Error('lean-make is for footage projects for now (shot storyboards are a later milestone).');
   const problems = problemsOf(storyboard); if (problems.length) throw Error('Fix the storyboard first:\n' + problems.map(p => '  - ' + p).join('\n'));
@@ -72,7 +74,7 @@ try {
     if (anyPerson) blockers.push('"behind": "person" graphics (they need the person mask)');
     if (blockers.length) throw Error(`The lean composite cannot do ${blockers.join(', ')} yet. Draw the frames with --frames-dir and composite with the stock make, or wait for a later milestone.`);
   }
-  if (capMode === 'browser' && storyboard.captions && storyboard.captionPlacement !== 'fixed' && !existsSync(join(dir, 'out', 'occupancy.json')))
+  if (capMode === 'browser' && storyboard.captions && storyboard.captionPlacement !== 'fixed' && !captionBox(storyboard) && !existsSync(join(dir, 'out', 'occupancy.json')))
     console.warn('  (note: captions are not fixed-placement and out/occupancy.json does not exist, so caption placement may differ from the stock make, which maps occupancy first)');
 
   const output = resolve(value('--out') ?? join(dir, 'out', 'lean', 'cut.mp4'));   // absolute: the encoder runs from the temp folder (see its spawn), so no path in its command may be relative to here

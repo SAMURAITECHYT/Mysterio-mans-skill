@@ -5,7 +5,7 @@ import {loadPiece, loadTheme, loadThemeFonts} from '/library/_shared/loader.js';
 import {themePath} from '/library/_shared/themes.js';
 import {mountCaptions, back} from '/library/_shared/captions.js';
 import {resolveStyle, captionStyle, loadStyleFonts} from '/library/_shared/style.js';
-import {faceKeep, readOccupancy, placeCaption, fitCaption, captionCost, overlap, area} from '/library/_shared/placement.js';
+import {faceKeep, readOccupancy, placeCaption, fitCaption, captionBox, boxCaption, captionCost, overlap, area} from '/library/_shared/placement.js';
 import {measureCaption, measureTexts} from '/library/_shared/inspect.js';
 import {buildFootageTimeline, zoomAt, panesAt, faceInFrame, faceSeen, projectStats, DEFAULT_THEME, VISUAL_REGION} from '/pipeline/timeline.js';
 
@@ -144,8 +144,9 @@ export async function run({project, storyboard, renderMode, embed = false, capti
 
   // Face-aware captions: each phrase takes the first clear spot (bottom of the safe zone, under the chin, above the head, smaller),
   // and is checked again every frame: if a graphic arrives on it or the face moves into it, it pops up in a clear spot
-  // (a jump, never a slide, which could cross the face). "captionPlacement": "fixed" keeps the style's own position.
-  const autoPlace = storyboard.captionPlacement !== 'fixed', step = 1 / timeline.format.fps;
+  // (a jump, never a slide, which could cross the face). "captionPlacement": "fixed" keeps the style's own position, and
+  // {x, y, width, height} keeps every caption in the middle of that box (beside a speaker who sits in a corner, say).
+  const ownBox = captionBox(storyboard), autoPlace = storyboard.captionPlacement !== 'fixed' && !ownBox, step = 1 / timeline.format.fps;
   const cutawayOn = t => views.some(({overlay}) => overlay.cutaway && overlay.behind !== 'person' && t >= overlay.start && t < overlay.end);      // behind the person, the face is still in view
   const faceBox = t => track && !cutawayOn(t) ? faceKeep(locate(t), width, height) : null;
   const toFrame = b => { const f = frame.getBoundingClientRect(), k = width / f.width; return [(b.left - f.left) * k, (b.top - f.top) * k, (b.right - f.left) * k, (b.bottom - f.top) * k]; };
@@ -171,12 +172,12 @@ export async function run({project, storyboard, renderMode, embed = false, capti
     return spot ?? placeCaption(rect, ctxAt(t));
   }
   // `shift`: how far a captionTrack "dy" moves the whole caption layer now. Then, and with "captionPlacement": "fixed", the
-  // caption keeps its own spot, only fitted into the safe zone's width when it is wider there (a very long word).
+  // caption keeps its own spot (or the storyboard's box for it), only fitted into the safe zone's width when it is wider there (a very long word).
   function placeCaptions(set, t, shift) {
     set.host.style.transform = '';
     const phrase = set.phraseAt?.(t), rect = phrase ? textRect(set.box) : null;
     if (!rect) return;
-    const placed = autoPlace && Math.abs(shift) <= .5, spot = placed ? spotAt(phrase, rect, t) : {...fitCaption(rect, {W: width, H: height}), dy: 0};
+    const placed = autoPlace && Math.abs(shift) <= .5, spot = ownBox ? boxCaption([rect[0], rect[1] - shift, rect[2], rect[3] - shift], ownBox) : placed ? spotAt(phrase, rect, t) : {...fitCaption(rect, {W: width, H: height}), dy: 0};
     const pop = spot.pop != null ? .6 + .4 * back((t - spot.pop) / .14) : 1;
     if (Math.abs(spot.dx) < .5 && Math.abs(spot.dy) < .5 && spot.scale === 1 && pop === 1) return;
     set.host.style.transformOrigin = `${(rect[0] + rect[2]) / 2}px ${(rect[1] + rect[3]) / 2 - shift}px`;      // the host's own coordinates: the layer above it is moved by `shift`

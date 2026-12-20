@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'library' / '_shared'))
 from effects_engine import effect, smooth, load_theme
-from lighting import person_mask
+from lighting import lift_person, person_mask
 
 plan, output = json.loads(Path(sys.argv[1]).read_text()), sys.argv[2] if len(sys.argv) > 2 else None
 for extra in plan.get('accentThemeDirs', []): load_theme(extra)      # themes named by single effects ("theme": "..."), loaded first so the storyboard's theme wins a shared name
@@ -119,15 +119,9 @@ def behind_person(image, layer, index):
     layer = two_tone(layer, image)
     alpha = layer[:, :, 3].astype(np.float32) / 255 if layer.shape[2] == 4 else np.ones(layer.shape[:2], np.float32)
     if not alpha.any(): return image
-    m = person_mask(image, index)
-    r = max(2, round(image.shape[1] / 120)); m = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))      # choke: the model's edge sits a few px out on the wall
-    m = cv2.GaussianBlur(m, (0, 0), r * .5)
-    # Colour decontamination: at the matte's soft edge the picture still holds the room (a white wall glows round the hair).
-    # Edge pixels take the person's own colour, spread outward from inside the matte, so no halo of the old background shows.
-    core = (m > .97).astype(np.float32); s = max(3., image.shape[1] / 180)
-    fg = cv2.GaussianBlur(image.astype(np.float32) * core[..., None], (0, 0), s) / np.maximum(cv2.GaussianBlur(core, (0, 0), s), 1e-3)[..., None]
-    keep, under = np.clip((m - .7) / .28, 0, 1)[..., None], alpha[..., None]                # only where a graphic sits behind the speaker
-    picture = image * (1 - under) + (image * keep + fg * (1 - keep)) * under
+    person, m = lift_person(image, person_mask(image, index))
+    under = alpha[..., None]                # only where a graphic sits behind the speaker
+    picture = image * (1 - under) + person * under
     alpha = (alpha * (1 - m))[..., None]
     return np.clip(picture * (1 - alpha) + layer[:, :, :3] * alpha, 0, 255).astype(np.uint8)
 

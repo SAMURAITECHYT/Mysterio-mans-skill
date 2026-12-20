@@ -72,6 +72,14 @@ export function fitCaption(rect, {W = 1080, H = 1920} = {}) {
   return {dx: sideways((rect[0] + rect[2]) / 2, w * scale / 2, z.left, right, m), scale};
 }
 
+/** The storyboard's own place for the captions ("captionPlacement": {x, y, width, height}, frame pixels), or null. */
+export const captionBox = storyboard => (storyboard.captionPlacement && typeof storyboard.captionPlacement === 'object' ? storyboard.captionPlacement : null);
+/** A caption kept in such a box: in its middle, at its own size, or only as much smaller as it takes to fit. Returns {dx, dy, scale}. */
+export function boxCaption(rect, box) {
+  const w = Math.max(1, rect[2] - rect[0]), h = Math.max(1, rect[3] - rect[1]);
+  return {dx: box.x + box.width / 2 - (rect[0] + rect[2]) / 2, dy: box.y + box.height / 2 - (rect[1] + rect[3]) / 2, scale: Math.min(1, box.width / w, box.height / h)};
+}
+
 /**
  * Pick a spot for a caption whose natural box is `rect`. Tries, at full size then smaller: the bottom of the safe zone,
  * just under the chin, above the head, then every height up the frame; the first clear spot wins, else the least bad one
