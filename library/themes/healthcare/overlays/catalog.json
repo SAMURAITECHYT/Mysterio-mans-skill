@@ -1,0 +1,125 @@
+{
+ "id": "overlays",
+ "title": "Overlays",
+ "summary": "Fourteen calm clinical cards designed to sit above the speaker: vitals, checklists, ranges, alerts, care pathways, citations, and closing guidance.",
+ "usage": "In a talking-head storyboard: {\"piece\": \"overlays/vitals-strip\", \"start\": 2, \"end\": 5.5, \"props\": {...}}.",
+ "groups": [
+  "Clinical",
+  "Data",
+  "Guidance"
+ ],
+ "items": [
+  {
+   "id": "patient-card",
+   "name": "Patient card",
+   "group": "Clinical",
+   "piece": "overlays/patient-card",
+   "over": true,
+   "description": "Summary card with label, headline, metric badge, and footnote. Props: label, title, metric, tone (teal|blue|emerald|amber|coral), sub, y."
+  },
+  {
+   "id": "vitals-strip",
+   "name": "Vitals strip",
+   "group": "Data",
+   "piece": "overlays/vitals-strip",
+   "over": true,
+   "description": "Animated ECG trace with HR, SpO2, and BP readouts. Props: title, hr, spo2, bp, note, y."
+  },
+  {
+   "id": "symptom-checklist",
+   "name": "Symptom checklist",
+   "group": "Guidance",
+   "piece": "overlays/symptom-checklist",
+   "over": true,
+   "description": "Animated step-by-step protocol or symptom list. Props: label, items, y."
+  },
+  {
+   "id": "dosage-meter",
+   "name": "Dosage meter",
+   "group": "Data",
+   "piece": "overlays/dosage-meter",
+   "over": true,
+   "description": "Low / Optimal / High reference range bar with marker; the value takes the colour of its zone. Props: label, metric, value, position (0 to 1; optimal is 0.26 to 0.74), note, y."
+  },
+  {
+   "id": "risk-alert",
+   "name": "Risk alert",
+   "group": "Guidance",
+   "piece": "overlays/risk-alert",
+   "over": true,
+   "description": "Calm coral red-flag warning banner. Props: severity, title, detail, y."
+  },
+  {
+   "id": "timeline-care",
+   "name": "Care timeline",
+   "group": "Clinical",
+   "piece": "overlays/timeline-care",
+   "over": true,
+   "description": "Horizontal care pathway tracker. Props: label, steps, active, y."
+  },
+  {
+   "id": "compare-panel",
+   "name": "Compare panel",
+   "group": "Guidance",
+   "piece": "overlays/compare-panel",
+   "over": true,
+   "description": "Two-column Myth vs Fact or Before vs After card. Props: leftTitle, leftText, rightTitle, rightText, y."
+  },
+  {
+   "id": "lab-result",
+   "name": "Lab result",
+   "group": "Data",
+   "piece": "overlays/lab-result",
+   "over": true,
+   "description": "Biomarker readout with status badge and reference range. Props: test, value, status, range, tone (normal|caution|critical: the colour of the value, so set it with the status), note, y."
+  },
+  {
+   "id": "study-citation",
+   "name": "Study citation",
+   "group": "Guidance",
+   "piece": "overlays/study-citation",
+   "over": true,
+   "description": "Evidence summary card with journal and sample size. Props: journal, sample, finding, y."
+  },
+  {
+   "id": "stat-ring",
+   "name": "Stat ring",
+   "group": "Data",
+   "piece": "overlays/stat-ring",
+   "over": true,
+   "description": "Animated percentage progress ring. Props: label, percent, title, sub, tone (teal|blue|emerald|amber|coral), y."
+  },
+  {
+   "id": "medication-card",
+   "name": "Medication card",
+   "group": "Clinical",
+   "piece": "overlays/medication-card",
+   "over": true,
+   "description": "Daily protocol card with schedule pills. Props: name, dose, schedule, note, y."
+  },
+  {
+   "id": "cta-consult",
+   "name": "Consult CTA",
+   "group": "Guidance",
+   "piece": "overlays/cta-consult",
+   "over": true,
+   "description": "Calm closing card with educational disclaimer. Props: title, sub, y."
+  },
+  {
+   "id": "hydration-tracker",
+   "name": "Hydration tracker",
+   "group": "Clinical",
+   "description": "Progress bar for a daily goal (cups, steps, or sessions). Props: label, title, current, target, unit, note, y.",
+   "piece": "overlays/hydration-tracker",
+   "over": true
+  },
+  {
+   "id": "appointment-summary",
+   "name": "Appointment summary",
+   "group": "Clinical",
+   "description": "Visit summary card: specialty, date, and next step. Props: label, specialty, date, nextStep, y.",
+   "piece": "overlays/appointment-summary",
+   "over": true
+  }
+ ]
+}

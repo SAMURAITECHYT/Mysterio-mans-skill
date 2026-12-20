@@ -1,0 +1,64 @@
+{
+  "id": "cybersecurity",
+  "title": "Cybersecurity",
+  "summary": "Sharp dark SOC and threat-intelligence look for breaches, pentesting, AppSec, AI security, and privacy explainers: obsidian slate panels, signal emerald and breach crimson accents, CVE threat alerts, attack kill-chains, CVSS gauges, sanitized terminal cards, packet flows, and incident timelines. 12 overlays, 5 title cards, 2 text overlays, 4 caption styles, 4 tactical transitions.",
+  "categories": [
+    "overlays",
+    "text",
+    "transitions",
+    "fonts",
+    "captions",
+    "voiceover"
+  ],
+  "pieceFonts": [
+    "400 20px Inter",
+    "500 20px Inter",
+    "600 20px Inter",
+    "700 20px Inter",
+    "800 20px Inter",
+    "600 20px \"JetBrains Mono\""
+  ],
+  "look": {
+    "surface": "#080C12",
+    "ink": "#E8F0F8",
+    "dim": "#7C8EA3",
+    "line": "#1F2D3E",
+    "accent": "#00E5A0",
+    "accent2": "#FF3B5C",
+    "head": "Inter",
+    "headWeight": 700,
+    "body": "Inter",
+    "mono": "JetBrains Mono",
+    "card": "flat",
+    "radius": 20
+  },
+  "colors": {
+    "bg": "#080C12",
+    "panel": "#0E1520",
+    "panelAlt": "#131D2B",
+    "ink": "#E8F0F8",
+    "dim": "#7C8EA3",
+    "line": "#1F2D3E",
+    "signal": "#00E5A0",
+    "signalSoft": "#0D2A24",
+    "crimson": "#FF3B5C",
+    "crimsonSoft": "#2D1219",
+    "cyan": "#22D3EE",
+    "cyanSoft": "#0E2833",
+    "amber": "#F5A623",
+    "amberSoft": "#2C2210",
+    "purple": "#A78BFA",
+    "blue": "#3B82F6"
+  },
+  "fonts": {
+    "head": "Inter",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "frame": {
+    "background": "#080C12",
+    "headingFont": "Inter",
+    "headingColor": "#E8F0F8"
+  },
+  "reel": true
+}

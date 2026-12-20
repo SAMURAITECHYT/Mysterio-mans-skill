@@ -197,6 +197,8 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
   const bed = () => find('/music/');
   return {
     ready: said.find((message) => message.ready),
+    /** The address of the live picture itself: the draft player, in a frame. */
+    picture: () => new URL((elements.player as { src: string }).src, 'http://preview').searchParams,
     /** What it last said of the scenes: whose effects are not seen yet, and where the clips in use begin. */
     scenes: () => said.findLast((message) => message.scenes)?.scenes,
     effects,
@@ -370,6 +372,22 @@ describe('the sound of a video made of scenes on the storyboard page', () => {
     expect(page.effects.at(-1)!.at).toBeCloseTo(5, 1);
     await page.tell({ pause: true });
     expect(page.bed()!.paused).toBe(true);
+  });
+});
+
+describe('a video made of scenes nobody has marked yet', () => {
+  it('plays every scene, as "Make the video" makes them', async () => {
+    const scene = (id: string, duration: number, ...candidates: object[]) => ({ id, narration: 'Hello there', duration, candidates });
+    const page = await open(
+      { shots: [scene('new', 3, { visual: { piece: 'text/title' } }), scene('second', 4, { status: 'rejected', visual: { piece: 'text/title' } }, { visual: { piece: 'text/quote' } }), scene('marked', 2, { status: 'usable', visual: { piece: 'text/title' } })] },
+      {},
+    );
+    expect(page.ready!.duration).toBeCloseTo(9, 5);
+    expect(page.picture().get('cut')).toBe('all');
+    await page.tell({ seek: 0 });
+    await page.tell({ play: true });
+    await page.runTo(5);
+    expect(page.time()).toBeGreaterThanOrEqual(5);
   });
 });
 

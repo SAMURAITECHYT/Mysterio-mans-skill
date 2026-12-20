@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +18,7 @@ const theme = (changes: Partial<CustomTheme> = {}): CustomTheme => ({
 describe('built-in catalog', () => {
   it('carries every theme of the library, each look with pieces to use, and the empty starter', () => {
     const themes = catalog.all().filter((collection) => collection.kind === 'theme');
-    expect(themes).toHaveLength(21);
+    expect(themes).toHaveLength(23);
     // Blank is the empty theme a from-scratch theme starts as: no scenes of its own, by design.
     expect(catalog.get('blank')?.categories.find((category) => category.id === 'scenes')?.items).toHaveLength(0);
     for (const collection of themes.filter((theme) => theme.slug !== 'blank')) {
@@ -28,7 +29,7 @@ describe('built-in catalog', () => {
     expect(catalog.get('shared')?.categories.find((c) => c.id === 'sfx')?.items).toHaveLength(29);
     expect(catalog.get('ui/claude')?.kind).toBe('kit');
     // Only some themes read their palette from theme.json; the catalog says which.
-    expect(themes.filter((collection) => collection.recolorable).map((collection) => collection.slug).sort()).toEqual(['blank', 'collage', 'cupertino', 'editorial', 'newsprint', 'phosphor', 'psychedelic', 'tech']);
+    expect(themes.filter((collection) => collection.recolorable).map((collection) => collection.slug).sort()).toEqual(['blank', 'collage', 'cupertino', 'cybersecurity', 'editorial', 'healthcare', 'newsprint', 'phosphor', 'psychedelic', 'tech']);
   });
 
   it('has no two items with the same id in one category', () => {
@@ -37,6 +38,41 @@ describe('built-in catalog', () => {
         const ids = category.items.map((item) => item.id);
         expect(new Set(ids).size, `${collection.slug}/${category.id}`).toBe(ids.length);
       }
+    }
+  });
+});
+
+describe('theme folders', () => {
+  const library = fileURLToPath(new URL('../../../library/themes', import.meta.url));
+  const unusable = async (dir: string): Promise<string[]> =>
+    (await import(new URL('../../../pipeline/theme-pieces.mjs', import.meta.url).href)).unusablePieces(dir);
+
+  it('holds no piece a storyboard cannot use, in any theme', async () => {
+    const themes = JSON.parse(readFileSync(join(library, 'index.json'), 'utf8')) as string[];
+    expect(themes.length).toBeGreaterThan(20);
+    for (const name of themes) expect(await unusable(join(library, name)), name).toEqual([]);
+  });
+
+  it('says which piece is dead and what to add, and leaves helpers, retired pieces and a parent\'s pieces alone', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'themes-'));
+    const write = (file: string, content: object | string = '') => {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), typeof content === 'string' ? content : JSON.stringify(content));
+    };
+    try {
+      write('parent/theme.json', {});
+      write('parent/text/pieces/title.js');
+      write('child/theme.json', { extends: 'parent' });
+      write('child/text/catalog.json', { items: [{ id: 'title', piece: 'text/title' }, { id: 'gone', piece: 'text/gone' }] });
+      for (const name of ['good', 'old', 'no-piece', 'not-listed', '_helper']) write(`child/overlays/pieces/${name}.js`);
+      write('child/overlays/catalog.json', { items: [{ id: 'good', piece: 'overlays/good' }, { id: 'no-piece', file: 'pieces/no-piece.js' }], retired: [{ id: 'old', piece: 'overlays/old' }] });
+      expect(await unusable(join(dir, 'child'))).toEqual([
+        'overlays/catalog.json: "no-piece" has no "piece", so no storyboard can use it; add "piece": "overlays/no-piece"',
+        'overlays/pieces/not-listed.js is not in overlays/catalog.json, so no storyboard can use it; add an entry with "piece": "overlays/not-listed"',
+        'text/catalog.json: "gone" names the piece "text/gone", but there is no text/pieces/gone.js',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

@@ -91,7 +91,8 @@ npm start
 
 ## How to use it
 
-1. Ask your agent for a video: "make a 30-second video about …", or give it a clip of yourself talking.
+1. Say `make a video` or `edit a video`. Your agent asks what it is about, and whether you have seen a video you love the
+   look of: drop it in, or a screenshot of it, and yours gets the same style. Nothing in mind? Say `you pick`.
 2. It writes a storyboard and sends you a link. Watch the live preview, leave notes on anything you want changed.
 3. Press **Approve and make the video**. Only you can; your agent cannot approve for you.
 4. Watch the video on the same page, leave notes, and your agent re-makes just the parts you asked about.
@@ -145,6 +146,8 @@ The full guide, with more prompts, is [docs/GUIDE.md](docs/GUIDE.md). The storyb
 | <img src="docs/readme/themes/newsprint.jpg" width="110" alt="newsprint"> | `newsprint` | Paper look, faceless or on footage: warm paper with grain, one signal red, a mono header strip and a grotesk headline with a red italic-serif key word, springy white cards (phones, receipts, calendars, polls), rubber stamps and red marker circles. 19 text pieces, 34 overlays, 14 transitions and 26 picture effects. |
 | <img src="docs/readme/themes/phosphor.jpg" width="110" alt="phosphor"> | `phosphor` | Night terminal look, faceless or on footage: near-black ground with a dot grid and scanlines, one acid-lime accent, typed headlines with a block cursor, outline line art, mono readouts, flicker-in and CRT exits. 19 text pieces, 34 overlays, 14 transitions and 26 picture effects. |
 | <img src="docs/readme/themes/cupertino.jpg" width="110" alt="cupertino"> | `cupertino` | Quiet phone and desktop look: white system cards (notes, alerts, chats, notifications, widgets, a dock, a profile grid) on springs above the speaker, small white captions, a blurred backdrop; keynote title cards when there is no speaker. |
+| <img src="docs/readme/themes/cybersecurity.jpg" width="110" alt="cybersecurity"> | `cybersecurity` | Dark SOC/AppSec look: slate panels with signal green, cyan, amber, and crimson severity accents (IOC card, kill chain, incident timeline, permission diff, secret scan, rate-limit card), Inter and JetBrains Mono type, high-contrast captions. |
+| <img src="docs/readme/themes/healthcare.jpg" width="110" alt="healthcare"> | `healthcare` | Calm clinical look for medical and science explainers: crisp white cards with teal/blue/emerald/coral status colours (vitals strip, lab result, reference-range meter, care pathway, hydration log, appointment summary), Inter and JetBrains Mono type, high-contrast captions. |
 | <img src="docs/readme/themes/minimal.jpg" width="110" alt="minimal"> | `minimal` | Quiet product-launch explainer: one object centred on a near-black canvas, one line of text. |
 | <img src="docs/readme/themes/gta6.jpg" width="110" alt="gta6"> | `gta6` | Comic-panel coastal sunset: angled panels, pink-to-orange skies, inked outlines. |
 | <img src="docs/readme/themes/editorial.jpg" width="110" alt="editorial"> | `editorial` (default) | Merlot and cream talking-head reel look: loud grotesk stacks, one huge serif word behind the head, an italic payoff with a single gold word, tight merlot caption boxes. |

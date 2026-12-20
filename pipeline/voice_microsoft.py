@@ -206,8 +206,16 @@ def main():
     project = Path(sys.argv[1])
     storyboard = json.loads((project / 'storyboard.json').read_text(encoding='utf-8'))
     language = language_arg()
-    s = {'provider': 'microsoft', 'language': language, 'speed': 1.0, **storyboard.get('voice', {})}
-    s['language'] = language
+    raw_voice = storyboard.get('voice') if isinstance(storyboard.get('voice'), dict) else {}
+    s = {
+        'provider': raw_voice.get('provider', 'microsoft'),
+        'language': language,
+        'voice': raw_voice.get('voice'),
+        'speed': raw_voice.get('speed', 1.0),
+    }
+    for opt_key in ('englishTerms', 'englishVoice', 'englishSpeak'):
+        if opt_key in raw_voice:
+            s[opt_key] = raw_voice[opt_key]
     try:
         lang_row = entry(language)
     except SystemExit as err:
@@ -300,7 +308,16 @@ def main():
             timing = 'spread'
         shots[shot['id']] = {'text': text, 'file': file, 'duration': round(duration, 3), 'timing': timing, 'words': words}
         print(f"  {shot['id']}: {duration:.2f}s, {len(words)} words ({timing} timing)", flush=True)
-    index_file.write_text(json.dumps({**s, 'shots': shots}, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    voice_meta = {
+        'provider': 'microsoft',
+        'language': language,
+        'voice': s['voice'],
+        'speed': speed,
+    }
+    for opt_key in ('englishTerms', 'englishVoice', 'englishSpeak'):
+        if opt_key in s:
+            voice_meta[opt_key] = s[opt_key]
+    index_file.write_text(json.dumps({**voice_meta, 'shots': shots}, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     bilingual_note = f" + {english_voice} (EN)" if english_terms else ''
     print(f"Narrated {len(shots)} shots with Microsoft {s['voice']}{bilingual_note} at x{speed} -> {out.name}/  ({sent} sent to Microsoft this run)")
 

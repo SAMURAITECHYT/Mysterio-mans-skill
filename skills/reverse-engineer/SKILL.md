@@ -140,7 +140,11 @@ offer in the call to action) so the user knows what to make their own. A call to
 
 ## 6. What next
 
-End by offering, in one line each, and wait for the user's choice:
+**If they already asked for a video** and gave the reference as the look for it, do not stop to ask, and do not send the
+whole breakdown. Tell them in three plain lines what you will copy (the colours, the words on screen, the pace), then go
+straight on with the first choice below, on their own subject or clip.
+
+Otherwise, end by offering, in one line each, and wait for the user's choice:
 
 - **Make a video like it**: follow `make-video` with the breakdown as the plan. Keep the hook's timing: the same
   number of picture changes in the first 3 seconds, landing on the same kind of word. Before the storyboard goes to

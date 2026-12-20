@@ -144,13 +144,23 @@ try {
   mkdirSync(tools, {recursive: true});
   venv('voice', paths.voicePython, 'requirements-voice.txt', 'import kokoro_onnx, phonemizer, soundfile');
   if (MICROSOFT) {
-    const checkMicrosoft = 'import importlib.metadata as m, sys\nif m.version("edge-tts") != "7.4.2": sys.exit(1)\nimport edge_tts';
-    if (spawnSync(paths.voicePython, ['-c', checkMicrosoft]).status !== 0) {
+    const reqFile = join(root, 'pipeline', 'requirements-voice-microsoft.txt');
+    const pinned = Object.fromEntries(
+      readFileSync(reqFile, 'utf8')
+        .split(/\r?\n/)
+        .map(line => /^([A-Za-z0-9._-]+)==([^\s\\#]+)/.exec(line.trim()))
+        .filter(Boolean)
+        .map(m => [m[1], m[2]])
+    );
+    if (!pinned['edge-tts']) throw Error('Could not read pinned packages from requirements-voice-microsoft.txt');
+    const checkPins = 'import importlib.metadata as m, json, sys\ntry:\n    for pkg, ver in json.loads(sys.argv[1]).items():\n        if m.version(pkg) != ver: sys.exit(1)\nexcept m.PackageNotFoundError:\n    sys.exit(1)\nimport edge_tts';
+    const pinnedJson = JSON.stringify(pinned);
+    if (spawnSync(paths.voicePython, ['-c', checkPins, pinnedJson]).status !== 0) {
       console.log('… installing optional Microsoft voice package (edge-tts)');
-      run('uv', ['pip', 'install', '--quiet', '--require-hashes', '--no-deps', ...(LITE ? ['--no-cache'] : []), '--python', paths.voicePython, '-r', join(root, 'pipeline', 'requirements-voice-microsoft.txt')]);
-      if (spawnSync(paths.voicePython, ['-c', checkMicrosoft]).status !== 0) throw Error('edge-tts==7.4.2 installed but does not import or match the pinned version');
+      run('uv', ['pip', 'install', '--quiet', '--require-hashes', '--no-deps', ...(LITE ? ['--no-cache'] : []), '--python', paths.voicePython, '-r', reqFile]);
+      if (spawnSync(paths.voicePython, ['-c', checkPins, pinnedJson]).status !== 0) throw Error('edge-tts==7.4.2 and its pinned dependencies did not verify after install');
     }
-    console.log('✓ optional Microsoft voice (edge-tts 7.4.2)');
+    console.log(`✓ optional Microsoft voice (edge-tts ${pinned['edge-tts']}, ${Object.keys(pinned).length} pinned packages verified)`);
   }
   venv('effects', paths.effectsPython, 'requirements-effects.txt', 'import cv2, numpy, moderngl, PIL');
   if (!LITE) venv('transcribe', paths.transcribePython, 'requirements-transcribe.txt', 'import faster_whisper, av');

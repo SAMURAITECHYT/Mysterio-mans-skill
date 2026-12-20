@@ -1,0 +1,15 @@
+import {timed, ui, panel, txt, fitText, badge, animatePanel, io, span, C, MONO} from '../../kit.js';
+export const meta = {duration: 3.2, live: true};
+export const defaults = {at: 0, label: 'Exposure scale', count: 42000, unit: 'records exposed', note: 'Example figure — illustrative only', y: 230};
+export function mount(el, props) {
+  const p = timed(defaults, props), end = Math.max(0, Number(p.count) || 0), root = ui(el);
+  const c = panel(root, 64, p.y, 952, 224);
+  badge(c, 34, 26, p.label, {bg: C.crimsonSoft, color: C.crimson, size: 22});
+  const num = txt(c, 34, 72, '0', 74, {color: C.crimson, fontFamily: MONO, fontWeight: 800, fontVariantNumeric: 'tabular-nums'});
+  fitText(txt(c, 34, 166, `${p.unit}  ·  ${p.note}`, 25, {color: C.dim, fontFamily: MONO}), 884, 34, 18);
+  return {seek(t0) {
+    const T = p.at + t0;
+    animatePanel(c, T, p);
+    num.textContent = Math.round(end * io(span(T, p.at + .12, 1.15))).toLocaleString('en-US');
+  }};
+}

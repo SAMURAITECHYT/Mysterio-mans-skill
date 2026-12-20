@@ -78,6 +78,8 @@ video then gets that look. Without a reference your agent uses the default theme
 
 **Start a video**
 
+- *Make a video* or *edit a video* — that is enough. Your agent asks what it is about, and whether you have seen a video
+  you love the look of: drop it in, or a screenshot of it, and yours gets the same style. Or say *you pick*.
 - *Edit ~/Downloads/take1.mov in the style of ~/Downloads/reel.mp4*
 - *Make a video from ~/Downloads/take1.mov* — your talking video (use your file's name and where it is; `~/Downloads` is
   your Downloads folder). Your agent uploads the clip; the service cuts the pauses and ums and adds captions and graphics
@@ -85,7 +87,7 @@ video then gets that look. Without a reference your agent uses the default theme
 - *Make a 30-second video about 5 ways creators make money* — no camera: your agent writes the script, adds a free voice
   and a visual for every line.
 - *Make a video from ~/Downloads/take1.mov in the gta6 theme* — pick a whole look. Themes: editorial (the default), modern,
-  minimal, cupertino, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
+  minimal, cupertino, cybersecurity, healthcare, gta6, glass, fashion, futuristic, comic, lifestyle, historical, grunge, horror, lines-of-light,
   psychedelic and chalkboard. The **Library** page shows every one, playing.
 
 **Add something specific** (names are under each card in the **Library**: open a theme and look through its tabs)

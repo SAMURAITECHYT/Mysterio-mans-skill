@@ -420,7 +420,7 @@ async function runClaimed(deps: JobDeps, job: Selectable<JobsTable>): Promise<vo
             voiceUsed = {
               provider: parsed.provider,
               ...(typeof parsed.voice === 'string' && parsed.voice ? { voice: parsed.voice } : {}),
-              ...(typeof parsed.fallbackFrom === 'string' && parsed.fallbackFrom ? { fallbackFrom: parsed.fallbackFrom } : {}),
+              ...(parsed.provider === 'kokoro' && parsed.fallbackFrom === 'microsoft' ? { fallbackFrom: 'microsoft' } : {}),
             };
           }
         } catch {

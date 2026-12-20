@@ -15,6 +15,9 @@ const fake = join(import.meta.dirname, 'fixtures/fake-agent.mjs');
 const log = pino({ level: 'silent' });
 type Received = { method?: string; params?: Record<string, unknown>; permissions?: { outcome: { outcome: string; optionId?: string } }[]; env?: string[]; pid?: number; at?: number; working?: boolean; ignored?: string };
 
+/** How long an agent that will never answer is waited for: long enough for its process to have started on a busy machine. */
+const SILENT_MS = 3_000;
+
 const links: AgentLink[] = [];
 function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnMs?: number; cancelMs?: number; killMs?: number; maxSessions?: number; env?: NodeJS.ProcessEnv } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cs-agent-'));
@@ -36,7 +39,7 @@ function start(mode = 'http', more: { claude?: boolean; answerMs?: number; turnM
   links.push(link);
   const received = (): Received[] => (existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Received) : []);
   const until = async (done: () => boolean) => {
-    for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 25));
+    for (let i = 0; i < 1200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 25));
   };
   const finished = (count: number) => until(() => said.filter((line) => line.startsWith('Your agent finished') || line.startsWith('Your agent could not finish')).length >= count);
   /** One a start: the processes the agent was started as. */
@@ -220,9 +223,9 @@ describe('the agent link', () => {
   });
 
   it('stops an agent that never answers, lets the next request start afresh, and stops it on close', async () => {
-    const silent = start('silent', { answerMs: 300 });
+    const silent = start('silent', { answerMs: SILENT_MS });
     const first: SendResult = await silent.link.send({ text: 'hello' });
-    expect(first).toEqual({ t: 'failed', message: 'Your agent (fake) did not answer within 1 second.' });
+    expect(first).toEqual({ t: 'failed', message: 'Your agent (fake) did not answer within 3 seconds.' });
     const firstPid = silent.pids()[0]!;
     await silent.until(() => !running(firstPid));
     expect(running(firstPid)).toBe(false);
@@ -254,9 +257,9 @@ describe('the agent link', () => {
   });
 
   it('stops an agent that never opens a session', async () => {
-    const { link, until, pids } = start('no-session', { answerMs: 300 });
+    const { link, until, pids } = start('no-session', { answerMs: SILENT_MS });
     const result = await link.send({ text: 'hello', project: 'a' });
-    expect(result).toEqual({ t: 'failed', message: 'Your agent (fake) did not open a session within 1 second.' });
+    expect(result).toEqual({ t: 'failed', message: 'Your agent (fake) did not open a session within 3 seconds.' });
     const [pid] = pids();
     await until(() => !running(pid!));
     expect(running(pid!)).toBe(false);

@@ -1,0 +1,13 @@
+{
+ "id": "captions",
+ "title": "Captions",
+ "summary": "High-contrast tactical captions for cybersecurity, AppSec, and privacy explainers.",
+ "usage": "In a storyboard: {\"captions\": \"soc-white\"}. Over bright footage use terminal-pill. Styles: library/themes/cybersecurity/captions/styles.js.",
+ "groups": ["Phrase", "Word"],
+ "items": [
+  {"id": "soc-white", "name": "SOC white", "group": "Phrase", "piece": "captions/soc-white", "description": "Default crisp white Inter with strong shadow."},
+  {"id": "terminal-pill", "name": "Terminal pill", "group": "Phrase", "piece": "captions/terminal-pill", "backed": true, "description": "Obsidian JetBrains Mono pill with emerald bar."},
+  {"id": "signal-word", "name": "Signal word", "group": "Word", "piece": "captions/signal-word", "description": "Spoken word brightens; emphasized terms pop in signal emerald."},
+  {"id": "breach-hook", "name": "Breach hook", "group": "Word", "piece": "captions/breach-hook", "description": "Two heavy words snapping in for fast incident hooks."}
+ ]
+}
