@@ -57,6 +57,12 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
   // schedule (seconds). The slash-command menu shows on the first item for T.menu extra seconds.
   const menu = spec.menu === false ? null : spec.menu ?? [[command, spec.command_desc ?? 'video effects for your clips'], ['/init', 'set up Claude in this folder'], ['/review', 'review my latest changes']];
   const cta = spec.cta ? {keyword: 'claude', ...spec.cta} : null;
+  // cta.extra: more results that are not in the video, shown only as tiles in the end grid (the card holds 29 tiles)
+  const extra = (cta?.extra ?? []).slice(0, Math.max(0, 29 - items.length)).map((x, j) => {
+    const video = x.video && resolve(x.video);
+    if (!video || !existsSync(video)) throw Error(`cta.extra ${j + 1} (${x.name ?? 'no name'}): no video at ${video ?? '(none given)'}. Give each extra tile a "video" file.`);
+    return {name: x.name ?? `effect ${j + 1}`, video, at: Number(x.at ?? 1)};
+  });
   let t = 0;
   const plan = items.map((it, i) => {
     const first = i === 0, hold = first && menu ? Number(spec.menu_hold ?? T.menu) : 0, pace = first ? Number(spec.first_pace ?? T.pace) : 1, last = i === items.length - 1;
@@ -75,7 +81,8 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
 
   const planFile = join(edit, 'showcase-plan.json'), source = join(edit, 'showcase.mp4');
   const thumbFrom = spec.clip ? [resolve(spec.clip), Number(spec.thumb_at ?? .3)] : [items[0].video, .3];
-  const tiles = cta ? items.map((it, i) => ({video: it.video, at: it.tile_at ?? it.length * .5, out: join(dir, 'tiles', `${i + 1}.jpg`)})) : [];
+  const tiles = cta ? [...items.map(it => ({video: it.video, at: it.tile_at ?? it.length * .5})), ...extra]
+    .map((x, i) => ({video: x.video, at: x.at, out: join(dir, 'tiles', `${i + 1}.jpg`)})) : [];
   writeFileSync(planFile, JSON.stringify({items: plan, total, card: [CARD.width, CARD.height], thumb_from: thumbFrom, music, tiles}, null, 1));
   console.log(`Assembling ${items.length} items, ${total.toFixed(2)} s ...`);
   run(python(), [join(templateDir, 'assemble.py'), planFile, source, join(dir, 'thumb.jpg')], 'Assembling the footage');
@@ -111,8 +118,8 @@ export default async function build({spec, resolve, dir, project, root, run, pyt
     overlays.push({piece: 'overlays/greeting', start: r3(g), end: r3(e), props: {greeting: cta.greeting ?? 'Hey there', message: cta.keyword}});
     overlays.push({piece: 'overlays/endcard', start: r3(e), end: r3(total), props: {
       keyword: cta.keyword, reply: cta.reply ?? `Comment "${cta.keyword}" and I'll send you every effect`,
-      title: cta.title ?? `Comment “${cta.keyword}”`, subtitle: cta.subtitle ?? `for all ${items.length + more} effects`, more,
-      tiles: items.map((it, i) => ({name: it.name, image: `/projects/${project}/tiles/${i + 1}.jpg`}))}});
+      title: cta.title ?? `Comment “${cta.keyword}”`, subtitle: cta.subtitle ?? `for all ${items.length + extra.length + more} effects`, more,
+      tiles: [...items, ...extra].map((it, i) => ({name: it.name, image: `/projects/${project}/tiles/${i + 1}.jpg`}))}});
     if (hold < 2) console.warn('cta.hold under 2 s: the end card is on screen too briefly to read');
     if (spec.sfx !== false) sounds.push({name: 'key_run', at: r3(g + .12), gain: keys + quiet}, {name: 'pop', at: r3(g + .8), gain: -14 + quiet},
       {name: 'blip_up', at: r3(e + .45), gain: -18 + quiet}, {name: 'whoosh', at: r3(e + 1.25), gain: -15 + quiet});
