@@ -557,7 +557,7 @@ end, so problems show up while the storyboard is still cheap to change. Writes `
 | Check | Level | What fails |
 |---|---|---|
 | `captions-on-face` | FAIL | A caption covers more than 3% of the face |
-| `captions-safe-zone` | FAIL | A caption outside the app safe zone (top 220, bottom 450, sides 35, right edge x 945 below y 1160) |
+| `captions-safe-zone` | FAIL | A caption outside the app safe zone (top 220, bottom 450, sides 64, right edge x 945 below y 1160) |
 | `captions-collide` | FAIL | A caption sits on a graphic |
 | `captions-sync` | FAIL | The word being said is not in the caption on screen (more than 3% of spoken frames) |
 | `captions-heard` | FAIL/WARN | The finished audio is transcribed again on the service and compared with the captions: words heard but not shown, or shown but not heard (FAIL above 8%) |
@@ -657,7 +657,7 @@ Under the hood:
    - **Each overlay's `region`** makes its graphic fill the top half. Give every graphic the same region and back-to-back times, so one replaces the next.
    - **`captionPlacement: "fixed"` with `captionTrack` `dy`** moves the captions to the top of the avatar half, just under the divider, and stops them jumping around to avoid the face.
 3. Job kind `sketch`, or job kind `frames` with `"mode": "moments", "seconds": [1, 4, 8]`, to check the layout.
-   The positions above are tuned for Reels/TikTok: the app covers the top 220 px, 35 px each side, the button column (right of x 945) below y 1160 and the bottom 450 px.
+   The positions above are tuned for Reels/TikTok: the app covers the top 220 px, 64 px each side (a tall phone trims the sides), the button column (right of x 945) below y 1160 and the bottom 450 px.
    The `make` job runs a quality check that fails if captions land on the face or outside those areas.
 
 > **Note:** the pipeline currently crops all footage to 9:16 when preparing it, so a 16:9 avatar clip loses its sides. Full 16:9 support is not built yet.

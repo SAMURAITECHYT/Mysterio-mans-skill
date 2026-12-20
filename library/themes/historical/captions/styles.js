@@ -2,7 +2,7 @@
 // Colours come from the theme kit; every style carries its own dark backing or shadow so it reads
 // over bright and dark footage alike. Nothing bounces: words wipe, type or settle.
 // Where a style sits: the engine centres the caption on its "bottom" line (.cap has translateY(50%)), so "bottom" is
-// where the MIDDLE of the caption goes. Each style wraps inside x 35-945 (left of the app's buttons), in a lane narrower
+// where the MIDDLE of the caption goes. Each style wraps inside x 64-945 (left of the app's buttons), in a lane narrower
 // than the frame by what its entrance adds, and sits high enough that a two-line phrase ends above y 1660, where the
 // app safe zone ends for captions, so a storyboard with "captionPlacement": "fixed" shows it there.
 // Each also starts below y 1470, as low as a graphic's words may reach (the text safe zone), so a caption does not run

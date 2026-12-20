@@ -13,8 +13,8 @@ Owner's rules for the `tech` theme (from `AGENTS.md`, "Themes"; colours and font
 6. **Dashboard pieces are inspiration, not stock.** Each beat gets a visual built custom for what is said (funnel, process, loop, layers, map), drawn with `kit.js`; reuse a library piece only if it already fits that beat exactly.
 
 ## Placement and captions (global owner rules)
-7. **Captions never move:** `"captionPlacement": "fixed"`, one spot the whole video, short phrases (`maxChars` ~13 so they fit x 35-1045, bottom <= 1660); `captionTrack` `dy`/`hide` only to nudge or hide under a full-frame cutaway. Never auto placement.
-8. **No graphics on the speaker's face, none on the caption.** Safe zone x 35-1045, y 220-1470 for graphics (caption may go to 1660; right edge 945 below y 1160). A full-screen cutaway needs an explicit full-frame `region`.
+7. **Captions never move:** `"captionPlacement": "fixed"`, one spot the whole video, short phrases (`maxChars` ~13 so they fit x 64-1016, bottom <= 1660); `captionTrack` `dy`/`hide` only to nudge or hide under a full-frame cutaway. Never auto placement.
+8. **No graphics on the speaker's face, none on the caption.** Safe zone x 64-1016, y 220-1470 for graphics (caption may go to 1660; right edge 945 below y 1160). A full-screen cutaway needs an explicit full-frame `region`.
 9. `seek(t)` depends only on `t`: no timers, no `Math.random`, no `Date.now`.
 
 ## Reel effects (`overlays/fx-*`, group "Reel effects")

@@ -308,7 +308,8 @@ function captionProblems(input: CheckInput, ctx: Context): string[] {
 function safeZoneProblems(input: CheckInput): string[] {
   const { storyboard, safeZone: SAFE } = input;
   if (!storyboard.footage) return [];
-  const [top, bottom, left, right] = [SAFE.top ?? 220, SAFE.bottom ?? 1470, SAFE.left ?? 35, SAFE.right ?? 1045];
+  const [top, bottom, left, right] = [SAFE.top ?? 220, SAFE.bottom ?? 1470, SAFE.left ?? 64, SAFE.right ?? 1016];
+  const EDGE = 5; // a box may start left of the margin (its words are padded inside it), not at the frame's own edge
   const tol = 10;
   const out: string[] = [];
   const box = (r: any) => `y ${Math.round(r.y)} to ${Math.round(r.y + r.height)}`;
@@ -320,7 +321,7 @@ function safeZoneProblems(input: CheckInput): string[] {
     const where = `overlay "${o.piece}" at ${o.start}s (region ${box(r)})`;
     if (r.y < top - tol) out.push(`${where} starts under the app's top bar and search field (above y ${top}). Move the region down to y ${top}+ or make it smaller.`);
     else if (r.y + r.height > bottom + tol) out.push(`${where} runs into the app's caption and buttons (below y ${bottom}). Raise it or make it shorter so it ends by y ${bottom}.`);
-    else if (r.x < left - 30 || r.x + r.width > right + 30) out.push(`${where} runs off the side margin (x ${left} to ${right}). Bring it in from the edge.`);
+    else if (r.x < EDGE || r.x + r.width > 1080 - EDGE) out.push(`${where} runs off the side margin (x ${left} to ${right}). Bring it in from the edge.`);
   }
   // The face sits at "face" [u, v] of the clip's window; with the forehead, its top is about 15% of the window above that.
   for (const l of objectsOf(storyboard.layouts)) {

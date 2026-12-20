@@ -8,7 +8,7 @@
 // above y 1650 of 1920 (the default caption line), and above y 1660, where the app safe zone ends for captions, while a
 // word lands a size too large. A storyboard with "captionPlacement": "fixed" shows the style exactly there.
 // The kinetic styles keep an emphasised word, drawn larger, inside the same band as the rest of the phrase.
-// Sideways, every style keeps inside x 35-945, left of the app's buttons: phrases wrap in a lane narrower than the frame
+// Sideways, every style keeps inside x 64-945, left of the app's buttons: phrases wrap in a lane narrower than the frame
 // by what a word landing a size too large adds, and a long word alone is set smaller.
 // Each also starts below y 1470, as low as a graphic's words may reach (the text safe zone), so a caption does not run
 // into a title card: big type stays on one line, two lines only in smaller type, and an entrance or an emphasised word

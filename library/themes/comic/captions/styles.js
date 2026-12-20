@@ -2,7 +2,7 @@
 // Everything is flat colour, black ink and hard shadows; words pop on with the theme's overshoot.
 // Where a style sits: the engine centres the caption on its "bottom" line (.cap has translateY(50%)), so "bottom" is
 // where the MIDDLE of the caption goes. Each style keeps a two-line phrase, with its pop at full overshoot, above
-// y 1660 of 1920 (where the app safe zone ends for captions) and inside x 35-945 (left of the app's buttons): the
+// y 1660 of 1920 (where the app safe zone ends for captions) and inside x 64-945 (left of the app's buttons): the
 // lanes are narrower than the frame by what the tilt, skew and pop add. A storyboard with "captionPlacement": "fixed"
 // shows every style there. A long word in sound-effect is set smaller to fit.
 // Each also starts below y 1470, as low as a graphic's words may reach (the text safe zone), so a caption does not run

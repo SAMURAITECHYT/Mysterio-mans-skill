@@ -89,7 +89,7 @@ def _yes(v): return str(v).lower() in ('1', 'true', 'yes')
 
 def safe_box(width, height):
     """The part of a vertical frame TikTok, Reels and Shorts never cover with their UI (1080x1920: top 220, bottom 450,
-    sides 35, and the button column right of x 945 below y=1160). (left, top, right_upper, right_lower, bottom, split_y) in pixels."""
+    sides 64, and the button column right of x 945 below y=1160). (left, top, right_upper, right_lower, bottom, split_y) in pixels."""
     zone, kx, ky = _safe_zone(), width / 1080, height / 1920
     return zone['left'] * kx, zone['top'] * ky, zone['right'] * kx, zone['rightLow'] * kx, zone['bottom'] * ky, zone['split'] * ky
 

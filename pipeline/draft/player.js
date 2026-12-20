@@ -153,7 +153,7 @@ if (!project) {
       if (b.height > 0) {
         // inside the app safe zone (safe-zone.json): below y `split` the right edge is `rightLow` (the app's buttons). Centre
         // the caption on the frame, as a viewer expects, and move it left only as far as a wide one needs to clear the
-        // buttons; shrink it if it is wider than the lane (x 35-945) less 50 px
+        // buttons; shrink it if it is wider than the lane (x 64-945) less 50 px
         const left = (b.left - f.left) * k, right = (b.right - f.left) * k, bottom = (b.bottom - f.top) * k, sc = Math.min(1, (SAFE.rightLow - SAFE.left - 50) / Math.max(1, right - left));
         const half = sc * (right - left) / 2, cx = Math.max(SAFE.left + 25 + half, Math.min(timeline.format.width / 2, SAFE.rightLow - 25 - half));
         layer.style.transformOrigin = '0 0';

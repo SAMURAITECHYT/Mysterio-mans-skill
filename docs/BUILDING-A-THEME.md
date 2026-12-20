@@ -212,7 +212,7 @@ theme is settings, fonts and art only (a kit, caption styles and Lottie animatio
   no tool for it.
 
 Everything in "Ground rules" holds: the same loader runs your piece and the built-in ones. Keep text
-inside the safe zone (x 35–1045, y 220–1470) of the 1080×1920 frame.
+inside the safe zone (x 64–1016, y 220–1470) of the 1080×1920 frame.
 
 ### Shader transitions
 
