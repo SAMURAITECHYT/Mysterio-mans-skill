@@ -85,6 +85,32 @@ pictures and clips, `raw/<file>` for a raw take, `voice/<file>` for a recorded v
 `upload.url` with `upload.headers`, then `contentskills_complete_upload` `{"name", "fileId"}`. The project must exist
 first. A storyboard names an uploaded file as `projects/<name>/<path>`.
 
+### A brand new user
+
+Someone with no videos yet often says only "make a video" or "edit a video". They may not know what you need, or that they
+can show you a look to copy, and a look to copy is what makes the first try good. `contentskills_get_settings` says in
+`next` when the user is new, with the words of your first reply: what the video is about, and whether they have seen a
+video they love the look of. Say it once, then stop for the answer. None of it is required:
+
+- **They give a video, a picture or a link for the look.** It is the reference, never the clip to edit: do not pass it to
+  `contentskills_edit_clip`. If they gave two videos and it is not clear which is which, ask that in one line. Follow
+  `reverse-engineer` on it, tell them in three plain lines what you will copy (the colours, the words on screen, the
+  pace), and go straight on to their video without asking again. Most Instagram and TikTok links do not open without
+  signing in: ask for the saved video, a screen recording or a screenshot instead.
+- **They also gave a clip of themselves.** Study the reference first. Then start `contentskills_edit_clip` with the look in
+  its fields: the nearest `theme`, the one colour that pops as `accent`, `effects`, `pace`, and what you saw, in plain
+  words, as `request`.
+- **They say "you pick", or answer only what it is about.** Choose the look that suits the subject, say which in one
+  line, and go on. Do not ask again.
+- **They do not know what to make.** Ask what they do, offer three ideas in one line each, and make the one they choose.
+
+A clip they have already given is never held up by this: start on it at once. When you send the link to that first video,
+add one line: if they have seen a video they love the look of, they can drop it in, and you will give theirs the same style.
+
+When they like their first video, offer once to keep its look for every video (`contentskills_save_reference_style`, then
+`contentskills_use_style`). A look copied from a picture has no style job behind it: write the style yourself, with the
+`theme`, `colors`, `fonts` and `captions` the video used. When `contentskills_get_settings` has no `next`, the user is not new: ask none of this.
+
 ### When the user gives a reference
 
 A reference (a video, an image, a link, "make it like X") sets the **look** as well as the pacing. Analyze it visually

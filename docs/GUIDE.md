@@ -78,6 +78,8 @@ video then gets that look. Without a reference your agent uses the default theme
 
 **Start a video**
 
+- *Make a video* or *edit a video* — that is enough. Your agent asks what it is about, and whether you have seen a video
+  you love the look of: drop it in, or a screenshot of it, and yours gets the same style. Or say *you pick*.
 - *Edit ~/Downloads/take1.mov in the style of ~/Downloads/reel.mp4*
 - *Make a video from ~/Downloads/take1.mov* — your talking video (use your file's name and where it is; `~/Downloads` is
   your Downloads folder). Your agent uploads the clip; the service cuts the pauses and ums and adds captions and graphics

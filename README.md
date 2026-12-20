@@ -91,7 +91,8 @@ npm start
 
 ## How to use it
 
-1. Ask your agent for a video: "make a 30-second video about …", or give it a clip of yourself talking.
+1. Say `make a video` or `edit a video`. Your agent asks what it is about, and whether you have seen a video you love the
+   look of: drop it in, or a screenshot of it, and yours gets the same style. Nothing in mind? Say `you pick`.
 2. It writes a storyboard and sends you a link. Watch the live preview, leave notes on anything you want changed.
 3. Press **Approve and make the video**. Only you can; your agent cannot approve for you.
 4. Watch the video on the same page, leave notes, and your agent re-makes just the parts you asked about.
