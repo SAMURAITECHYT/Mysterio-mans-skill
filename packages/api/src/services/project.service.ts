@@ -111,12 +111,13 @@ export function makeProjectService(deps: {
   const check = async (userId: string, record: ProjectRecord): Promise<CheckResult> => {
     // A footage storyboard is checked against what the cut and footage jobs measured.
     const read = record.storyboard.footage ? deps.readJson : undefined;
-    const [edl, faces] = read ? await Promise.all([read(record.id, 'edit/edl.json'), read(record.id, 'faces.json')]) : [null, null];
+    const [edl, faces, words] = read ? await Promise.all([read(record.id, 'edit/edl.json'), read(record.id, 'faces.json'), read(record.id, 'words.json')]) : [null, null, null];
     return checkProject({
       storyboard: record.storyboard,
       plan: record.plan,
       edl,
       faces,
+      words: Array.isArray(words?.words) ? (words.words as unknown[]) : [],
       music: record.storyboard.music ? ((await deps.musicFor?.(userId)) ?? []) : [],
       style: record.storyboard.style === 'profile' ? ((await deps.styleFor?.(userId)) ?? null) : null,
       styles: typeof record.storyboard.style === 'string' && record.storyboard.style !== 'profile' ? ((await deps.stylesFor?.(userId)) ?? {}) : {},

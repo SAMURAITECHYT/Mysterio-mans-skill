@@ -33,7 +33,7 @@ Owner's rules (set 2026-11-24, from the 23-11 baseline). They win over a piece's
    `kit.js`; reuse a library piece only if it already fits that beat exactly, never to fill a slot.
 
 ## Still holding (from the theme)
-Safe zone (x 35-1045, y 220-1470, buttons column right of x 945 below y 1160), text readable at phone size, no invented
+Safe zone (x 64-1016, y 220-1470, buttons column right of x 945 below y 1160), text readable at phone size, no invented
 numbers, `seek(t)` depends only on `t`, and pieces draw with `kit.js`.
 
 ## The dense build (th4-merlot-dense-2026-11-24): how to make a video this dense and still readable

@@ -7,11 +7,13 @@ manifest: {"panels": [{"src": frame.jpg, "dst": sketch.jpg, "face": {x, y, w, h}
 import json, math, sys
 import cv2
 import numpy as np
+from settings import safe_zone
 
 PAPER = np.array([238, 244, 248], np.float32)          # BGR, warm off-white
 FACE = (60, 60, 214); BOX = (40, 140, 240); SAFE = (200, 160, 90)
-# Reels / TikTok / Shorts cover the top 220 px, bottom 450 px and 35 px each side of a 1080x1920 frame.
-SAFE_ZONE = (35 / 1080, 220 / 1920, 1 - 35 / 1080, 1 - 450 / 1920)
+# What Reels, TikTok and Shorts leave clear of a 1080x1920 frame (library/_shared/safe-zone.json), as 0..1 of it.
+_Z = safe_zone()
+SAFE_ZONE = (_Z['left'] / 1080, _Z['top'] / 1920, _Z['right'] / 1080, _Z['bottom'] / 1920)
 
 
 def pencil(img):

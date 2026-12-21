@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createTokenVerifier } from '@contentskills/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -6,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // The real API with in-memory stores: MCP client -> MCP server -> API, nothing mocked in between.
 import { AUTH_URL, SECRET, sign, startHarness, USER_A, type Harness } from '../../api/test/harness';
 import faceless from '../../engine/test/fixtures/faceless-ai-voice.storyboard.json' with { type: 'json' };
+import { FIRST_REPLY } from '../src/first-video';
 import { buildMcpHttpServer } from '../src/server';
 import { tools } from '../src/tools';
 
@@ -48,6 +50,28 @@ afterAll(async () => {
   await client.close();
   await mcp.close();
   await harness.close();
+});
+
+describe('a brand new user', () => {
+  const next = async () => (await call('contentskills_get_settings')).json().next;
+
+  it('gets a first reply that asks what the video is about and offers to copy a look, until they have a style or a video', async () => {
+    expect(await next()).toContain(FIRST_REPLY);
+
+    await call('contentskills_save_style', { style: { name: 'mine' } });
+    expect(await next()).toBeUndefined();
+    await call('contentskills_save_style', { style: null });
+    expect(await next()).toContain(FIRST_REPLY);
+
+    await call('contentskills_create_project', { name: 'first' });
+    expect(await next()).toBeUndefined();
+    await call('contentskills_delete_project', { name: 'first' });
+  });
+
+  it('is sent to that reply on connect, and by AGENTS.md when nothing is running yet', () => {
+    expect(client.getInstructions()).toContain('Call contentskills_get_settings before you answer');
+    expect(readFileSync(new URL('../../../AGENTS.md', import.meta.url), 'utf8')).toContain(FIRST_REPLY);
+  });
 });
 
 describe('projects through MCP', () => {
@@ -193,7 +217,7 @@ describe('writing skills through MCP', () => {
     const note = (await call('contentskills_add_note', { name: 'demo', note: 'make the chart bigger', start: 3, end: 5 })).json();
     await call('contentskills_update_note', { name: 'demo', id: note.id, status: 'done', reply: 'Chart is bigger.' });
     expect((await call('contentskills_list_notes', { name: 'demo', status: 'done' })).json()).toMatchObject([{ id: note.id, reply: 'Chart is bigger.' }]);
-    expect((await call('contentskills_list_templates')).json()).toHaveLength(9);
+    expect((await call('contentskills_list_templates')).json()).toHaveLength(10);
   });
 });
 

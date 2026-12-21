@@ -20,7 +20,7 @@
 <div id="screen">
   <iframe id="player" title="Preview" tabindex="-1"></iframe>
   <div id="drawn"></div>
-  <svg class="safe" id="safe" hidden viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true"><path class="out" fill-rule="evenodd" d="M0 0H1080V1920H0Z M35 220H1045V1160H945V1470H35Z"/><path class="line" d="M35 220H1045V1160H945V1470H35Z"/></svg></div></div>
+  <svg class="safe" id="safe" hidden viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true"><path class="out" fill-rule="evenodd" d="M0 0H1080V1920H0Z M64 220H1016V1160H945V1470H64Z"/><path class="line" d="M64 220H1016V1160H945V1470H64Z"/></svg></div></div>
   <div id="note" hidden></div>
 </div>
 <script type="module">
@@ -54,7 +54,8 @@ else try {
   // A talking video's own sound is the clip's, played by the draft player in the frame below; everything laid under it
   // (the sound effects, the music) is played here, the same for both kinds of video.
   const clip = storyboard.footage ? `/projects/${project}/${storyboard.footage.file}` : null;
-  const timeline = clip ? buildFootageTimeline(storyboard) : buildTimeline(storyboard, 'usable', voice, {}), {duration} = timeline;
+  // Every scene, each with its pick or else its first piece, marked or not: what "Make the video" makes (pipeline/make.mjs).
+  const timeline = clip ? buildFootageTimeline(storyboard) : buildTimeline(storyboard, 'all', voice, {}), {duration} = timeline;
   const shots = (timeline.shots ?? []).map(t => ({id: t.id, start: t.start, end: t.end}));      // when each scene is on, for "click a scene to watch it"
   const ids = new Set(objectsOf(storyboard.shots).map(s => s.id)), mix = {};
   // sound effects, so the preview sounds like the video: one decoded buffer per effect, fired as the playhead passes it
@@ -85,7 +86,7 @@ else try {
   }
 
   const frame = $('player');
-  frame.src = `/pipeline/draft/?project=${project}&render=1&cut=usable${storyboard.footage ? '&embed=1' : ''}`;   // embed: talking videos show the clip too
+  frame.src = `/pipeline/draft/?project=${project}&render=1&cut=all${storyboard.footage ? '&embed=1' : ''}`;   // embed: talking videos show the clip too
   let draft = null, time = Math.min(1.2, duration * .05), playing = false, last = 0, told = -1, rate = 1, muted = false, run = 0;
   // A picture that never becomes ready (a file it needs could not be read) is said so, not left as a blank frame.
   const ready = new Promise((ok, no) => { let began = 0; const poll = () => (frame.contentWindow?.__ready && frame.contentWindow.draft ? ok(frame.contentWindow.draft) : performance.now() - began > 45000 ? no(Error('the picture did not become ready')) : setTimeout(poll, 100)); frame.addEventListener('load', () => { began = performance.now(); poll(); }); });

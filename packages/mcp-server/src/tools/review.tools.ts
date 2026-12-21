@@ -1,5 +1,6 @@
 import { MarkKind, MarkStatus } from '@contentskills/api-schema';
 import { Type } from 'typebox';
+import { FIRST_VIDEO_NEXT } from '../first-video';
 import { defineTool, unwrap } from './tool';
 
 const name = Type.String({ description: 'Project name.' });
@@ -70,13 +71,15 @@ const getSettings = defineTool({
   title: 'Get the user’s settings and style',
   description:
     'Returns the user’s settings (their name, handle, role, brand and call-to-action keyword, which pieces show; loudness; caption position; voice) and their style profile (their own colours, fonts, caption look, pace and learnt preferences), if they have one. ' +
-    'Read this before writing a storyboard, and follow the style’s "prefs" and "notes".',
+    'Read this before writing a storyboard, and follow the style’s "prefs" and "notes". ' +
+    'Read it first when someone asks for a video and says nothing about its look: for a brand new user, "next" holds what to say to them.',
   input: Type.Object({}, { additionalProperties: false }),
   readOnly: true,
   run: async (_input, { api }) => {
     const settings = unwrap(await api.settings.get());
     const { style } = unwrap(await api.settings.getStyle());
-    return { settings: settings.merged, style };
+    const isNew = style === null && unwrap(await api.projects.list()).projects.length === 0;
+    return { settings: settings.merged, style, ...(isNew ? { next: FIRST_VIDEO_NEXT } : {}) };
   },
 });
 

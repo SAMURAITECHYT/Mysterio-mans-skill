@@ -60,7 +60,7 @@ profile themselves on "Connect and settings" (`/settings`) in the web app. Chang
 Make the tool theirs: if `me.name` and `me.handle` are empty, ask for their name, their social handle and (optionally)
 what they do, and save them. Never guess these.
 
-The app safe zone is not a preference: its numbers are fixed in the pipeline (top 220, bottom 450, sides 35, the button
+The app safe zone is not a preference: its numbers are fixed in the pipeline (top 220, bottom 450, sides 64, the button
 column right of x 945 below y 1160), the one source for the placement code, the check and the quality check.
 
 ## Changing a video that exists
@@ -314,7 +314,7 @@ A template is a reusable structure, a theme is a style. When a request matches a
 A storyboard is where the video is won or lost. Hold every one to this:
 
 - **Plan inside the app safe zone.** TikTok, Reels and Shorts draw their search bar over the top 220 px, and the
-  caption, name and buttons over the bottom 450 px (sides 35 px; the button column right of x 945 below y 1160; 1080x1920). Big text,
+  caption, name and buttons over the bottom 450 px (sides 64 px, because a tall phone trims them; the button column right of x 945 below y 1160; 1080x1920). Big text,
   every graphic box and the face go inside it from the first storyboard; the user should never have to ask.
   The check on save refuses overlay regions and layouts that put a box or the face there, the project page shades
   those edges, and the quality check fails headline words (`text-safe-zone`) or the face (`face-top-bar`) under them.
@@ -481,7 +481,7 @@ styles caption words and `"tone": "light"` darkens captions on light backgrounds
 ### Captions and the quality check
 
 The frame is 1080×1920; captions
-must stay inside x 35–1045 (945 on the right below y 1160) and y 220–1660 (captions may sit lower than graphics, whose bottom is 1470; the user's preferred caption line is `captions.bottom` in settings, about y 1650 by default, with captions on all the way through). Captions sync: the word being spoken must be
+must stay inside x 64–1016 (945 on the right below y 1160) and y 220–1660 (captions may sit lower than graphics, whose bottom is 1470; the user's preferred caption line is `captions.bottom` in settings, about y 1650 by default, with captions on all the way through). Captions sync: the word being spoken must be
 in the caption on screen, so a phrase must not span a shot cut, and the last word of a shot must end before the cut.
 
 ### Voice

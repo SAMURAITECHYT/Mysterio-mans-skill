@@ -9,15 +9,16 @@ With "music" the track is the video's audio: from `start` s into the file, loudn
 "tiles" writes one still per item for the end card.
 
   python assemble.py plan.json out.mp4 thumb.jpg
-plan: {"items": [{"video", "t0", "tc", "tg", "tf", "t1", "full"}], "total", "thumb_from": [video, seconds],
-       "music": {"file", "start", "gain"} | null, "tiles": [{"video", "at", "out"}]}
+plan: {"items": [{"video", "t0", "tc", "tg", "tf", "t1", "full"}], "total", "card": [width, height], "thumb_from": [video, seconds],
+       "thumbs": [{"video", "at", "out"}], "music": {"file", "start", "gain"} | null, "tiles": [{"video", "at", "out"}]}
+"thumbs" writes one still per item: the clip attached in the chat for that item.
 """
 import json, math, os, random, re, subprocess, sys
 import numpy as np, cv2
 
 FPS = 30
 W, H = 1080, 1920
-CARD_W, CARD_H = 632, 1125          # the card window in the chat; the reveal is drawn at that size
+CARD_W, CARD_H = 666, 1184          # the card window in the chat (the plan's "card"); the reveal is drawn at that size
 REVEAL = (0.3, 0.3, 0.15)            # psychedelic dot matrix, dots take the picture's colours, dots resolve to video
 # The "working" look: a regular grid of pixel-dots, each popping
 # on its own random beat (no waves), in a blacklight palette (indigo, electric blue, violet, magenta), with little pixel mushrooms (glowing
@@ -117,7 +118,9 @@ class Reader:
 
 
 def main():
+    global CARD_W, CARD_H
     plan, out, thumb = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
+    CARD_W, CARD_H = plan.get('card', (CARD_W, CARD_H))
     n = int(round(plan['total'] * FPS))
     enc = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                             '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-shortest', '-c:v', 'libx264', '-crf', '14', '-preset', 'medium',
@@ -158,6 +161,8 @@ def main():
     for tile in plan.get('tiles', []):
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', f"{tile['at']:.3f}", '-i', tile['video'], '-frames:v', '1',
                         '-vf', 'scale=360:640:force_original_aspect_ratio=increase,crop=360:640', '-q:v', '3', tile['out']], check=True)
+    for t in plan.get('thumbs', []):
+        subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', f"{t['at']:.3f}", '-i', t['video'], '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '3', t['out']], check=True)
     src, at = plan['thumb_from']
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', str(at), '-i', src, '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '3', thumb], check=True)
 

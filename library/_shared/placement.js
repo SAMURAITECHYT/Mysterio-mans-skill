@@ -3,7 +3,7 @@
 // the numbers live in safe-zone.json, which pipeline/qa.py and library/_shared/signature.py read too.
 // Rectangles are [x0, y0, x1, y1] in frame pixels.
 
-/** Reels, TikTok and Shorts cover the top 220 px, the bottom 450 px, 35 px each side, and the button column (right edge x 945) below y 1160 (1080x1920). */
+/** Reels, TikTok and Shorts cover the top 220 px, the bottom 450 px and the button column (right edge x 945) below y 1160 (1080x1920), and a tall phone trims the sides: 64 px each side stay clear. */
 import ZONE from './safe-zone.json' with {type: 'json'};
 // Graphics stay inside left..right, top..bottom (rightLow below y = split, the button column); captions may go down to captionBottom.
 export const SAFE = {left: ZONE.left, top: ZONE.top, right: ZONE.right, rightLow: ZONE.rightLow, split: ZONE.split, bottom: ZONE.bottom, captionBottom: ZONE.captionBottom};
@@ -63,13 +63,21 @@ const EDGE = 20;      // px (of 1080) a caption that had to be fitted keeps clea
 
 /**
  * A caption kept at its style's own spot ("captionPlacement": "fixed") but too wide for the app safe zone there, such
- * as a very long word: shrunk about its own centre to the lane's width (x 35-1045, or 35-945 beside the buttons
+ * as a very long word: shrunk about its own centre to the lane's width (x 64-1016, or 64-945 beside the buttons
  * below y 1160) and moved sideways only as far as it needs, never up or down. Returns {dx, scale}; {0, 1} when it fits.
  */
 export function fitCaption(rect, {W = 1080, H = 1920} = {}) {
   const z = safeFor(W, H), m = EDGE * W / 1080, right = rect[3] > z.split ? z.rightLow : z.right, w = rect[2] - rect[0];
   const scale = laneScale(w, z.left, right, m);
   return {dx: sideways((rect[0] + rect[2]) / 2, w * scale / 2, z.left, right, m), scale};
+}
+
+/** The storyboard's own place for the captions ("captionPlacement": {x, y, width, height}, frame pixels), or null. */
+export const captionBox = storyboard => (storyboard.captionPlacement && typeof storyboard.captionPlacement === 'object' ? storyboard.captionPlacement : null);
+/** A caption kept in such a box: in its middle, at its own size, or only as much smaller as it takes to fit. Returns {dx, dy, scale}. */
+export function boxCaption(rect, box) {
+  const w = Math.max(1, rect[2] - rect[0]), h = Math.max(1, rect[3] - rect[1]);
+  return {dx: box.x + box.width / 2 - (rect[0] + rect[2]) / 2, dy: box.y + box.height / 2 - (rect[1] + rect[3]) / 2, scale: Math.min(1, box.width / w, box.height / h)};
 }
 
 /**

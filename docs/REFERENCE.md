@@ -559,7 +559,7 @@ end, so problems show up while the storyboard is still cheap to change. Writes `
 | Check | Level | What fails |
 |---|---|---|
 | `captions-on-face` | FAIL | A caption covers more than 3% of the face |
-| `captions-safe-zone` | FAIL | A caption outside the app safe zone (top 220, bottom 450, sides 35, right edge x 945 below y 1160) |
+| `captions-safe-zone` | FAIL | A caption outside the app safe zone (top 220, bottom 450, sides 64, right edge x 945 below y 1160) |
 | `captions-collide` | FAIL | A caption sits on a graphic |
 | `captions-sync` | FAIL | The word being said is not in the caption on screen (more than 3% of spoken frames) |
 | `captions-heard` | FAIL/WARN | The finished audio is transcribed again on the service and compared with the captions: words heard but not shown, or shown but not heard (FAIL above 8%) |
@@ -579,7 +579,7 @@ Full-screen cutaways are skipped by the face checks.
 **How captions keep clear.** In footage projects each caption phrase picks a spot: the
 bottom of the safe zone, under the chin, above the head, then smaller sizes. It re-checks every frame and jumps to a
 clear spot if a graphic or the face moves into it. With no clear spot it gives up the safe zone first, then overlap with
-graphics, and never the face. `"captionPlacement": "fixed"` keeps each caption style's own position; a caption wider than the app safe zone there (a very long word) shrinks about its own centre to fit it. `"noVoice": true` says nobody speaks (the reaction-demo template: music only, or no sound until one is added in the app), so the voice level and the silence checks are skipped. `"captionsOnGraphics": true` says the captions sit on a graphic on purpose (the watchlist template runs them inside its media window), so `captions-collide` is not checked; every other caption check still is. A caption word written differently from how it is said carries what is heard: `{"text": "/poster", "start": 1.4, "end": 2.3, "solo": true, "spoken": ["slash", "poster"]}` in `words.json` (`solo` keeps it a caption of its own), and `captions-heard` counts those heard words as shown. Write such a word with `contentskills_get_words` and `contentskills_save_words` (fields beyond `text`, `start` and `end` are kept).
+graphics, and never the face. `"captionPlacement": "fixed"` keeps each caption style's own position; a caption wider than the app safe zone there (a very long word) shrinks about its own centre to fit it. `"captionPlacement": {"x": 76, "y": 1470, "width": 404, "height": 170}` keeps every caption in the middle of that box instead (pixels of the 1080x1920 frame), smaller where a word is wider than it: for a speaker who leaves one free space, as in the green-screen-talking-head template. `"noVoice": true` says nobody speaks (the reaction-demo template: music only, or no sound until one is added in the app), so the voice level and the silence checks are skipped. `"captionsOnGraphics": true` says the captions sit on a graphic on purpose (the watchlist template runs them inside its media window), so `captions-collide` is not checked; every other caption check still is. A caption word written differently from how it is said carries what is heard: `{"text": "/poster", "start": 1.4, "end": 2.3, "solo": true, "spoken": ["slash", "poster"]}` in `words.json` (`solo` keeps it a caption of its own), and `captions-heard` counts those heard words as shown. Write such a word with `contentskills_get_words` and `contentskills_save_words` (fields beyond `text`, `start` and `end` are kept).
 
 **Files it uses.** The `make` job writes `out/layout.json` (face, caption box, words, size and colours on every frame,
 and the words the captions come from) and, for footage, `out/occupancy.json` (where graphics are drawn, 5 times a
@@ -659,7 +659,7 @@ Under the hood:
    - **Each overlay's `region`** makes its graphic fill the top half. Give every graphic the same region and back-to-back times, so one replaces the next.
    - **`captionPlacement: "fixed"` with `captionTrack` `dy`** moves the captions to the top of the avatar half, just under the divider, and stops them jumping around to avoid the face.
 3. Job kind `sketch`, or job kind `frames` with `"mode": "moments", "seconds": [1, 4, 8]`, to check the layout.
-   The positions above are tuned for Reels/TikTok: the app covers the top 220 px, 35 px each side, the button column (right of x 945) below y 1160 and the bottom 450 px.
+   The positions above are tuned for Reels/TikTok: the app covers the top 220 px, 64 px each side (a tall phone trims the sides), the button column (right of x 945) below y 1160 and the bottom 450 px.
    The `make` job runs a quality check that fails if captions land on the face or outside those areas.
 
 > **Note:** the pipeline currently crops all footage to 9:16 when preparing it, so a 16:9 avatar clip loses its sides. Full 16:9 support is not built yet.

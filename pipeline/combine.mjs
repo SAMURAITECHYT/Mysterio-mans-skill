@@ -17,6 +17,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {themePath} from '../library/_shared/themes.js';
+import {captionBox} from '../library/_shared/placement.js';
 import {cpus} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {DEFAULT_THEME, buildTimeline, effectPlan, transitionPlan, pickOf, buildFootageTimeline, zoomAt, windowsAt, voiceRuns} from './timeline.js';
@@ -147,7 +148,7 @@ export async function combineFootage(project, storyboard, scale, {only = null, s
   const timeline = buildFootageTimeline(storyboard, words, faces), {width, height, fps} = timeline.format, frames = Math.floor(timeline.duration * fps);
   const W = Math.round(width * scale), H = Math.round(height * scale), store = frameStore(project, W, H, 'png'), t0 = performance.now();
   const edl = storyboard.overlays?.some(o => o.props?.use === 'project') ? readProjectJson(project, 'edit/edl.json') : null;      // as pipeline/draft/footage.js does
-  if (storyboard.captions && storyboard.captionPlacement !== 'fixed') {
+  if (storyboard.captions && storyboard.captionPlacement !== 'fixed' && !captionBox(storyboard)) {
     // a patch runs beside other patches: the caption map is shared scratch, so it is made under the project's render lock
     const release = patch ? await lockProject(project) : null;
     const ranges = section ?? patch?.section ? String(section ?? patch.section).split(',').map(id => resolveRange(sectionsOf(storyboard, {words}), id, timeline.duration)) : null;

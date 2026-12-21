@@ -1,6 +1,6 @@
 // GTA6 theme caption styles. See /library/_shared/captions.js for the engine.
 // Where a style sits: the engine centres the caption on its "bottom" line (.cap has translateY(50%)), so "bottom" is
-// where the MIDDLE of the caption goes. Each style wraps in a lane inside x 35-945 (left of the app's buttons), narrower
+// where the MIDDLE of the caption goes. Each style wraps in a lane inside x 64-945 (left of the app's buttons), narrower
 // than the frame by what its tilt, skew and pop add, and sits high enough that a two-line phrase ends above y 1660,
 // where the app safe zone ends for captions, so a storyboard with "captionPlacement": "fixed" shows it there.
 // slam-word slams in from 1.06x (not 2.2x) and sets a long word smaller, for the same reason, but never under .28 of

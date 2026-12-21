@@ -33,7 +33,8 @@
     },
     {
       "id": "outline-word",
-      "group": "Word highlight"
+      "group": "Word highlight",
+      "backed": true
     },
     {
       "id": "letter-stagger",

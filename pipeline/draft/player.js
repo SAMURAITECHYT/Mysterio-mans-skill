@@ -10,7 +10,7 @@ import {loadPiece, loadTheme, loadThemeFonts} from '/library/_shared/loader.js';
 import {themePath} from '/library/_shared/themes.js';
 import {mountCaptions} from '/library/_shared/captions.js';
 import {measureCaption, measureTexts} from '/library/_shared/inspect.js';
-import {placeCaption, fitCaption, SAFE} from '/library/_shared/placement.js';
+import {placeCaption, fitCaption, captionBox, boxCaption, SAFE} from '/library/_shared/placement.js';
 import {buildTimeline, pickOf, describe, STATUSES, DEFAULT_THEME, voiceRuns} from '/pipeline/timeline.js';
 
 const params = new URLSearchParams(location.search), project = params.get('project'), renderMode = params.has('render'), embed = renderMode && params.has('embed');
@@ -156,7 +156,7 @@ if (!project) {
       if (b.height > 0) {
         // inside the app safe zone (safe-zone.json): below y `split` the right edge is `rightLow` (the app's buttons). Centre
         // the caption on the frame, as a viewer expects, and move it left only as far as a wide one needs to clear the
-        // buttons; shrink it if it is wider than the lane (x 35-945) less 50 px
+        // buttons; shrink it if it is wider than the lane (x 64-945) less 50 px
         const left = (b.left - f.left) * k, right = (b.right - f.left) * k, bottom = (b.bottom - f.top) * k, sc = Math.min(1, (SAFE.rightLow - SAFE.left - 50) / Math.max(1, right - left));
         const half = sc * (right - left) / 2, cx = Math.max(SAFE.left + 25 + half, Math.min(timeline.format.width / 2, SAFE.rightLow - 25 - half));
         layer.style.transformOrigin = '0 0';
@@ -164,12 +164,12 @@ if (!project) {
       }
     } else if (captions.box) {
       // "captionPlacement": "fixed" keeps the style's own spot, only fitted into the safe zone's width when it is wider there
-      // (a very long word); otherwise placeCaption picks the spot. Either way the caption scales about its own centre.
+      // (a very long word); {x, y, width, height} keeps it in the middle of that box; otherwise placeCaption picks the spot. Either way the caption scales about its own centre.
       layer.style.transform = '';
       const r = document.createRange(); r.selectNodeContents(captions.box); const b = r.getBoundingClientRect(), f = frame.getBoundingClientRect(), k = timeline.format.width / f.width;
       if (b.height > 0) {
         const rect = [(b.left - f.left) * k, (b.top - f.top) * k, (b.right - f.left) * k, (b.bottom - f.top) * k], size = {W: timeline.format.width, H: timeline.format.height};
-        const spot = storyboard.captionPlacement === 'fixed' ? {...fitCaption(rect, size), dy: 0} : placeCaption(rect, size);
+        const ownBox = captionBox(storyboard), spot = ownBox ? boxCaption(rect, ownBox) : storyboard.captionPlacement === 'fixed' ? {...fitCaption(rect, size), dy: 0} : placeCaption(rect, size);
         if (Math.abs(spot.dx) > .5 || Math.abs(spot.dy) > .5 || spot.scale !== 1) {
           layer.style.transformOrigin = `${((rect[0] + rect[2]) / 2).toFixed(1)}px ${((rect[1] + rect[3]) / 2).toFixed(1)}px`;
           layer.style.transform = `translate(${spot.dx.toFixed(1)}px, ${spot.dy.toFixed(1)}px) scale(${spot.scale.toFixed(4)})`;
