@@ -12,6 +12,7 @@ import { projectKeys } from '@/lib/queries/projects';
 import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
 import { fixNowLabel, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
+import { pictureComing } from './edit-state';
 import { Edits, shotName } from './edits';
 import { LivePlayer, type DrawnClip, type LiveHandle, type LiveState, type SeenScenes } from './live-player';
 import { MakeVideo, scenesLeft } from './make-video';
@@ -960,7 +961,7 @@ export function ReviewMode({ project }: { project: Project }) {
           jobs={jobs.list}
           videoBehind={!live && timeline.videoBehind}
           listening={listening}
-          notOnScreen={(id) => live && visible !== null && filled.includes(id) && !visible.has(id)}
+          shotLoading={(id) => live && pictureComing(id, { filled, visible, drawing })}
           // Before the video is made, the line over the editor says what the worker is doing.
           working={jobs.active && !(live && project.scenePlan) ? jobWords(jobs.active) : null}
           emphasis={!note.trim()}
