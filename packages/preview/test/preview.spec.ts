@@ -23,6 +23,16 @@ let cookie: string;
 const get = (url: string, headers: Record<string, string> = {}) => app.inject({ method: 'GET', url, headers });
 const signedIn = () => ({ cookie });
 
+/**
+ * A signed link with its signature changed. The character is taken from the
+ * middle: the last one has unused bits, so another letter there can spell the
+ * same signature.
+ */
+const tamper = (token: string) => {
+  const at = token.lastIndexOf('.') + 10;
+  return `${token.slice(0, at)}${token[at] === 'A' ? 'B' : 'A'}${token.slice(at + 1)}`;
+};
+
 /** The stage's own inline script: a piece writes a prop it is given into the page. */
 const STAGE_SCRIPT = "document.getElementById('stage').innerHTML = new URLSearchParams(location.search).get('props');";
 
@@ -167,7 +177,7 @@ describe('the preview with a configured public address', () => {
 
   it('keeps tampered and expired signed links refused on the public host', async () => {
     const valid = signToken({ userId: USER, projectId, project: 'video' }, SECRET, 3600);
-    const tampered = await remote.inject({ method: 'GET', url: `/start?token=${valid.slice(0, -2)}xx`, headers: { host: 'preview.example.com' } });
+    const tampered = await remote.inject({ method: 'GET', url: `/start?token=${tamper(valid)}`, headers: { host: 'preview.example.com' } });
     expect(tampered.statusCode).toBe(403);
     const expired = await remote.inject({ method: 'GET', url: `/start?token=${signToken({ userId: USER, projectId, project: 'video' }, SECRET, -10)}`, headers: { host: 'preview.example.com' } });
     expect(expired.statusCode).toBe(403);
@@ -233,7 +243,7 @@ describe('the preview origin', () => {
     expect(setCookie).toContain('SameSite=Lax');
     cookie = setCookie.split(';')[0]!;
 
-    expect((await get(`/start?token=${token.slice(0, -2)}xx`)).statusCode).toBe(403);
+    expect((await get(`/start?token=${tamper(token)}`)).statusCode).toBe(403);
     expect((await get(`/start?token=${signToken({ userId: USER, projectId, project: 'video' }, 'another-secret', 3600)}`)).statusCode).toBe(403);
     expect((await get(`/start?token=${signToken({ userId: USER, projectId, project: 'video' }, SECRET, -10)}`)).statusCode).toBe(403);
   });
