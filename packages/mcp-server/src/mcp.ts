@@ -27,6 +27,8 @@ d. When every scene is in, send the user the project link and stop: the page pla
 
 For every other video, read the playbooks "make-video" and "video-rules" with contentskills_get_skill before the first one in a conversation: they hold the method (the visual plan, pacing, variety, the safe zone) that the checks below enforce.
 
+For a request to grab real screen B-roll from a site or app, fetch "capture-broll" with contentskills_get_skill. For standalone footage, deliver the local clips directly. For a finished video, use the relevant storyboard workflow with those assets.
+
 How to work on those:
 1. Choose a theme: contentskills_list_themes, then contentskills_get_theme for its rules and categories. The user may have their own themes; create one with contentskills_create_theme when they want a brand look.
 2. Find what the theme offers with contentskills_list_library_items. A storyboard may only name pieces, effects, transitions, captions and sounds that exist there or in the "shared" collection.

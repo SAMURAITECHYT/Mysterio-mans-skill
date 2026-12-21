@@ -54,7 +54,7 @@ const listSkills = defineTool({
   title: 'List skills',
   description:
     'Lists the playbooks. Video: "make-video" (the full method for a faceless or talking-head video), "video-rules" (the standing rules: visual plan, pacing, safe zone, approval), "reference" (every storyboard key), "quality-check". There is none per look: a look is a theme, and contentskills_get_theme returns its rules. ' +
-    'Writing: a brand brief, what to post, writing and grading a post, hooks from 100 proven frameworks, repurposing. Local: AI-generated footage and the brand studio, which run on the user’s machine. ' +
+    'Writing: a brand brief, what to post, writing and grading a post, hooks from 100 proven frameworks, repurposing. Local: real screen footage from a script ("capture-broll"), AI-generated footage and the brand studio, which run on the user’s machine. ' +
     'Before the first video in a conversation, read "make-video" and "video-rules". When the user asks for any of the others, fetch it with contentskills_get_skill and follow it.',
   input: Type.Object({}, { additionalProperties: false }),
   readOnly: true,

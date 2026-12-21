@@ -212,6 +212,18 @@ describe('writing skills through MCP', () => {
     expect((await call('contentskills_get_brand_brief')).json()).toEqual({ brief: '# Acme' });
   });
 
+  it('serves the screen capture playbook and its local editing files through MCP', async () => {
+    const id = 'capture-broll';
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((prompt) => prompt.name)).toContain(id);
+    const capture = (await call('contentskills_get_skill', { id })).json();
+    expect(capture.files).toEqual(expect.arrayContaining(['capture.md', 'render.py']));
+    for (const path of ['capture.md', 'render.py']) {
+      const file = (await call('contentskills_get_skill_file', { id, path })).json();
+      expect(file.text).toBe(readFileSync(new URL(`../../../skills/capture-broll/${path}`, import.meta.url), 'utf8'));
+    }
+  });
+
   it('reads settings, and tracks the user’s notes', async () => {
     expect((await call('contentskills_get_settings')).json()).toMatchObject({ settings: { me: { handle: 'yourhandle' } }, style: null });
     const note = (await call('contentskills_add_note', { name: 'demo', note: 'make the chart bigger', start: 3, end: 5 })).json();
