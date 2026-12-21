@@ -9,15 +9,10 @@ import { api, unwrap } from '@/lib/api';
 import { clock } from '@/lib/clock';
 import { LinkAgentHint } from './agent-hint';
 import { allNotesRequest, canLinkAgent, fixNowLabel, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
+import { editState, workedOn, type EditState } from './edit-state';
 import { marksQuery, Shots } from './notes';
 
 type Section = Project['sections'][number];
-
-/**
- * What one note is doing: saved for later, on its way to an agent that reads the notes itself, handed over but not started,
- * with the agent, changed but not on screen yet, back from the agent, or stuck.
- */
-export type EditState = 'todo' | 'queued' | 'sent' | 'editing' | 'saved' | 'loading' | 'ready' | 'failed';
 
 // Each state has its own colour and mark, so the list reads at a glance: grey, blue and turning, green tick, red warning.
 // The words are for someone who has never used an editor: what is happening to the note, and under it ("help") whether
@@ -39,32 +34,6 @@ export function shotName(section: Section): string {
   return raw ? raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase() : 'Shot';
 }
 
-/**
- * Whether the agent has started on a note it was sent: a re-make of the note's shot (or of the whole video) was
- * started after the note was handed over. Agents write their reply only once the note is done, so without this a
- * shot already re-made would still read "Not picked up yet" while the agent checks it.
- */
-export function workedOn(mark: Mark, jobs: readonly Job[]): boolean {
-  if (mark.status !== 'in-progress') return false;
-  const sent = Date.parse(mark.updatedAt);
-  return jobs.some((job) => (job.kind === 'make' || ((job.kind === 'patch' || job.kind === 'preview') && job.section === mark.section)) && Date.parse(job.createdAt) >= sent);
-}
-
-/**
- * An instruction's state, from the note and the jobs on its shot. A note handed to the agent is "in-progress"
- * until the agent marks it done; a re-make of its shot that failed meanwhile shows as failed. Sending only copies
- * the request, so until a job runs on the shot, one has run on it since the note was sent (`worked`), or the agent
- * writes back, nothing is being edited: it is waiting.
- * A done note while the storyboard is newer than the video is in the storyboard only: there is nothing new to review yet.
- * While the agent fills in the scenes it reads the notes itself (`listening`): a saved note is on its way to it, and one it
- * was handed is being fixed. A done note on a shot whose new picture is not on screen yet (`loading`) is not there to watch yet.
- */
-export function editState(mark: Mark, shot: 'working' | 'failed' | null, videoBehind = false, worked = false, listening = false, loading = false): EditState {
-  if (mark.status === 'done') return shot === 'working' ? 'editing' : loading ? 'loading' : videoBehind ? 'saved' : 'ready';
-  if (mark.status === 'in-progress') return shot === 'failed' ? 'failed' : shot === 'working' || mark.reply || worked || listening ? 'editing' : 'sent';
-  return shot === 'working' ? 'editing' : listening ? 'queued' : 'todo';
-}
-
 /** An instruction's state, drawn: "To do" is a dot and quiet words, the rest a coloured label with its mark. */
 /** With an agent that takes requests on this computer, a note handed over has been sent: nothing is left to paste. */
 const said = (state: EditState) => (state === 'sent' && sendingTo() ? STATE.queued : STATE[state]);
@@ -81,7 +50,7 @@ function Status({ state }: { state: EditState }) {
   );
 }
 
-function EditRow({ project, mark, shot, state, showStatus, progress, footage, scene, locked, listening, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; scene: number | null; locked: boolean; listening: boolean; onReview: (mark: Mark) => void }) {
+function EditRow({ project, mark, shot, state, showStatus, progress, footage, made, scene, locked, listening, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; made: boolean; scene: number | null; locked: boolean; listening: boolean; onReview: (mark: Mark) => void }) {
   const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
@@ -96,7 +65,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
     mutationFn: () => unwrap(api.marks.update({ params: { name: project, id: mark.id }, body: { status: 'in-progress' } })),
     onSuccess: async (next) => {
       await refresh();
-      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Your note', undefined, { project });
+      await handToAgent(noteRequest(project, next, { footage, made, scene }), state === 'failed' ? 'Retry' : 'Your note', undefined, { project });
     },
     onError: fail,
   });
@@ -208,7 +177,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
               {state !== 'ready' && <Menu.Item onClick={() => setEditing(mark.note)}>Edit the text</Menu.Item>}
               {/* The same request "Fix now" hands over, only copied: for an agent other than the one that is connected. */}
               {state !== 'ready' && mark.kind !== 'keep' && !locked && (
-                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, footage, scene), 'This note', undefined, { project, copyOnly: true })}>
+                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, { footage, made, scene }), 'This note', undefined, { project, copyOnly: true })}>
                   Copy the request
                 </Menu.Item>
               )}
@@ -248,7 +217,7 @@ export function Edits({
   jobs = [],
   videoBehind = false,
   listening = false,
-  notOnScreen,
+  shotLoading,
   working,
   emphasis,
   onSelect,
@@ -267,8 +236,8 @@ export function Edits({
   videoBehind?: boolean;
   /** The agent is at work on this video and reads the notes itself, between two scenes: there is nothing to send. */
   listening?: boolean;
-  /** Whether a shot's picture on screen is older than its storyboard: what changed there is not there to watch yet. */
-  notOnScreen?: (id: string) => boolean;
+  /** Whether a shot's new picture is on its way to the screen: what changed there is not there to watch yet, and will be. */
+  shotLoading?: (id: string) => boolean;
   /** What the worker is doing right now, in a sentence, or null. */
   working: string | null;
   /** Nothing is being typed: sending the saved notes is the next step, so its button is the solid one. */
@@ -277,9 +246,11 @@ export function Edits({
   onReview: (mark: Mark) => void;
 }) {
   const footage = project.kind === 'footage';
+  // What a request for the notes says depends on it: a video that is not made has nothing to re-make.
+  const video = { footage, made: project.madeAt !== null, filling: project.madeAt === null && project.scenePlan?.planned === true };
   const locked = Boolean(project.finishedAt);
   const home = (mark: Mark) => project.sections.find((section) => section.id === mark.section) ?? project.sections.find((section) => mark.start >= section.start - 0.001 && mark.start < section.end) ?? null;
-  const states = new Map(marks.map((mark) => [mark.id, editState(mark, mark.section ? shotState(mark.section) : null, videoBehind, workedOn(mark, jobs), listening, Boolean(mark.section && notOnScreen?.(mark.section)))]));
+  const states = new Map(marks.map((mark) => [mark.id, editState(mark, mark.section ? shotState(mark.section) : null, videoBehind, workedOn(mark, jobs), listening, Boolean(mark.section && shotLoading?.(mark.section)))]));
   const count = (state: EditState) => marks.filter((mark) => states.get(mark.id) === state && mark.kind !== 'keep').length;
   const todo = count('todo');
   const summary = [
@@ -305,7 +276,7 @@ export function Edits({
       await Promise.all(pending.filter((mark) => mark.status === 'open').map((mark) => unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }))));
       return pending.map((mark) => mark.id);
     },
-    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage, project.madeAt === null && project.scenePlan?.planned === true), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
+    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, video), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey }),
   });
@@ -367,7 +338,7 @@ export function Edits({
                     aria-label="Copy the request for these notes"
                     onClick={() =>
                       void handToAgent(
-                        allNotesRequest(project.name, pending.map((mark) => mark.id), footage, project.madeAt === null && project.scenePlan?.planned === true),
+                        allNotesRequest(project.name, pending.map((mark) => mark.id), video),
                         `${pending.length} note${pending.length === 1 ? '' : 's'} for your agent`,
                         undefined,
                         { project: project.name, copyOnly: true },
@@ -429,7 +400,7 @@ export function Edits({
                   shot={section}
                   showStatus={!only}
                   progress={working && section && shotState(section.id) === 'working' ? working : 'Your agent has this note. It turns to “Done” here when the change is in. You can keep working on other shots.'}
-                  state={states.get(mark.id) ?? 'todo'} footage={footage} scene={sceneToFill(project, mark.section)} locked={locked} listening={listening} onReview={onReview} />
+                  state={states.get(mark.id) ?? 'todo'} footage={footage} made={video.made} scene={sceneToFill(project, mark.section)} locked={locked} listening={listening} onReview={onReview} />
               ))}
             </div>
             );

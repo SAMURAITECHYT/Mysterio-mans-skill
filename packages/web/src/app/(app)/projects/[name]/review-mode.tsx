@@ -12,6 +12,7 @@ import { projectKeys } from '@/lib/queries/projects';
 import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
 import { fixNowLabel, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
+import { pictureComing } from './edit-state';
 import { Edits, shotName } from './edits';
 import { LivePlayer, type DrawnClip, type LiveHandle, type LiveState, type SeenScenes } from './live-player';
 import { MakeVideo, scenesLeft } from './make-video';
@@ -477,7 +478,7 @@ export function ReviewMode({ project }: { project: Project }) {
       }
       const text = held.note.trim() || (kind === 'cut' ? 'Remove this part' : '');
       const mark = await unwrap(api.marks.add({ params: { name: project.name }, body: { note: text, kind, stage: 'video', section: section?.id ?? '', start: where.start, end: where.end, shots: pictures } }));
-      const request = fix && !listening ? noteRequest(project.name, mark, project.kind === 'footage', sceneToFill(project, mark.section)) : null;
+      const request = fix && !listening ? noteRequest(project.name, mark, { footage: project.kind === 'footage', made: project.madeAt !== null, scene: sceneToFill(project, mark.section) }) : null;
       if (request) await unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }));
       return { id, sent: held.note, request };
     },
@@ -960,7 +961,7 @@ export function ReviewMode({ project }: { project: Project }) {
           jobs={jobs.list}
           videoBehind={!live && timeline.videoBehind}
           listening={listening}
-          notOnScreen={(id) => live && visible !== null && filled.includes(id) && !visible.has(id)}
+          shotLoading={(id) => live && pictureComing(id, { filled, visible, drawing })}
           // Before the video is made, the line over the editor says what the worker is doing.
           working={jobs.active && !(live && project.scenePlan) ? jobWords(jobs.active) : null}
           emphasis={!note.trim()}
