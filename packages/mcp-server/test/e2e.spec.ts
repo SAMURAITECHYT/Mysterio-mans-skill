@@ -251,6 +251,15 @@ describe('signing in to MCP', () => {
   it('tells the client how the tools fit together', async () => {
     expect(client.getInstructions()).toContain('Only the user can approve');
   });
+
+  // Claude Code shows its agent only the first 4,096 characters of these instructions. A line added above
+  // this point pushes the rest out of sight, so what every agent must do first has to stay inside it.
+  it('keeps what an agent must do first within the part Claude Code shows', async () => {
+    const shown = (client.getInstructions() ?? '').slice(0, 4096);
+    expect(shown).toContain('Call contentskills_get_settings before you answer');
+    expect(shown).toContain('contentskills_edit_clip is offered');
+    expect(shown).toContain('read the playbooks "make-video" and "video-rules"');
+  });
 });
 
 describe('library through MCP', () => {
