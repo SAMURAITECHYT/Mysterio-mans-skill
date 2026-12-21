@@ -120,7 +120,7 @@ export function MakeBar({ project, jobs, failure, end, quick, blocked }: { proje
         <Group gap="xs" wrap="nowrap" w={{ base: '100%', sm: 'auto' }} style={{ flex: 'none' }}>
           {waiting > 0 && (
             <Button size="sm" variant="default" title={agent ? `Sends the request to ${agent}: it starts at once` : 'Copies a request: paste it into your agent’s chat'} rightSection={<span aria-hidden>⧉</span>} onClick={() => void handToAgent(storyboardNotesRequest(name), 'Send my notes', undefined, { project: name })}>
-              Send {waiting} note{waiting === 1 ? '' : 's'} to my agent
+              {agent ? 'Send' : 'Copy'} {waiting} note{waiting === 1 ? '' : 's'} {agent ? 'to' : 'for'} my agent
             </Button>
           )}
           {quick && (
