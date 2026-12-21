@@ -10,6 +10,24 @@ export function sendingTo(): string | null {
 }
 
 /**
+ * The words on a button that hands one note over. It says "Fix now" only where pressing it starts the fix: an agent
+ * that takes requests on this computer, or one that reads the notes itself while it fills in the scenes (`listening`).
+ * Otherwise the button only copies a request to paste into the agent's chat, and says that, so nobody waits for an
+ * edit that never starts.
+ */
+export function fixNowLabel(listening = false): string {
+  return listening || sendingTo() ? 'Fix now' : 'Copy for my agent';
+}
+
+/**
+ * Whether notes could go straight to an agent here once one is linked: `npm start` on the user's own computer, reached
+ * from it alone, with no agent linked yet. A hosted service, or one reached from other computers, always copies.
+ */
+export function canLinkAgent(): boolean {
+  return env.localMode && !env.remoteAccess && !sendingTo();
+}
+
+/**
  * Hands a request to the user's agent. On their own computer, started with an agent (CONTENTSKILLS_AGENT), it goes
  * straight to that agent over ACP. Otherwise (a hosted service, no agent set, or the agent could not take it) the
  * request is copied for them to paste into their agent's chat, and the notice says so.

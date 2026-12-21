@@ -7,7 +7,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, unwrap } from '@/lib/api';
 import { clock } from '@/lib/clock';
-import { allNotesRequest, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
+import { LinkAgentHint } from './agent-hint';
+import { allNotesRequest, canLinkAgent, fixNowLabel, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
 import { marksQuery, Shots } from './notes';
 
 type Section = Project['sections'][number];
@@ -95,7 +96,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
     mutationFn: () => unwrap(api.marks.update({ params: { name: project, id: mark.id }, body: { status: 'in-progress' } })),
     onSuccess: async (next) => {
       await refresh();
-      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Fix now', undefined, { project });
+      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Your note', undefined, { project });
     },
     onError: fail,
   });
@@ -173,8 +174,8 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
         <Group gap={6} wrap="nowrap" className="cs-edit-actions" data-keep={state !== 'todo' || undefined}>
           {showStatus && state !== 'todo' && <Status state={state} />}
           {state === 'todo' && !locked && (
-            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends a request for this note alone to ${agent}. The other notes wait.` : 'Copies a request for this note alone, to paste into your agent’s chat. The other notes wait.'} onClick={() => run.mutate()}>
-              Fix now
+            <Button size="compact-xs" className="cs-b3 cs-ghost" variant="default" loading={run.isPending} title={agent ? `Sends a request for this note alone to ${agent}. The other notes wait.` : 'Copies a request for this note alone, to paste into your agent’s chat. Nothing starts until you paste it. The other notes wait.'} onClick={() => run.mutate()}>
+              {fixNowLabel(listening)}
             </Button>
           )}
           {state === 'failed' && !locked && (
@@ -338,6 +339,12 @@ export function Edits({
                     : 'Copies one request to paste into your agent’s chat.'}
               </Text>
             )}
+            {/* Notes that wait on a paste: say once how to have them start by themselves instead. */}
+            {!locked && !listening && pending.length > 0 && canLinkAgent() && (
+              <Text size="xs" c="dimmed" mt={2}>
+                <LinkAgentHint />
+              </Text>
+            )}
           </div>
           {pending.length > 0 && !locked && !listening && (
             <Group gap={6} wrap="nowrap">
@@ -393,7 +400,7 @@ export function Edits({
           </Group>
         ) : groups.length === 0 ? (
           <Text size="sm" c="dimmed" p="sm">
-            Click a shot, describe the change, and press Fix now. {listening ? 'Your agent fixes it right away, without waiting for the other shots.' : 'Add note saves it for later, so you can send a few together from here.'}
+            Click a shot, describe the change, and press {fixNowLabel(listening)}. {listening ? 'Your agent fixes it right away, without waiting for the other shots.' : 'Add note saves it for later, so you can send a few together from here.'}
           </Text>
         ) : (
           groups.map(({ section, index, list }) => {
