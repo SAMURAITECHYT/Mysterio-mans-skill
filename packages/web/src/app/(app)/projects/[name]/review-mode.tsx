@@ -478,7 +478,7 @@ export function ReviewMode({ project }: { project: Project }) {
       }
       const text = held.note.trim() || (kind === 'cut' ? 'Remove this part' : '');
       const mark = await unwrap(api.marks.add({ params: { name: project.name }, body: { note: text, kind, stage: 'video', section: section?.id ?? '', start: where.start, end: where.end, shots: pictures } }));
-      const request = fix && !listening ? noteRequest(project.name, mark, project.kind === 'footage', sceneToFill(project, mark.section)) : null;
+      const request = fix && !listening ? noteRequest(project.name, mark, { footage: project.kind === 'footage', made: project.madeAt !== null, scene: sceneToFill(project, mark.section) }) : null;
       if (request) await unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }));
       return { id, sent: held.note, request };
     },

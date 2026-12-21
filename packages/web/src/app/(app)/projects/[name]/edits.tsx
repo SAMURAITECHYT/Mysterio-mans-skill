@@ -50,7 +50,7 @@ function Status({ state }: { state: EditState }) {
   );
 }
 
-function EditRow({ project, mark, shot, state, showStatus, progress, footage, scene, locked, listening, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; scene: number | null; locked: boolean; listening: boolean; onReview: (mark: Mark) => void }) {
+function EditRow({ project, mark, shot, state, showStatus, progress, footage, made, scene, locked, listening, onReview }: { project: string; mark: Mark; shot: Section | null; state: EditState; showStatus: boolean; progress: string; footage: boolean; made: boolean; scene: number | null; locked: boolean; listening: boolean; onReview: (mark: Mark) => void }) {
   const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
@@ -65,7 +65,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
     mutationFn: () => unwrap(api.marks.update({ params: { name: project, id: mark.id }, body: { status: 'in-progress' } })),
     onSuccess: async (next) => {
       await refresh();
-      await handToAgent(noteRequest(project, next, footage, scene), state === 'failed' ? 'Retry' : 'Your note', undefined, { project });
+      await handToAgent(noteRequest(project, next, { footage, made, scene }), state === 'failed' ? 'Retry' : 'Your note', undefined, { project });
     },
     onError: fail,
   });
@@ -177,7 +177,7 @@ function EditRow({ project, mark, shot, state, showStatus, progress, footage, sc
               {state !== 'ready' && <Menu.Item onClick={() => setEditing(mark.note)}>Edit the text</Menu.Item>}
               {/* The same request "Fix now" hands over, only copied: for an agent other than the one that is connected. */}
               {state !== 'ready' && mark.kind !== 'keep' && !locked && (
-                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, footage, scene), 'This note', undefined, { project, copyOnly: true })}>
+                <Menu.Item onClick={() => void handToAgent(noteRequest(project, mark, { footage, made, scene }), 'This note', undefined, { project, copyOnly: true })}>
                   Copy the request
                 </Menu.Item>
               )}
@@ -246,6 +246,8 @@ export function Edits({
   onReview: (mark: Mark) => void;
 }) {
   const footage = project.kind === 'footage';
+  // What a request for the notes says depends on it: a video that is not made has nothing to re-make.
+  const video = { footage, made: project.madeAt !== null, filling: project.madeAt === null && project.scenePlan?.planned === true };
   const locked = Boolean(project.finishedAt);
   const home = (mark: Mark) => project.sections.find((section) => section.id === mark.section) ?? project.sections.find((section) => mark.start >= section.start - 0.001 && mark.start < section.end) ?? null;
   const states = new Map(marks.map((mark) => [mark.id, editState(mark, mark.section ? shotState(mark.section) : null, videoBehind, workedOn(mark, jobs), listening, Boolean(mark.section && shotLoading?.(mark.section)))]));
@@ -274,7 +276,7 @@ export function Edits({
       await Promise.all(pending.filter((mark) => mark.status === 'open').map((mark) => unwrap(api.marks.update({ params: { name: project.name, id: mark.id }, body: { status: 'in-progress' } }))));
       return pending.map((mark) => mark.id);
     },
-    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, footage, project.madeAt === null && project.scenePlan?.planned === true), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
+    onSuccess: (ids) => handToAgent(allNotesRequest(project.name, ids, video), `${ids.length} note${ids.length === 1 ? '' : 's'} for your agent`, undefined, { project: project.name }),
     onError: (error) => notifications.show({ color: 'red', message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: marksQuery(project.name).queryKey }),
   });
@@ -336,7 +338,7 @@ export function Edits({
                     aria-label="Copy the request for these notes"
                     onClick={() =>
                       void handToAgent(
-                        allNotesRequest(project.name, pending.map((mark) => mark.id), footage, project.madeAt === null && project.scenePlan?.planned === true),
+                        allNotesRequest(project.name, pending.map((mark) => mark.id), video),
                         `${pending.length} note${pending.length === 1 ? '' : 's'} for your agent`,
                         undefined,
                         { project: project.name, copyOnly: true },
@@ -398,7 +400,7 @@ export function Edits({
                   shot={section}
                   showStatus={!only}
                   progress={working && section && shotState(section.id) === 'working' ? working : 'Your agent has this note. It turns to “Done” here when the change is in. You can keep working on other shots.'}
-                  state={states.get(mark.id) ?? 'todo'} footage={footage} scene={sceneToFill(project, mark.section)} locked={locked} listening={listening} onReview={onReview} />
+                  state={states.get(mark.id) ?? 'todo'} footage={footage} made={video.made} scene={sceneToFill(project, mark.section)} locked={locked} listening={listening} onReview={onReview} />
               ))}
             </div>
             );

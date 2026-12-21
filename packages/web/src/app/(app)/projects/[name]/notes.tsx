@@ -56,7 +56,7 @@ export function Shots({ project, paths, height = 72 }: { project: string; paths:
 
 const KIND_LABEL: Record<Mark['kind'], string> = { change: 'Change', cut: 'Remove this part', keep: 'Keep this', question: 'Question' };
 
-export function NoteCard({ project, mark, footage, onJump }: { project: string; mark: Mark; footage?: boolean; onJump?: (seconds: number) => void }) {
+export function NoteCard({ project, mark, footage, made, onJump }: { project: string; mark: Mark; footage?: boolean; /** The video has been made: a note on it can be re-made. */ made: boolean; onJump?: (seconds: number) => void }) {
   const agent = sendingTo();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: marksQuery(project).queryKey });
@@ -138,7 +138,7 @@ export function NoteCard({ project, mark, footage, onJump }: { project: string; 
               )}
               {mark.status !== 'done' && mark.stage === 'video' && mark.kind !== 'keep' && (
                 <Tooltip label={agent ? `Sends ${agent} a request to change only this part. It starts at once.` : 'Copies a request for your agent to change only this part'}>
-                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={agent ? `Send note ${mark.id} to ${agent}` : `Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, footage ?? false), 'This note', undefined, { project })}>
+                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label={agent ? `Send note ${mark.id} to ${agent}` : `Copy a request for note ${mark.id}`} onClick={() => void handToAgent(noteRequest(project, mark, { footage: footage ?? false, made }), 'This note', undefined, { project })}>
                     ⧉
                   </ActionIcon>
                 </Tooltip>
@@ -285,7 +285,7 @@ export function Notes({ project }: { project: Project }) {
           No notes yet.
         </Text>
       ) : (
-        [...marks.data].reverse().map((mark) => <NoteCard key={mark.id} project={project.name} mark={mark} />)
+        [...marks.data].reverse().map((mark) => <NoteCard key={mark.id} project={project.name} mark={mark} made={made} />)
       )}
     </Stack>
   );
