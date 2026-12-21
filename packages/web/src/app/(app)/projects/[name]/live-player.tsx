@@ -6,7 +6,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { api, ApiError, unwrap } from '@/lib/api';
 import { env } from '@/lib/env';
+import { LivePlace } from './live-place';
 
+/** Whether the picture can be played. While it loads it takes play, pause and moves already, and follows them once it is there. */
+export type LiveState = 'loading' | 'ready' | 'failed';
 export interface LiveHandle {
   play(): void;
   pause(): void;
@@ -55,7 +58,7 @@ export function LivePlayer({
   speed,
   muted,
   fallback,
-  onReady,
+  onState,
   onTime,
   onScenes,
   onPress,
@@ -67,7 +70,7 @@ export function LivePlayer({
   muted: boolean;
   /** What to show where the live picture cannot be opened. */
   fallback: ReactNode;
-  onReady: (ready: boolean) => void;
+  onState: (state: LiveState) => void;
   onTime: (seconds: number, playing: boolean) => void;
   /** Which scenes are seen as they will be, each time that changes on screen. */
   onScenes: (seen: SeenScenes) => void;
@@ -93,12 +96,12 @@ export function LivePlayer({
   const elements = useRef(new Map<string, HTMLIFrameElement>());
   const opened = useRef(new Set<string>());
   const seen = useRef(new Map<string, SeenScenes>());
-  const now = useRef({ at: 0, playing: false });
+  const [place] = useState(() => new LivePlace());
   /** Where the coming one takes over while the video plays. */
   const takeover = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const state = useRef({ project, clips, speed, muted, loaded, onReady, onTime, onScenes });
-  state.current = { project, clips, speed, muted, loaded, onReady, onTime, onScenes };
+  const state = useRef({ project, clips, speed, muted, loaded, onState, onTime, onScenes });
+  state.current = { project, clips, speed, muted, loaded, onState, onTime, onScenes };
 
   useEffect(() => {
     const next = link.data;
@@ -113,23 +116,26 @@ export function LivePlayer({
   const swap = useCallback(() => {
     const [old, next] = state.current.loaded;
     clearTimeout(timer.current);
-    const { at, playing } = now.current;
+    const { at, playing } = place.now;
     const aimed = takeover.current !== null && Math.abs(at - takeover.current) < 0.25;
     takeover.current = null;
     if (!next) return;
-    if (playing) tell(next, aimed ? { play: true } : { seek: at, play: true });
+    if (playing) {
+      place.play();
+      tell(next, aimed ? { play: true } : { seek: at, play: true });
+    }
     tell(old, { pause: true });
     setLoaded([next]);
     const shows = seen.current.get(next.key);
     if (shows) state.current.onScenes(shows);
-  }, [tell]);
+  }, [tell, place]);
 
   /** The coming one is ready: send it to where it will take over. */
   const line = useCallback(() => {
     const [, next] = state.current.loaded;
     if (!next || !opened.current.has(next.key)) return;
     clearTimeout(timer.current);
-    const { at, playing } = now.current;
+    const { at, playing } = place.now;
     if (!playing) {
       takeover.current = null;
       tell(next, { seek: at });
@@ -138,11 +144,11 @@ export function LivePlayer({
     }
     takeover.current = state.current.project.sections.find((section) => at >= section.start - 0.001 && at < section.end)?.end ?? at;
     tell(next, { seek: takeover.current });
-  }, [swap, tell]);
+  }, [swap, tell, place]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      const { loaded: both, clips: drawn, speed: rate, muted: quiet, onReady: ready, onTime: moved } = state.current;
+      const { loaded: both, clips: drawn, speed: rate, muted: quiet, onState: turned, onTime: moved } = state.current;
       const from = both.find((one) => elements.current.get(one.key)?.contentWindow === event.source);
       const data = event.data as Said | null;
       if (!from || event.origin !== origin || !data?.storyboard) return;
@@ -150,15 +156,14 @@ export function LivePlayer({
       if (data.failed) {
         // The change could not be drawn: what was on screen stays, and the next change tries again.
         if (!onScreen) return setLoaded(both.slice(0, 1));
-        ready(false);
         return setFailed(data.failed);
       }
       if (data.ready) {
         opened.current.add(from.key);
         tell(from, { clips: drawn, rate, muted: quiet });
         if (onScreen) {
-          if (now.current.at > 0) tell(from, { seek: now.current.at });
-          ready(true);
+          tell(from, { ...place.start });
+          turned('ready');
         } else line();
         return;
       }
@@ -170,16 +175,17 @@ export function LivePlayer({
         return;
       }
       if (typeof data.t !== 'number' || !onScreen) return;
-      const stopped = now.current.playing && !data.playing;
-      now.current = { at: data.t, playing: Boolean(data.playing) };
-      moved(data.t, now.current.playing);
+      const moving = place.now.playing;
+      place.heard({ t: data.t, playing: Boolean(data.playing) }, opened.current.has(from.key));
+      const { at, playing } = place.now;
+      moved(at, playing);
       if (takeover.current === null) return;
-      if (stopped) line();
+      if (moving && !playing) line();
       else if (data.t >= takeover.current - 0.02) swap();
     };
     globalThis.addEventListener('message', onMessage);
     return () => globalThis.removeEventListener('message', onMessage);
-  }, [origin, tell, line, swap]);
+  }, [origin, tell, line, swap, place]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const list = JSON.stringify(clips);
@@ -190,21 +196,40 @@ export function LivePlayer({
     for (const one of state.current.loaded) tell(one, { rate: speed, muted });
   }, [speed, muted, tell]);
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      play: () => tell(state.current.loaded[0], { play: true }),
-      pause: () => tell(state.current.loaded[0], { pause: true }),
+  useImperativeHandle(ref, () => {
+    /** Tells the picture on screen, or, while that one loads, only the page: it is told when it is ready (`place.start`). */
+    const ask = (message: Record<string, unknown>) => {
+      const [one] = state.current.loaded;
+      if (one && opened.current.has(one.key)) return tell(one, message);
+      state.current.onTime(place.now.at, place.now.playing);
+    };
+    return {
+      play: () => {
+        place.play();
+        ask({ play: true });
+      },
+      pause: () => {
+        place.pause();
+        ask({ pause: true });
+      },
       seek: (seconds) => {
-        now.current.at = seconds;
-        tell(state.current.loaded[0], now.current.playing ? { seek: seconds, play: true } : { seek: seconds });
+        const { playing } = place.now;
+        place.move(seconds);
+        if (playing) place.play();
+        ask(playing ? { seek: seconds, play: true } : { seek: seconds });
         line();
       },
-    }),
-    [tell, line],
-  );
+    };
+  }, [tell, line, place]);
 
-  if (!origin || failed || (link.isError && loaded.length === 0)) {
+  const closed = !origin || failed !== null || (link.isError && loaded.length === 0);
+  useEffect(() => {
+    if (!closed) return;
+    place.pause();
+    state.current.onTime(place.now.at, false);
+    state.current.onState('failed');
+  }, [closed, place]);
+  if (closed) {
     const unavailable = !failed && (!origin || (link.error instanceof ApiError && link.error.code === 'preview_unavailable'));
     return (
       <>
@@ -220,6 +245,7 @@ export function LivePlayer({
               onClick={() => {
                 setFailed(null);
                 setLoaded([]);
+                onState('loading');
                 void link.refetch();
               }}
             >

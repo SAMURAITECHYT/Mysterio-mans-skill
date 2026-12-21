@@ -29,6 +29,7 @@
 // as the made video mixes them. The page around it (play, scrub, the scenes) is the web app's, which drives this
 // one with messages:   in  {play: true} {pause: true} {seek: seconds} {safe: boolean} {rate: 0.25-4} {muted: boolean}
 //                          {clips: [{id, version}]}: the scenes that have a drawn clip (out/sections/<id>.mp4)
+//                          (play before it is ready is kept: it says playing at once, and starts when the picture is there)
 //                      out {ready: true, duration, voice} and {t, playing} as it moves
 //                          {scenes: {missing: [id], begins: {id: seconds}}}: the scenes with something on them that is not seen
 //                          here yet, and for those whose drawn clip is in use, the moment of the video the clip begins at
@@ -189,9 +190,17 @@ else try {
     if (!on || at >= (bed.duration || Infinity)) { if (!bed.paused) bed.pause(); return; }
     if (bed.paused || on !== cue || (!bed.seeking && Math.abs(bed.currentTime - at) > .25)) { cue = on; bed.currentTime = at; bed.play().catch(() => {}); }
   }
-  function play() { sfx.ctx?.resume(); if (time >= duration - .05) seek(0); playing = true; playBed(); draft?.play?.(); heard(); last = performance.now(); const mine = ++run; requestAnimationFrame(now => loop(now, mine)); }
-  function stop() { playing = false; draft?.pause?.(); seek(time); }
-  const scrubTo = t => { if (playing) { playing = false; draft?.pause?.(); } seek(t); };
+  let waiting = false;      // play was pressed before the picture was ready: running the clock over an empty frame would leave the clip behind, stopped
+  function play() {
+    sfx.ctx?.resume();
+    if (!draft) { waiting = true; return say({t: time, playing: true}); }
+    if (time >= duration - .05) seek(0);
+    playing = true; playBed(); draft.play?.(); heard(); last = told = performance.now();
+    say({t: time, playing});      // at once, so the page never takes a press that is under way for one that was lost
+    const mine = ++run; requestAnimationFrame(now => loop(now, mine));
+  }
+  function stop() { playing = waiting = false; draft?.pause?.(); seek(time); }
+  const scrubTo = t => { waiting = false; if (playing) { playing = false; draft?.pause?.(); } seek(t); };
 
   addEventListener('message', event => {
     if (event.source !== parent || !event.data || typeof event.data !== 'object') return;
@@ -202,12 +211,13 @@ else try {
     if (typeof safe === 'boolean') $('safe').hidden = !safe;
     if (typeof to === 'number' && Number.isFinite(to)) scrubTo(to);
     if (go === true && !playing) play();
-    if (pause === true && playing) stop();
+    if (pause === true && (playing || waiting)) stop();
   });
   ready.then(d => {
     draft = d; heard(); seek(time);
     const have = voice?.provider;
     say({ready: true, duration, shots, voice: storyboard.footage ? 'recording' : !voice ? 'none' : have === 'elevenlabs' || have === 'recorded' ? 'own' : 'draft'});
+    if (waiting) { waiting = false; play(); }
   }).catch(error => { console.error(error); fail('The live picture could not be loaded. Reload the page to try again.'); });
 
   // ----- house-mix levels for the preview: the speaking level, a per-50ms "is someone speaking" map, the music's level

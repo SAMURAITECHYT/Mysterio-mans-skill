@@ -13,7 +13,7 @@ import { setReviewFocus } from '@/lib/review-focus';
 import { saveLink } from '@/lib/save-link';
 import { fixNowLabel, handToAgent, noteRequest, sceneToFill, sendingTo } from './agent-request';
 import { Edits, shotName } from './edits';
-import { LivePlayer, type DrawnClip, type LiveHandle, type SeenScenes } from './live-player';
+import { LivePlayer, type DrawnClip, type LiveHandle, type LiveState, type SeenScenes } from './live-player';
 import { MakeVideo, scenesLeft } from './make-video';
 import { isActive, jobKeys } from '@/lib/queries/jobs';
 import { marksQuery } from './notes';
@@ -169,7 +169,7 @@ export function ReviewMode({ project }: { project: Project }) {
   const [playing, setPlaying] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const livePlayer = useRef<LiveHandle>(null);
-  const [liveReady, setLiveReady] = useState(false);
+  const [liveState, setLiveState] = useState<LiveState>('loading');
   const [muted, setMuted] = useState(false);
   // Cuts marked but not yet made: several can be marked across the video and made in one go, as on the open-source page.
   const [cuts, setCuts] = useState<{ start: number; end: number }[]>([]);
@@ -293,7 +293,8 @@ export function ReviewMode({ project }: { project: Project }) {
    * effects are being drawn (it waits for notes then: contentskills_watch_notes).
    */
   const listening = live && project.scenePlan?.active === true && (scenesLeft(project).left > 0 || drawingNow);
-  const canPlay = live ? liveReady : Boolean(source?.url);
+  // Play counts from the moment the button is there: a press while the live picture still loads starts it once it can.
+  const canPlay = live ? liveState !== 'failed' : Boolean(source?.url);
   const seek = (seconds: number) => {
     if (live) livePlayer.current?.seek(seconds);
     else if (video.current) video.current.currentTime = seconds;
@@ -404,7 +405,7 @@ export function ReviewMode({ project }: { project: Project }) {
       if (typing) target?.blur();
       return;
     }
-    if ((live ? !liveReady : !video.current) || typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if ((live ? !canPlay : !video.current) || typing || event.metaKey || event.ctrlKey || event.altKey) return;
     const at = live ? time : (video.current?.currentTime ?? 0);
     const index = project.sections.findIndex((candidate) => at >= candidate.start - 0.001 && at < candidate.end);
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -644,7 +645,7 @@ export function ReviewMode({ project }: { project: Project }) {
                 clips={clips}
                 speed={Number(speed)}
                 muted={muted}
-                onReady={setLiveReady}
+                onState={setLiveState}
                 onTime={onLiveTime}
                 onScenes={setSeen}
                 onPress={toggle}
@@ -710,6 +711,12 @@ export function ReviewMode({ project }: { project: Project }) {
                   </Button>
                 )}
               </Stack>
+            )}
+            {live && playing && liveState === 'loading' && (
+              <div className="cs-live-note" role="status">
+                <i className="cs-spin" aria-hidden />
+                Loading your video. It will play in a moment.
+              </div>
             )}
             {/* The picture leaves out effects that are not drawn yet: without a word it looks as if there were none. */}
             {live && playingShot && seen?.missing.includes(playingShot.id) && (
