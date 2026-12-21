@@ -23,3 +23,8 @@ export function lanesOf(storyboard: Storyboard, timeline: Timeline): Lane[];
 export function withoutItem(storyboard: Storyboard, timeline: Timeline, ref: string): Storyboard | null;
 export function sectionAt(sections: Section[], t: number): Section | undefined;
 export function touching(sections: Section[], start: number, end: number): Section[];
+/**
+ * The section a review mark is on now, or undefined when there is none to name. A derived footage id is a position
+ * ("s07"), so a mark on the video goes by its time; an id that is a name is kept while that section is there.
+ */
+export function sectionOfMark(sections: Section[], mark: { section: string; start: number; end: number; stage?: string }): Section | undefined;

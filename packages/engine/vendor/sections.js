@@ -118,6 +118,22 @@ export const touching = (sections, start, end) => sections.filter(s => s.start <
 export const sectionAt = (sections, t) => sections.find(s => t >= s.start - 1e-6 && t < s.end - 1e-6) ?? (t < (sections[0]?.start ?? 0) ? sections[0] : sections.at(-1));
 
 /**
+ * The section a review mark is on now: {section (the id it was written on), start, end, stage}.
+ * A mark keeps the id of the section it was written on, and that id is not always a name. The derived sections of a footage
+ * video are numbered by position ("s07" is the seventh stretch between cuts), so once a stretch before it is trimmed away,
+ * or a cut is added or taken out, the same id is another part of the video. A mark on the video therefore goes by its time,
+ * which a trim moves with the words (pipeline/trim.mjs): the first section it touches, and a mark whose whole stretch was
+ * cut out sits at the cut. An id that is a name (a section the storyboard names, a shot) is kept for as long as that
+ * section is there. A note on the storyboard (stage "storyboard") has no time to go by: it stays on its id.
+ * @returns the section, or undefined when there is none to name
+ */
+export function sectionOfMark(sections, mark) {
+  const named = sections.find(s => s.id === mark.section);
+  if (mark.stage === 'storyboard' || (named && !(named.derived && !named.shots))) return named;
+  return touching(sections, mark.start, mark.end)[0] ?? sectionAt(sections, mark.start);
+}
+
+/**
  * A range named on the command line or in a mark: a section id ("reels"), two ids ("reels..follow"), or seconds ("18.2-20.4").
  * @returns {id (safe for a file name), start, end, sections: [the sections it touches]}
  */

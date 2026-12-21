@@ -74,7 +74,7 @@ export function makeDeps(infra: {
       voiceOf: async (userId) => ((await settings.get(userId)).merged as { voice?: { provider?: string } }).voice?.provider,
       hasElevenLabsKey: (userId) => secrets.has(userId, 'elevenlabs'),
     }),
-    marks: makeMarkService(infra.db),
+    marks: makeMarkService(infra.db, { readJson: files.readJson }),
     settings,
     secrets,
     music,
