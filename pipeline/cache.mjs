@@ -32,6 +32,7 @@ import {phrases} from '../library/_shared/captions.js';
 import {root, themeFile, themeParent} from './tools.mjs';
 import {COMMON, themePath} from '../library/_shared/themes.js';
 import {captionGroup} from '../library/_shared/style.js';
+import {captionBox} from '../library/_shared/placement.js';
 
 const VERSION = 2;                                   // bump to throw every cached frame away
 export const sha = value => createHash('sha1').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
@@ -272,7 +273,7 @@ export async function footageFrameKeys(project, storyboard, timeline, {scale, fr
   // Of the graphics map only the part this caption reads, so a graphic changed in one scene leaves the captions of the others alone.
   // The same for the face: where it is in the frame from the start of the phrase to one frame ahead, which is all spotAt()
   // reads, so a zoom or a layout elsewhere leaves this caption alone. Only a caption whose phrase is not known takes them all.
-  const fixed = storyboard.captionPlacement === 'fixed', placer = fixed ? 0 : fileStamp(join(root, 'library/_shared/placement.js')), placing = fixed ? 0 : sha([track, placer]);
+  const ownBox = captionBox(storyboard), fixed = storyboard.captionPlacement === 'fixed' || Boolean(ownBox), placer = fixed ? 0 : fileStamp(join(root, 'library/_shared/placement.js')), placing = fixed ? 0 : sha([track, placer]);
   const facesOf = new Map(), step = 1 / fps;
   const facesTo = (phrase, time) => {
     if (!timeline.track) return 'no face';
@@ -283,7 +284,7 @@ export async function footageFrameKeys(project, storyboard, timeline, {scale, fr
   };
   let map = null; if (!fixed) try { map = JSON.parse(readFileSync(join(root, 'projects', project, 'out/occupancy.json'), 'utf8')); } catch {}
   const placement = (phrase, time) => {
-    if (fixed) return 0;
+    if (fixed) return ownBox ?? 0;
     const from = phrase ? phrase.start : 0, until = time + 1 / fps, cutaways = overlays.filter(o => o.cutaway && !o.person && o.start <= until && o.end > from).map(o => [o.start, o.end]);      // no face to keep off during one
     const faces = phrase ? sha([placer, facesTo(phrase, time)]) : placing;
     if (!map?.frames?.length) return sha([faces, cutaways, 'no map']);
@@ -313,7 +314,7 @@ export async function shotFrameKeys(project, storyboard, timeline, {scale, frame
   const {width, height, fps} = timeline.format, theme = storyboard.theme ?? DEFAULT_THEME;
   const look = readStyle(storyboard), head = sha(['shots', baseStamp(browser), themeStamp(theme), width, height, scale, look, storyboard.room ?? null, storyboard.captionAt ?? null]);
   const found = look?.captions ? {group: captionGroup(look.captions)} : storyboard.captions ? await captionStyle(theme, storyboard.captions) : null;
-  const placement = storyboard.captionPlacement === 'fixed' ? 0 : fileStamp(join(root, 'library/_shared/placement.js'));      // captions kept inside the safe zone
+  const placement = captionBox(storyboard) ?? (storyboard.captionPlacement === 'fixed' ? 0 : fileStamp(join(root, 'library/_shared/placement.js')));      // captions kept inside the safe zone
   const captions = !found ? null : found.unreadable ? {stamp: sha([storyboard.captions, captionStamp(theme), timeline.words]), list: null} : {stamp: sha([storyboard.captions, captionStamp(theme)]), list: phrases(timeline.words, found.group)};
   // every graphic a shot draws is in its key: the background, the visual and each full-frame overlay (one or a list)
   const drawn = spec => spec?.piece ? [spec, pieceInfo(spec.theme ?? theme, spec.piece).stamp, filesIn(spec.props)] : null;

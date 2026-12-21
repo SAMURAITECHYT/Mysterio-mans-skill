@@ -70,4 +70,4 @@ export const graphicsRequest = (project: string) =>
     `Then stop and wait for my approval on the project page.`,
   ].join(' ');
 
-export { handToAgent, sendingTo } from '@/lib/hand-to-agent';
+export { canLinkAgent, fixNowLabel, handToAgent, sendingTo } from '@/lib/hand-to-agent';

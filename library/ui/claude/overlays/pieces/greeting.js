@@ -1,4 +1,4 @@
-import {FS, say, C, stage, group, rr, text, topBar, spark, keyboard, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import {FS, say, C, stage, group, rr, text, topBar, typing, spark, keyboard, popUp, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
 
 // A new chat: the spark and a greeting in the middle, an empty composer, and a short message typed letter by letter
 // on the keyboard, then sent. The opening of a "comment <keyword>" ending. It fills the frame (an overlay over the footage).
@@ -7,10 +7,10 @@ export const meta = {duration: 0.95, live: true};   // live: a longer overlay (a
 export const defaults = {greeting: 'Evening', message: 'claude', typeAt: 0.12, typeFor: 0.55, sendAt: 0.8};
 
 export function mount(el, props = defaults) {
-  const p = {...defaults, ...props}, svg = stage(el), base = group(svg), live = group(svg), msg = String(p.message);
-  topBar(base);
+  const p = {...defaults, ...props}, svg = stage(el), app = typing(svg), base = group(app), live = group(app), msg = String(p.message);
+  topBar(svg);
   // As on claude.ai: a light serif greeting with the spark sitting just left of it, the pair centred together.
-  const hello = text(base, 540, 640, p.greeting, 72, 300, C.text, 'start', {'font-family': FS});
+  const hello = text(base, 540, 620, p.greeting, 72, 300, C.text, 'start', {'font-family': FS});
   const wide = hello.getComputedTextLength?.() || p.greeting.length * 34, gap = 92, left = 540 - (wide + gap) / 2;
   hello.setAttribute('x', left + gap);
   keyboard(base);
@@ -25,7 +25,7 @@ export function mount(el, props = defaults) {
   return {
     seek(t) {
       live.replaceChildren();
-      spark(live, left + 30, 640, 32, t * 2);
+      spark(live, left + 30, 620, 32, t * 2);
       const n = Math.max(0, Math.min(msg.length, Math.floor((t - p.typeAt) / p.typeFor * msg.length + 1e-6) + (t >= p.typeAt ? 1 : 0)));
       const typed = msg.slice(0, n), sent = t >= p.sendAt;
       // as in the app, a long message wraps inside the composer, which grows upwards a line at a time
@@ -41,10 +41,7 @@ export function mount(el, props = defaults) {
       rr(live, 936, 1110, 1020, 1194, 26, sent ? C.orangeHot : C.orange); iconArrowUp(live, 978, 1152);
       if (typed && !sent) text(live, 260, KB_Y + 44, `“${typed.length > 30 ? '…' + typed.slice(-29) : typed}”`, 38, 500, C.text);
       const key = n > 0 && !sent ? msg[n - 1].toLowerCase() : null, keyAt = p.typeAt + (n - 1) * p.typeFor / msg.length;
-      if (key && KEYS[key] && t - keyAt < .09) {                                         // key pop-up while pressed
-        const [x0, y0, x1, y1] = KEYS[key], cx = (x0 + x1) / 2;
-        rr(live, cx - 64, y0 - 150, cx + 64, y1 + 4, 22, C.keyHi); text(live, cx, y0 - 72, key, 92, 400, '#fafaf8', 'middle');
-      }
+      if (key && KEYS[key] && t - keyAt < .09) popUp(live, key);   // key pop-up while pressed
     },
   };
 }

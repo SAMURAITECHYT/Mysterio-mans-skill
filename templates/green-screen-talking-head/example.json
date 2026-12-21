@@ -1,0 +1,16 @@
+{
+  "video": "../../examples/talking-head/footage.mp4",
+  "words": "../../examples/talking-head/words.json",
+  "uncut": true,
+  "background": "../../gallery/reels/library-showcase-20.mp4",
+  "beats": [
+    {"says": "this is the craziest", "from": 10.2, "to": 13.9},
+    {"says": "first they pulled", "from": 21, "to": 23.9},
+    {"says": "then it shows me", "from": 24, "to": 26.9},
+    {"says": "claude, add some sirens", "from": 31, "to": 33.9},
+    {"says": "now here's the crazy part", "from": 59, "to": 61.9},
+    {"says": "literally saved me", "from": 10.2, "to": 13.9},
+    {"says": "to set this up", "from": 21, "to": 23.9},
+    {"says": "hit follow", "from": 70, "to": 72.7}
+  ]
+}

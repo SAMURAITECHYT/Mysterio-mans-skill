@@ -13,14 +13,15 @@ import {clamp, span, easeInOut} from '../../kit.js';
 export const meta = {duration: 3.2};
 
 const STATS = {kind: 'stat', label: 'Instagram · 30 days', value: 1240000, unit: 'views', delta: '+38%'};
+// The windows settle between x 64 and 1016 (library/_shared/safe-zone.json): taller phones trim the sides of a 9:16 video.
 export const defaults = {
   layer: 'all', stagger: .14, fly: .7,
   windows: [
-    {...STATS, x: 50, y: 250, w: 370, h: 320, z: 90, ry: 18, layer: 'front'},
-    {kind: 'claude', title: 'Claude', line: 'Editing your reel', note: '12 effects · 46 s', x: 664, y: 236, w: 370, h: 280, z: 70, ry: -18, layer: 'front'},
-    {kind: 'player', title: 'reel_final.mp4', note: '214K plays', x: 40, y: 640, w: 330, h: 500, z: 0, ry: 22, layer: 'back'},
-    {kind: 'bars', title: 'Top reels', values: [.45, .72, .58, 1, .66], x: 716, y: 590, w: 330, h: 380, z: 0, ry: -22, layer: 'back'},
-    {kind: 'pill', title: 'REC', note: '4K', x: 390, y: 236, w: 300, h: 96, z: -80, ry: 0, layer: 'back'},
+    {...STATS, x: 104, y: 250, w: 336, h: 320, z: 90, ry: 18, layer: 'front'},
+    {kind: 'claude', title: 'Claude', line: 'Editing your reel', note: '12 effects · 46 s', x: 632, y: 236, w: 352, h: 280, z: 70, ry: -18, layer: 'front'},
+    {kind: 'player', title: 'reel_final.mp4', note: '214K plays', x: 72, y: 640, w: 300, h: 500, z: 0, ry: 22, layer: 'back'},
+    {kind: 'bars', title: 'Top reels', values: [.45, .72, .58, 1, .66], x: 708, y: 590, w: 300, h: 380, z: 0, ry: -22, layer: 'back'},
+    {kind: 'pill', title: 'REC', note: '4K', x: 382, y: 222, w: 300, h: 96, z: -330, ry: 0, layer: 'back'},
   ],
 };
 

@@ -1,7 +1,7 @@
 // Grunge theme caption styles. See /library/_shared/captions.js for the engine.
 // Everything is a pure function of (phrase, t); the wobble is a seeded step at 8 fps, like the rest of the theme.
 // Where a style sits: the engine centres the caption on its "bottom" line (.cap has translateY(50%)), so "bottom" is
-// where the MIDDLE of the caption goes. Each style wraps in a lane inside x 35-945 (left of the app's buttons), narrower
+// where the MIDDLE of the caption goes. Each style wraps in a lane inside x 64-945 (left of the app's buttons), narrower
 // than the frame by what its tilt and landing add, and sits high enough that a two-line phrase ends above y 1660,
 // where the app safe zone ends for captions, so a storyboard with "captionPlacement": "fixed" shows it there.
 // stamp-word stamps down 1.1x (not 1.9x) and sets a long word smaller, for the same reason.

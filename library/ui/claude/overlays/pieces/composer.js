@@ -1,13 +1,14 @@
-import {C, stage, group, rr, circle, line, text, image, topBar, keyboard, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import {C, stage, group, rr, circle, line, text, image, topBar, typing, keyboard, popUp, KEYS, KB_Y, iconPlus, iconSliders, iconMic, iconArrowUp, EDGE} from '../../ui.js';
 
-// The Claude app composer with your clip attached. Types the slash command (autocomplete shows it),
+// The Claude app composer with your clip attached. Types the slash command letter by letter (autocomplete shows it),
 // then the command's argument (autocomplete shows that too), and sends. It fills the frame with the app, so a plain overlay covers the footage.
-// Timing: 0.15 s still, then 0.8 s of typing; the send lands at 0.9 s. While only "/" is typed, `menu` ([[command, description], ...])
+// Timing: 0.15 s still, then a letter every 0.04 s; the send lands 0.15 s after the last letter (typeTime below:
+// "/effects layers" sends at 0.15 + 0.71 s). The overlay must last that long. While only "/" is typed, `menu` ([[command, description], ...])
 // shows the app's slash-command list for `hold` extra seconds (the rest of the typing shifts later), like the real app (the first row should be the command itself).
 // `prompt` types a plain message instead (no slash command): letter by letter over `typeFor` seconds (default 1.2), then send;
 // `hold` delays the typing (the empty composer shows first). No `thumb`: nothing is attached.
 // `dropAt` (seconds): the clip (`thumb`) is dragged in and dropped onto the composer at that moment (a drop zone lights up first).
-// `pace` stretches the typing (1.6 = 1.6x slower; the overlay must be long enough: 0.15 + 0.8 x pace + hold s).
+// `pace` stretches the typing (1.6 = 1.6x slower; the overlay must be long enough: 0.15 + typeTime x pace + hold s).
 // Start it part-way ("offset" on the overlay, e.g. 0.25 s) for a cold open that is already typing on frame one.
 export const meta = {duration: 0.95, live: true};   // live: a longer overlay (a "hold") keeps the timing running instead of freezing at 0.95 s
 export const defaults = {command: '/effects', commandDesc: 'video effects for your clips', name: 'glitch', desc: 'the frame tears apart on a cut', thumb: '', menu: null, hold: 0, pace: 1, prompt: '', typeFor: 1.2, dropAt: null, direct: false};
@@ -27,16 +28,23 @@ function directEvents(cmd, hold = 0, pace = 1) {
   ev.push([.75, cmd, null, 'send', '']);
   return ev.map((e, i) => i ? [e[0] * pace + hold, ...e.slice(1)] : e);
 }
+// The command and its argument, typed one letter at a time, a letter every STEP seconds (25 a second: quick, and at
+// 30 fps never two letters in one frame), then sent SEND seconds after the last letter. Typing takes typeTime(cmd, name).
+export const STEP = .04, SEND = .15;
+export const typeTime = (cmd, name) => (`${cmd} ${name}`.length - 1) * STEP + SEND;
 function events(cmd, name, hold = 0, pace = 1) {
-  const first = name[0];
-  return [[0, '/', 'cmd', '/', ''], [.1, '/' + cmd[1], 'cmd', cmd[1], cmd[1]], [.2, cmd.slice(0, 3), 'cmd', cmd[2], cmd.slice(1, 3)],
-    [.35, cmd + ' ', null, null, ''], [.45, `${cmd} ${first}`, 'fx', first, first], [.6, `${cmd} ${name}`, null, null, ''],
-    [.75, `${cmd} ${name}`, null, 'send', '']].map((e, i) => i ? [e[0] * pace + hold, ...e.slice(1)] : e);
+  const full = `${cmd} ${name}`, ev = [];
+  for (let i = 1; i <= full.length; i++) {
+    const typed = full.slice(0, i), ch = full[i - 1], inCmd = i <= cmd.length, arg = typed.slice(cmd.length + 1);
+    ev.push([(i - 1) * STEP, typed, inCmd ? 'cmd' : arg && i < full.length ? 'fx' : null, ch === ' ' ? null : ch.toLowerCase(), inCmd ? typed.slice(1) : arg]);
+  }
+  ev.push([typeTime(cmd, name), full, null, 'send', '']);
+  return ev.map((e, i) => i ? [e[0] * pace + hold, ...e.slice(1)] : e);
 }
 
 export function mount(el, props = defaults) {
-  const p = {...defaults, ...props}, svg = stage(el), base = group(svg), live = group(svg), ev = p.prompt ? promptEvents(String(p.prompt), Number(p.typeFor) || 1.2, Number(p.hold) || 0) : p.direct ? directEvents(p.command, Number(p.hold) || 0, Number(p.pace) || 1) : events(p.command, p.name, Number(p.hold) || 0, Number(p.pace) || 1);
-  topBar(base);
+  const p = {...defaults, ...props}, svg = stage(el), app = typing(svg), base = group(app), live = group(app), ev = p.prompt ? promptEvents(String(p.prompt), Number(p.typeFor) || 1.2, Number(p.hold) || 0) : p.direct ? directEvents(p.command, Number(p.hold) || 0, Number(p.pace) || 1) : events(p.command, p.name, Number(p.hold) || 0, Number(p.pace) || 1);
+  topBar(svg);
   rr(base, 38, 815, 1048, 1220, 48, C.surf, EDGE);                                       // composer
   let drop = null;
   if (p.thumb) {                                                                    // the attached clip, with its remove button
@@ -45,7 +53,7 @@ export function mount(el, props = defaults) {
     circle(att, 165, 861, 15, '#fafaf8'); line(att, [[159, 855], [171, 867]], '#141414', 3.5); line(att, [[171, 855], [159, 867]], '#141414', 3.5);
     if (p.dropAt != null) {                                                         // dragged in from above, then dropped
       const zone = rr(base, 46, 823, 1040, 1212, 42, 'none', {stroke: '#D97757', 'stroke-width': 5, 'stroke-dasharray': '18 12'});
-      const fly = group(svg); image(fly, p.thumb, -110, -154, 220, 308, 22);
+      const fly = group(app); image(fly, p.thumb, -110, -154, 220, 308, 22);
       const tag = text(fly, 0, 190, 'edit-this-one.MOV', 30, 600, '#fafaf8', 'middle');
       drop = {att, zone, fly, tag};
     }
@@ -87,10 +95,7 @@ export function mount(el, props = defaults) {
       rr(live, 936, 1110, 1020, 1194, 26, key === 'send' ? C.orangeHot : C.orange); iconArrowUp(live, 978, 1152);
       if (word) text(live, 260, KB_Y + 44, `“${word}”`, 38, 500, C.text);
       const k = key && key !== 'send' && pressedFor < .09 ? key : null;               // key pop-up while pressed
-      if (k && KEYS[k] && k.length === 1 && k !== ' ') {
-        const [x0, y0, x1, y1] = KEYS[k], cx = (x0 + x1) / 2;
-        rr(live, cx - 64, y0 - 150, cx + 64, y1 + 4, 22, C.keyHi); text(live, cx, y0 - 72, k, 92, 400, '#fafaf8', 'middle');
-      }
+      if (k && KEYS[k] && k.length === 1 && k !== ' ') popUp(live, k);
     },
   };
 }

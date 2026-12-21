@@ -329,6 +329,16 @@ function eventSoundProblems(storyboard, sfx) {
   return problems;
 }
 
+/** "captionPlacement" as a box of its own: {x, y, width, height} in frame pixels, large enough to read a word in and inside the frame. */
+function captionPlacementProblems(storyboard) {
+  const box = storyboard.captionPlacement, {width: W, height: H} = {...DEFAULT_FORMAT, ...storyboard.format};
+  if (box === null || typeof box !== 'object') return [];
+  if (!['x', 'y', 'width', 'height'].every(k => typeof box[k] === 'number' && Number.isFinite(box[k]))) return ['"captionPlacement" is "fixed" (the caption style\'s own spot) or a box the captions stay in: {"x", "y", "width", "height"} in frame pixels. Leave it out and each caption finds a clear spot by itself.'];
+  if (box.width < 200 || box.height < 60) return [`"captionPlacement": a box ${box.width} x ${box.height} is too small to read a caption in. Make it at least 200 wide and 60 high.`];
+  if (box.x < 0 || box.y < 0 || box.x + box.width > W || box.y + box.height > H) return [`"captionPlacement": the box (x ${box.x} to ${box.x + box.width}, y ${box.y} to ${box.y + box.height}) leaves the ${W} x ${H} frame. Keep it inside.`];
+  return [];
+}
+
 /** Problems that would stop a storyboard from playing. `library` = {pieces, captions, effects, transitions: Sets}. */
 export function checkStoryboard(storyboard, library, sfx = null, libraryOf = null) {
   // a piece or transition may name a second theme ("theme"): it is checked against that theme's library
@@ -349,6 +359,7 @@ export function checkStoryboard(storyboard, library, sfx = null, libraryOf = nul
   if (!storyboard.title) problems.push('Missing "title".');
   if (storyboard.language != null) { const err = languageProblem(storyboard.language); if (err) problems.push(err); }
   problems.push(...voiceProblems(storyboard.voice));
+  problems.push(...captionPlacementProblems(storyboard));
   if (!Array.isArray(storyboard.shots) || storyboard.shots.length === 0) return [...problems, 'A storyboard needs at least one shot in "shots".'];
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);
   const seen = new Set();
@@ -615,6 +626,7 @@ export function checkFootageStoryboard(storyboard, library, libraryOf = () => li
   if (!storyboard.footage?.file || !(duration > 0)) return ['"footage" needs "file" and "duration". Start footage projects with: npm run footage <project> <video>'];
   if (storyboard.language != null) { const err = languageProblem(storyboard.language); if (err) problems.push(err); }
   problems.push(...voiceProblems(storyboard.voice));
+  problems.push(...captionPlacementProblems(storyboard));
   const lib = (item, label) => { if (!item.theme) return library; try { return libraryOf(item.theme); } catch (error) { problems.push(`${label}: ${error.message.split('\n')[0]}`); return null; } };
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);
   // Each list: a list that is not a list, or an entry that is not an object, is one problem and the rest is still checked.

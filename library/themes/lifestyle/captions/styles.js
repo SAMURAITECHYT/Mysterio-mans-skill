@@ -2,7 +2,7 @@
 // Soft and calm like the rest of the theme: words fade up as they are spoken (no pops, no bounces),
 // cream type with a soft shadow straight on the footage, or ink on a slip of the theme's paper.
 // Where a style sits: the engine centres the caption on its "bottom" line (.cap has translateY(50%)), so "bottom" is
-// where the MIDDLE of the caption goes. Each style keeps inside x 35-945 (left of the app's buttons) and sits high
+// where the MIDDLE of the caption goes. Each style keeps inside x 64-945 (left of the app's buttons) and sits high
 // enough that its longest phrase ends above y 1660, where the app safe zone ends for captions, so a storyboard with
 // "captionPlacement": "fixed" shows it there. A long word alone is set smaller to fit.
 // Each also starts below y 1470, as low as a graphic's words may reach (the text safe zone), so a caption does not run

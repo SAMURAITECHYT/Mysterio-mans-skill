@@ -1,16 +1,16 @@
-import {say, C, CARD, stage, group, rr, circle, text, image, topBar, spark, iconPlus, iconMic, iconArrowUp, EDGE} from '../../ui.js';
+import {say, C, CARD, stage, group, rr, circle, text, image, topBar, talk, foot, spark, iconPlus, iconMic, iconArrowUp, EDGE} from '../../ui.js';
 
 // The chat after sending: the command as a pill, Claude's spinning spark with "Editing with <name>..." and
 // SPED UP, an empty dark result card, and the reply bar. Draw it behind the clip ("behind": true) and put the clip
-// in a layout window over the card: {"to": "card", "x": 30, "y": 545, "width": 632, "height": 1125, "radius": 30}.
+// in a layout window over the card (CARD in ui.js): {"to": "card", "x": 72, "y": 508, "width": 666, "height": 1184, "radius": 32}.
 // With `reply` it is a plain answer instead: the message is the pill (no attached clip unless `thumb`), and Claude's reply
 // streams in word by word from `replyAt` over `replyFor` seconds, wrapping onto a second line.
 export const meta = {duration: 1.3, live: true};
 export const defaults = {command: '/effects glitch', name: 'glitch', thumb: '', label: 'SPED UP', reply: '', replyAt: 0.1, replyFor: 0.5, card: true};
 
 export function mount(el, props = defaults) {
-  const p = {...defaults, ...props}, svg = stage(el), base = group(svg), live = group(svg);
-  topBar(base);
+  const p = {...defaults, ...props}, svg = stage(el), app = talk(svg), base = group(app), live = group(app), bar = foot(svg);
+  topBar(svg);
   const chatty = !!p.reply, py = chatty && !p.thumb ? 229 : 429;                  // a plain message sits at the top
   if (p.thumb) image(base, p.thumb, 902, 195, 110, 175, 18);
   const pill = text(base, 982, py, p.command, 40, 500, chatty ? C.text : C.pillFg, 'end');
@@ -23,10 +23,10 @@ export function mount(el, props = defaults) {
   }
   const words = String(p.reply).split(/\s+/).filter(Boolean), lines = [];
   for (const wd of words) { const last = lines[lines.length - 1]; if (last && (last + ' ' + wd).length <= 44) lines[lines.length - 1] = last + ' ' + wd; else lines.push(wd); }
-  if (p.card !== false) rr(base, CARD.x, CARD.y, CARD.x + CARD.width, CARD.y + CARD.height, 30, C.card);   // card: false, just the conversation
-  rr(base, 24, 1748, 1056, 1868, 60, C.surf, EDGE); iconPlus(base, 80, 1808, 20);
-  text(base, 122, 1808, 'Reply to Claude...', 38, 450, C.placeholder); iconMic(base, 880, 1808);
-  circle(base, 988, 1808, 40, C.surf2); iconArrowUp(base, 988, 1808, C.muted, 17);
+  if (p.card !== false) rr(svg, CARD.x, CARD.y, CARD.x + CARD.width, CARD.y + CARD.height, CARD.radius, C.card);   // card: false, just the conversation
+  rr(bar, 24, 1748, 1056, 1868, 60, C.surf, EDGE); iconPlus(bar, 80, 1808, 20);
+  text(bar, 122, 1808, 'Reply to Claude...', 38, 450, C.placeholder); iconMic(bar, 880, 1808);
+  circle(bar, 988, 1808, 40, C.surf2); iconArrowUp(bar, 988, 1808, C.muted, 17);
   return {seek(t) {
     live.replaceChildren(); spark(live, 68, chatty ? ry : 505, 23, t * 5);
     if (!chatty) return;

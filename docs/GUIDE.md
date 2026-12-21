@@ -159,9 +159,10 @@ storyboard back.
 
 ## Sending notes straight to your agent (optional, on your own computer)
 
-Normally the buttons that hand a request to your agent on a video's page (on a note, **Fix now**, **Send my notes**,
-**Ask my agent to choose the graphics**, and the requests under **Changes made**) copy it for you to paste into your
-agent's chat. On your own computer you can have them send it to your
+Normally the buttons that hand a request to your agent on a video's page (on a note, **Copy for my agent**, **Copy my
+notes**, **Copy a request for my agent to choose the graphics**, and the requests under **Changes made**) copy it for you
+to paste into your agent's chat: nothing starts until you paste it. Linked to an agent, they say what they do then
+(**Fix now**, **Send my notes**). On your own computer you can have them send it to your
 agent instead, which starts on it at once. It is off unless you turn it on, and only you can send from the web app.
 
 **With Claude Code.** Run these once in this folder (or ask your agent to):

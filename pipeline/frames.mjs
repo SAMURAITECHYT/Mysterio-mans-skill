@@ -17,7 +17,7 @@
 import {spawn, spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {rmSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
-import {root, readStoryboard} from './check.mjs';
+import {root, readProjectJson, readStoryboard} from './check.mjs';
 import {combineFootage} from './combine.mjs';
 import {preview} from './qa.mjs';
 import {sheetArgs} from './sheet.mjs';
@@ -42,7 +42,8 @@ try {
   let scenes = null;
   if (args.includes('--scenes')) {
     const {sectionsOf} = await import('./sections.js');
-    scenes = sectionsOf(storyboard, {}).map(s => ({...s, t: sceneMoment(storyboard, s)}));
+    // With the words, as the storyboard page and the make split it: a long stretch ends where a sentence does.
+    scenes = sectionsOf(storyboard, {words: readProjectJson(project, 'words.json')?.words ?? []}).map(s => ({...s, t: sceneMoment(storyboard, s)}));
     scenes.alone = !times.length;
     times.push(...scenes.map(s => s.t));
   }

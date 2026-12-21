@@ -12,7 +12,7 @@
       "name": "Composer, typing",
       "group": "ChatGPT app",
       "piece": "overlays/composer",
-      "description": "The new-chat screen with the keyboard up: the Chat | Work toggle, a picture attached in the composer (optional) and a message or slash command typed letter by letter; the pressed key pops, the suggestion bar follows the word, the keyboard flips to the signs page for a \"/\", and the send button dips before the send. Props: text, image, placeholder, typeFrom, typeTo, sendAt, press, tabs, accent, x, y, width.",
+      "description": "The new-chat screen with the keyboard up: the Chat | Work toggle, a picture attached in the composer (optional) and a message or slash command typed letter by letter (a long message wraps and the composer grows a line at a time, as in the app); the pressed key pops, the suggestion bar follows the word, the keyboard flips to the signs page for a \"/\", and the send button dips before the send. Props: text, image, placeholder, typeFrom, typeTo, sendAt, press, tabs, accent, x, y, width.",
       "over": true
     },
     {

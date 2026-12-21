@@ -1,6 +1,6 @@
 import { builtinCatalog, indexCatalog, resolveCustomTheme } from '@contentskills/library';
 import { describe, expect, it } from 'vitest';
-import { checkProject, type CheckInput, type Storyboard } from '../src';
+import { checkProject, outlineOf, type CheckInput, type Storyboard } from '../src';
 import faceless from './fixtures/faceless-ai-voice.storyboard.json' with { type: 'json' };
 import talkingHead from './fixtures/talking-head.storyboard.json' with { type: 'json' };
 
@@ -26,6 +26,21 @@ describe('the real example storyboards', () => {
     const result = check(talkingHead, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 } });
     expect(result.problems).toEqual([]);
     expect(result.summary).toContain('footage, 36.167s');
+  });
+});
+
+describe('the sections of a footage project without its own', () => {
+  it('are split where a sentence ends, the same in the check as on the storyboard page', () => {
+    // One long take with no cut in the picture: every 6 s or more is split, at a sentence end when the words are known.
+    const story = { ...copy(talkingHead), layouts: [], overlays: [], transitions: [] } as Storyboard;
+    delete (story as { sections?: unknown }).sections;
+    const words = Array.from({ length: 72 }, (_, i) => ({ text: [9, 21, 33, 47, 60].includes(i) ? 'end.' : 'word', start: i * .5, end: i * .5 + .4 }));
+    const result = check(story, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 }, words });
+    expect(result.problems).toEqual([]);
+    const listed = [...(result.summary ?? '').matchAll(/^\s+([\d.]+)s – \s*([\d.]+)s {2}(s\d+)/gm)].map(([, start, end, id]) => `${id} ${start}-${end}`);
+    const page = outlineOf(story, { words }).sections.map((s) => `${s.id} ${s.start.toFixed(1)}-${s.end.toFixed(1)}`);
+    expect(listed).toEqual(page);
+    expect(page[0]).toBe('s01 0.0-5.0');        // the sentence that ends on word 10, not a cut at 4 s into it
   });
 });
 
@@ -217,6 +232,20 @@ describe('what the checker catches', () => {
     expect(check(story).problems.some((problem) => problem.includes("under the app's top bar"))).toBe(true);
   });
 
+  it('refuses a footage overlay at the edge of the frame, not one that only starts left of the margin', () => {
+    const story = copy(talkingHead) as Storyboard;
+    story.footage.uncut = true;
+    delete story.overlays[0].cutaway;
+    delete story.overlays[0].behind;
+    const offTheSide = (x: number, width: number) => {
+      story.overlays[0].region = { x, y: 300, width, height: 300 };
+      return check(story).problems.some((problem) => problem.includes('runs off the side margin (x 64 to 1016)'));
+    };
+    expect(offTheSide(20, 1040)).toBe(false);
+    expect(offTheSide(0, 600)).toBe(true);
+    expect(offTheSide(480, 600)).toBe(true);
+  });
+
   it('holds a plan to completeness and variety', () => {
     const story = { ...copy(faceless), plan: 'plan.json' } as Storyboard;
     delete story.visuals; // the example is text-led on purpose, which waives variety
@@ -232,6 +261,14 @@ describe('what the checker catches', () => {
   it('reports malformed input as a problem instead of throwing', () => {
     expect(check([] as unknown as Storyboard).problems).toHaveLength(1);
     expect(check({ title: 'x', theme: 'minimal', shots: 'no' }).problems.length).toBeGreaterThan(0);
+  });
+
+  it('takes a box for the captions, and says what is wrong with one', () => {
+    const at = (captionPlacement: unknown) => check({ ...copy(talkingHead), captionPlacement } as Storyboard, { edl: { duration: { after: 36.167 } }, faces: { duration: 36.167 } }).problems;
+    expect(at({ x: 76, y: 1470, width: 404, height: 170 })).toEqual([]);
+    expect(at({ x: 76, y: 1470 })[0]).toContain('"x", "y", "width", "height"');
+    expect(at({ x: 900, y: 1470, width: 404, height: 170 })[0]).toContain('leaves the 1080 x 1920 frame');
+    expect(at({ x: 76, y: 1470, width: 90, height: 170 })[0]).toContain('too small to read');
   });
 });
 
