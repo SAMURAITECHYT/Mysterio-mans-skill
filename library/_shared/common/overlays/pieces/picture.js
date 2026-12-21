@@ -25,7 +25,8 @@ export async function mount(el, props = defaults, {look} = {}) {
       const e = p.ease === 'inout' ? (k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2) : k;
       const s = p.zoom[0] + (p.zoom[1] - p.zoom[0]) * e;
       g.setAttribute('transform', `translate(${fx} ${fy}) scale(${s.toFixed(4)}) translate(${-fx} ${-fy})`);
-      svg.style.opacity = Math.min(1, Math.max(0, t / Math.max(.001, p.fadeIn))).toFixed(3);
+      // fadeIn 0 (or less) means no fade: fully shown from the first frame (t / a tiny number is still 0 at t = 0)
+      svg.style.opacity = (p.fadeIn > 0 ? Math.min(1, Math.max(0, t / p.fadeIn)) : 1).toFixed(3);
     },
   };
 }
