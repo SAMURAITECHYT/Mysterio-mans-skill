@@ -52,7 +52,7 @@ Read the full transcript (`get_transcript`, mode `blocks`). Cut wrong takes, dup
 
 ### 2. Audio scan pass (required, never skip)
 1. `export_audio` of the committed project to a scratch folder.
-2. Run `scripts/audio_scan.py <mix.wav> <out.json>`. It transcribes locally with word timestamps (`small.en` on CPU, about 3 minutes for a 12-minute video) and measures loudness every 10ms. It prints:
+2. Run `scripts/audio_scan.py <mix.wav> <out.json>`. It transcribes locally with word timestamps (`small.en` on CPU, about 3 minutes for a 12-minute video; the first run downloads that model, about 500 MB, from Hugging Face, and the audio itself never leaves the computer) and measures loudness every 10ms. It prints:
    - repeated adjacent words and repeated word pairs,
    - isolated short sound bursts with quiet on both sides (stutters, clicks),
    - gaps of 0.3s or more between words, with peak and mean loudness relative to speech level,

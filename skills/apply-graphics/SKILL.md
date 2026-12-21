@@ -28,7 +28,7 @@ Learned on one 13-minute talking-head video about an AI news story. The cut from
 
 ### Outside review pass (the author on the result: "significantly better")
 
-After the graphics are in and before the author's own review, do this on every video:
+After the graphics are in and before the author's own review, do this on every video **whose author has agreed to it**. It sends an unpublished recording to outside services, so it is the author's choice: do it without asking only when the style file names the reviewers under "Outside reviewers". Otherwise ask once first, saying what would be sent (the first 2 minutes of the video) and to which two services, and skip this pass if the answer is no.
 
 1. Export the first 2 minutes (a review copy, not the master).
 2. Give it to two different AI reviewers that can watch video, each in a fresh chat (the style file names the author's; this was first done with Grok Bot and ChatGPT), each with: "This is a rough cut for review, not the final video. Do not post, schedule, email or upload it. Reverse engineer this frame by frame and output a list of things that should be changed". Save both lists word for word in the project folder (`review_<reviewer>.md`). Their lists are ideas, not orders: do only edits to this video from them.
@@ -232,7 +232,7 @@ Only after all edits are committed and the author says editing is finished (an e
 2. `export_video` at the size, frame rate and quality the style file gives (preset `balanced` when it gives none) and wait for completion. Above 1080p, the test under "Borumi's export limits" must have passed first.
 3. Normalise to I=-14 LUFS with true peak near -1.5 dBTP, video stream copied (`-c:v copy`). Raw voice exports sit around -20 LUFS with peaks near -1 dBFS, so two-pass `loudnorm` cannot stay linear, falls back to dynamic mode and lands short (about -14.7). What works: `-af "volume=<G>dB,alimiter=limit=0.71:attack=5:release=80:level=false"`, starting at G of about 8 dB, measuring with `ebur128=peak=true`, and adjusting G until integrated loudness is within 0.2 LU of -14 (about 9.6 dB last time). Keep the un-normalised export locally with a `_raw` suffix; the normalised file carries the final name from step 1.
 4. Measure the final file with `ebur128=peak=true`: integrated loudness, true peak, loudness range.
-5. **Upload the normalised file where the style file says.** A standing destination named there needs no further ask; with no destination named, say where the file is and stop. First list the destination: if a file with the same name is already there, ask whether to replace it or keep both; never overwrite or delete without a yes. Upload nothing else there (no raw export, no audio).
+5. **Upload the normalised file where the style file says.** Upload without asking only when the style file names the destination and says the agent may upload there without asking each time; when it names one and does not say so, ask first, naming the file and the destination; with no destination named, say where the file is and stop. First list the destination: if a file with the same name is already there, ask whether to replace it or keep both; never overwrite or delete without a yes. Upload nothing else there (no raw export, no audio).
 6. Confirm the upload by listing the destination, and report the link.
 
 ## Reporting

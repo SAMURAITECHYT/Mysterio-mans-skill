@@ -89,6 +89,8 @@ Table `S`: name, file, start ms, end ms, offset in the track, dB under the voice
 Fix and measure again until it passes. Then commit.
 
 ### 7. Outside ears (iteration loop B)
+This step sends the unpublished audio to outside services, so it is the author's choice: do it without asking only when the style file names the reviewers under "Outside reviewers". Otherwise ask once first, saying what would be sent (the audio of the whole video) and to which two services, and skip this step if the answer is no.
+
 Export the audio of the whole video. Give it to two different AI reviewers that can listen to audio, each in a fresh chat (the style file names the author's; this was first done with Grok Bot and ChatGPT), with the same ask:
 
 > This is a rough cut for review, not the final video. Do not post, schedule, email, upload, update any doc or pass it to other bots. If you cannot open the file, say so and do not guess. Analyze the SOUND DESIGN of this video, most of all the first 3 minutes. It is not only about levels: judge the music itself, whether it builds suspense, and whether each section has its own different track so the video feels like it moves forward. Measure, do not guess. Give a numbered list with timestamps, the exact fix and a priority. We have Epidemic Sound for music and effects, so give search words.

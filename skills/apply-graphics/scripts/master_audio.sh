@@ -14,9 +14,14 @@
 set -euo pipefail
 VOICE="$1"; MIX="$2"; RAW="$3"; OUT="$4"
 TARGET="${TARGET:--14}"
+[[ "$TARGET" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "TARGET must be a number of LUFS such as -14, not '$TARGET'" >&2; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 
 lufs() { ffmpeg -hide_banner -nostats -i "$1" -vn -af ebur128=peak=true -f null - 2>&1 | grep -E "^ +I:" | tail -1 | awk '{print $2}'; }
+# numbers reach Python as arguments, never as part of its source
+minus() { python3 -c 'import sys; print(round(float(sys.argv[1]) - float(sys.argv[2]), 2))' "$1" "$2"; }
+plus() { python3 -c 'import sys; print(round(float(sys.argv[1]) + float(sys.argv[2]), 2))' "$1" "$2"; }
+close_enough() { python3 -c 'import sys; sys.exit(0 if abs(float(sys.argv[1])) <= 0.1 else 1)' "$1"; }
 report() { ffmpeg -hide_banner -nostats -i "$1" -vn -af ebur128=peak=true -f null - 2>&1 | tail -14 | grep -E " I:|LRA:|Peak:" | tr -s ' ' | tr '\n' ' '; echo; }
 
 [ -e "$OUT" ] && { echo "refusing to overwrite $OUT" >&2; exit 1; }
@@ -26,17 +31,17 @@ ffmpeg -y -loglevel error -i "$MIX" -i "$VOICE" -filter_complex "[1]volume=-1[v]
 
 CHAIN="highpass=f=80,afftdn=nr=10:nf=-52:tn=1,equalizer=f=250:t=q:w=1.2:g=-2,equalizer=f=3000:t=q:w=1.0:g=1,deesser=i=0.55:m=0.5:f=0.45:s=o,acompressor=threshold=-16dB:ratio=2:attack=10:release=150:makeup=1"
 ffmpeg -y -loglevel error -i "$VOICE" -af "$CHAIN" "$W/voice_fx.wav"
-G=$(python3 -c "print(round($(lufs "$VOICE") - ($(lufs "$W/voice_fx.wav")), 2))")
+G=$(minus "$(lufs "$VOICE")" "$(lufs "$W/voice_fx.wav")")
 ffmpeg -y -loglevel error -i "$W/voice_fx.wav" -i "$W/bed.wav" \
   -filter_complex "[0]volume=${G}dB[v];[v][1]amix=inputs=2:normalize=0" -c:a pcm_f32le "$W/pre.wav"
 
 # raise to the target: the limiter eats a little, so step the gain until within 0.1 LU
-g=$(python3 -c "print(round($TARGET - ($(lufs "$W/pre.wav")), 2))")
+g=$(minus "$TARGET" "$(lufs "$W/pre.wav")")
 for _ in 1 2 3 4 5 6; do
   ffmpeg -y -loglevel error -i "$W/pre.wav" -af "volume=${g}dB,alimiter=limit=0.79:attack=5:release=80:level=false" -c:a pcm_s24le "$W/master.wav"
-  d=$(python3 -c "print(round($TARGET - ($(lufs "$W/master.wav")), 2))")
-  python3 -c "import sys; sys.exit(0 if abs($d) <= 0.1 else 1)" && break
-  g=$(python3 -c "print(round($g + $d, 2))")
+  d=$(minus "$TARGET" "$(lufs "$W/master.wav")")
+  close_enough "$d" && break
+  g=$(plus "$g" "$d")
 done
 
 ffmpeg -n -loglevel error -i "$RAW" -i "$W/master.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -ac 2 \
