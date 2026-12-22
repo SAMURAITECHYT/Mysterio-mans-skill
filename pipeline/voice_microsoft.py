@@ -220,9 +220,13 @@ def main():
         lang_row = entry(language)
     except SystemExit as err:
         fail_config(str(err))
-    s['voice'] = s.get('voice') or lang_row.get('microsoft')
+    if s.get('voice') is not None and not (isinstance(s['voice'], str) and s['voice'].strip()):
+        fail_config('"voice.voice" must be a non-empty voice name such as "en-US-AvaNeural".')
+    s['voice'] = (s.get('voice') or '').strip() or lang_row.get('microsoft')
     if not s['voice']:
         fail_config(f"No default Microsoft voice is configured for '{language}'. Set voice.voice explicitly.")
+    if isinstance(s['speed'], bool) or not isinstance(s['speed'], (int, float)) or not (0.5 <= s['speed'] <= 2.0):
+        fail_config('"voice.speed" must be a number from 0.5 to 2.0.')
     if not s['voice'].startswith(language + '-'):
         print(f"  note: the voice {s['voice']} is not a {language} voice, so it will not speak {language} well.", file=sys.stderr)
     if s['provider'] != 'microsoft':
@@ -244,8 +248,8 @@ def main():
         fail_config(f'"voice.englishSpeak" pronunciation strings must be at most {MAX_SPEAK_CHARS} characters each.')
     out = project / 'voice'; out.mkdir(exist_ok=True)
     index_file = out / 'voice.json'
-    previous = json.loads(index_file.read_text(encoding='utf-8')) if index_file.exists() else {}
-    same_voice = all(previous.get(k) == s.get(k) for k in ('provider', 'voice', 'language', 'englishVoice', 'englishTerms', 'englishSpeak'))
+    # The synthesis settings are stored with every cached shot, so a shot is reused only when it was made with exactly these.
+    config = {'provider': 'microsoft', 'voice': s['voice'], 'language': language, 'englishVoice': english_voice, 'englishTerms': english_terms, 'englishSpeak': english_speak}
     speed = float(s['speed'])
     # Pass 1 (pre-flight, zero network calls): validate every shot and sum total requests/characters before sending anything.
     plan = []
@@ -257,9 +261,16 @@ def main():
         text = (shot.get('narration') or '').strip()
         if not text: continue
         raw = out / f"{shot['id']}.ms.json"
-        old = json.loads(raw.read_text(encoding='utf-8')) if raw.exists() else None
+        cached = False
+        if raw.exists():
+            try:
+                head = json.loads(raw.read_text(encoding='utf-8'))
+                cached = head.get('text') == text and head.get('config') == config
+            except (ValueError, AttributeError):
+                cached = False
+            head = None
         parts = None
-        if not (same_voice and old and old.get('text') == text):
+        if not cached:
             if english_terms:
                 try:
                     parts = split_bilingual(text, english_terms)
@@ -270,7 +281,7 @@ def main():
             else:
                 total_calls += 1
                 total_chars += len(text)
-        plan.append((shot, text, raw, old, parts))
+        plan.append((shot, text, raw, cached, parts))
     if total_calls > MAX_SYNTHESIS_CALLS:
         fail_config(f'Microsoft narration would require {total_calls} synthesis requests (maximum {MAX_SYNTHESIS_CALLS}). Nothing was sent.')
     if total_chars > MAX_SYNTHESIS_CHARS:
@@ -278,13 +289,15 @@ def main():
 
     # Pass 2: synthesize uncached shots and encode WAVs.
     shots, sent = {}, 0
-    for shot, text, raw, old, parts in plan:
-        if not (same_voice and old and old.get('text') == text):
+    for shot, text, raw, cached, parts in plan:
+        if cached:
+            old = json.loads(raw.read_text(encoding='utf-8'))  # one cached shot in memory at a time
+        else:
             if english_terms:
                 audio, words = asyncio.run(synthesize_bilingual(text, s['voice'], english_voice, english_terms, english_speak, parts=parts))
             else:
                 audio, words = asyncio.run(synthesize(text, s['voice']))
-            old = {'text': text, 'audio': base64.b64encode(audio).decode(), 'words': words}
+            old = {'text': text, 'config': config, 'audio': base64.b64encode(audio).decode(), 'words': words}
             raw.write_text(json.dumps(old), encoding='utf-8'); sent += 1
         file = f"{shot['id']}.wav"
         with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as tmp:

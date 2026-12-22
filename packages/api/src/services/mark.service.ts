@@ -1,5 +1,6 @@
 import type { Mark } from '@contentskills/api-schema';
 import { iso, type Db, type ReviewMarksTable } from '@contentskills/db';
+import { sectionOfMark, sectionsOf, type Section, type Storyboard } from '@contentskills/engine';
 import type { Selectable } from 'kysely';
 
 export const MAX_MARKS = 300;
@@ -56,16 +57,57 @@ const toMark = (row: Selectable<ReviewMarksTable>): Mark => ({
 });
 
 /** Review notes, with the rules of the open-source `review-store.mjs`. */
-export function makeMarkService(db: Db): MarkService {
+export function makeMarkService(
+  db: Db,
+  deps: {
+    /** A small JSON file a job left in the project (the words of a talking-head video), or null. */
+    readJson?: (projectId: string, path: string) => Promise<Record<string, unknown> | null>;
+  } = {},
+): MarkService {
   const projectOf = (userId: string, name: string) =>
     db.selectFrom('projects').select('id').where('owner_id', '=', userId).where('name', '=', name).executeTakeFirst();
+
+  /**
+   * The sections of a talking-head video as its storyboard stands, as the project itself lists them. None for a video
+   * made of shots: its notes name shots, and a shot's id is a name that stays its own.
+   */
+  const sectionsNow = async (projectId: string): Promise<Section[]> => {
+    const project = await db.selectFrom('projects').select('storyboard').where('id', '=', projectId).executeTakeFirst();
+    const storyboard = (project?.storyboard ?? {}) as Storyboard;
+    if (!storyboard.footage) return [];
+    try {
+      // The words only shape sections the storyboard does not name itself.
+      const named = Array.isArray(storyboard.sections) && storyboard.sections.length > 0;
+      const words = named ? null : await deps.readJson?.(projectId, 'words.json');
+      return sectionsOf(storyboard, { words: Array.isArray(words?.words) ? (words.words as unknown[]) : [] }).filter((section) => Number.isFinite(section.start) && Number.isFinite(section.end));
+    } catch {
+      return []; // a storyboard that cannot be laid out has no sections to name
+    }
+  };
+
+  /**
+   * Notes as they are handed out: each names the section it is on now. A note stores the id of the section it was written
+   * on, and on a talking-head video whose storyboard names no sections that id is only a position ("s07"): after a trim,
+   * or a cut added or taken out before it, the same id is another part of the video, while the note's time has moved with
+   * its words. Which ids are kept and which notes go by their time is the pipeline's rule (sectionOfMark), so the editor,
+   * the request handed to an agent and the agent's own list of notes all name the same shot. A note that names no section
+   * is left as it is.
+   */
+  const placed = async (projectId: string, rows: Selectable<ReviewMarksTable>[]): Promise<Mark[]> => {
+    const marks = rows.map(toMark);
+    if (!marks.some((mark) => mark.stage === 'video' && mark.section)) return marks;
+    const sections = await sectionsNow(projectId);
+    if (sections.length === 0) return marks;
+    return marks.map((mark) => (mark.section ? { ...mark, section: sectionOfMark(sections, mark)?.id ?? mark.section } : mark));
+  };
+  const placedOne = async (projectId: string, row: Selectable<ReviewMarksTable>): Promise<Mark> => (await placed(projectId, [row]))[0]!;
 
   return {
     async list(userId, project) {
       const owner = await projectOf(userId, project);
       if (!owner) return null;
       const rows = await db.selectFrom('review_marks').selectAll().where('project_id', '=', owner.id).orderBy('number').execute();
-      return rows.map(toMark);
+      return placed(owner.id, rows);
     },
 
     async add(userId, project, input) {
@@ -75,9 +117,9 @@ export function makeMarkService(db: Db): MarkService {
       const owner = await projectOf(userId, project);
       if (!owner) return { t: 'not_found' };
 
-      return db.transaction().execute(async (trx) => {
+      const row = await db.transaction().execute(async (trx) => {
         const count = await trx.selectFrom('review_marks').select((eb) => eb.fn.countAll<string>().as('n')).where('project_id', '=', owner.id).executeTakeFirstOrThrow();
-        if (Number(count.n) >= MAX_MARKS) return { t: 'limit_reached' } as const;
+        if (Number(count.n) >= MAX_MARKS) return null;
         // The counter only goes up, so a removed mark's id is never given out again.
         const next = await trx
           .updateTable('projects')
@@ -85,7 +127,7 @@ export function makeMarkService(db: Db): MarkService {
           .where('id', '=', owner.id)
           .returning('last_mark')
           .executeTakeFirstOrThrow();
-        const row = await trx
+        return trx
           .insertInto('review_marks')
           .values({
             project_id: owner.id,
@@ -103,8 +145,8 @@ export function makeMarkService(db: Db): MarkService {
           })
           .returningAll()
           .executeTakeFirstOrThrow();
-        return { t: 'ok', mark: toMark(row) } as const;
       });
+      return row ? { t: 'ok', mark: await placedOne(owner.id, row) } : { t: 'limit_reached' };
     },
 
     async update(userId, project, id, patch) {
@@ -135,7 +177,7 @@ export function makeMarkService(db: Db): MarkService {
         .where('number', '=', current.number)
         .returningAll()
         .executeTakeFirstOrThrow();
-      return { t: 'ok', mark: toMark(row) };
+      return { t: 'ok', mark: await placedOne(owner.id, row) };
     },
 
     async remove(userId, project, id) {

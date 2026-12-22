@@ -79,6 +79,85 @@ describe('review notes', () => {
   });
 });
 
+describe('the shot a note is on', () => {
+  // A talking-head video whose storyboard names no sections: its shots are the stretches between cuts, numbered in order.
+  const story = structuredClone(talkingHead) as Record<string, unknown> & { footage: Record<string, unknown>; layouts: { at: number }[] };
+  delete story.sections;
+  story.footage.uncut = true;
+  const shotsOf = async (name: string) => {
+    const one = await api.projects.get({ params: { name } });
+    if (!one.ok) throw new Error(one.error.message);
+    return one.data.sections;
+  };
+  const noteOf = async (name: string, id: string) => {
+    const listed = await api.marks.list({ params: { name } });
+    if (!listed.ok) throw new Error(listed.error.message);
+    return listed.data.marks.find((mark) => mark.id === id)!;
+  };
+
+  it('is the shot at the note’s time when shots are only numbered and the cuts before it change', async () => {
+    const numbered = { name: 'numbered' };
+    await api.projects.create({ body: { name: 'numbered', storyboard: story } });
+    const before = await shotsOf('numbered');
+    const shot = before.at(-2)!;
+    expect(shot.id).toBe(`s${String(before.length - 1).padStart(2, '0')}`);
+    const added = await api.marks.add({ params: numbered, body: { start: shot.start, end: shot.end, note: 'a blooper here', section: shot.id } });
+    if (!added.ok) throw new Error(added.error.message);
+
+    // An edit takes out the first change of layout, and with it a cut: every shot after it is numbered one lower.
+    const first = Math.min(...story.layouts.map((layout) => layout.at).filter((at) => at > 0));
+    await api.projects.saveStoryboard({ params: numbered, body: { storyboard: { ...story, layouts: story.layouts.filter((layout) => layout.at !== first) } } });
+    const after = await shotsOf('numbered');
+    expect(after.length).toBe(before.length - 1);
+    // The id the note was written on is now the last shot's; the note is still on its own stretch of the video.
+    expect(after.at(-1)!.id).toBe(shot.id);
+    const now = after.find((entry) => entry.start === shot.start && entry.end === shot.end)!;
+    expect(now.id).not.toBe(shot.id);
+
+    expect(await noteOf('numbered', added.data.id)).toMatchObject({ section: now.id, start: shot.start, end: shot.end });
+    // Handing the note to the agent names the same shot, so the request asks for the right one to be re-made.
+    expect(await api.marks.update({ params: { ...numbered, id: added.data.id }, body: { status: 'in-progress' } })).toMatchObject({ ok: true, data: { section: now.id } });
+  });
+
+  it('follows the note through a trim, and puts a note whose stretch was cut out at the cut', async () => {
+    const trimmed = { name: 'trimmed' };
+    const cutAt = (duration: number, at: number[]) => ({ footage: { file: 'footage.mp4', duration, uncut: true }, transitions: at.map((t) => ({ at: t, name: 'cut' })) });
+    await api.projects.create({ body: { name: 'trimmed', storyboard: cutAt(15, [3, 6, 9, 12]) } });
+    const gone = await api.marks.add({ params: trimmed, body: { start: 3, end: 6, note: 'cut this', section: 's02' } });
+    const kept = await api.marks.add({ params: trimmed, body: { start: 9, end: 12, note: 'a blooper here', section: 's04' } });
+    if (!gone.ok || !kept.ok) throw new Error('the notes were not saved');
+
+    // What a trim of 3–6 s leaves (pipeline/trim.mjs, carried back by the worker): the storyboard and both notes on the
+    // new timeline, each still holding the id it was written on.
+    await api.projects.saveStoryboard({ params: trimmed, body: { storyboard: cutAt(12, [3, 6, 9]) } });
+    const project = await h.db.selectFrom('projects').select('id').where('name', '=', 'trimmed').executeTakeFirstOrThrow();
+    const moveTo = (id: string, start: number, end: number) =>
+      h.db.updateTable('review_marks').set({ start_seconds: start, end_seconds: end }).where('project_id', '=', project.id).where('number', '=', Number(id.slice(1))).execute();
+    await moveTo(kept.data.id, 6, 9);
+    await moveTo(gone.data.id, 3, 3.05);
+    expect((await h.db.selectFrom('review_marks').select('section').where('project_id', '=', project.id).orderBy('number').execute()).map((row) => row.section)).toEqual(['s02', 's04']);
+
+    // "s04" is now the shot that was fifth; the note is on the third. The note that was on the removed shot is where it was cut.
+    expect(await noteOf('trimmed', kept.data.id)).toMatchObject({ section: 's03', start: 6, end: 9 });
+    expect(await noteOf('trimmed', gone.data.id)).toMatchObject({ section: 's02', start: 3, end: 3.05 });
+  });
+
+  it('keeps an id that is a name, and a note on the storyboard, where they were put', async () => {
+    const named = { name: 'named' };
+    await api.projects.create({ body: { name: 'named', storyboard: { ...story, sections: talkingHead.sections } } });
+    const [hook, , fixed] = talkingHead.sections;
+    // The storyboard names its sections: a note on "hook" stays on it wherever its time points, until "hook" is gone.
+    const onName = await api.marks.add({ params: named, body: { start: fixed!.start, end: fixed!.end, note: 'louder', section: hook!.id } });
+    const onGone = await api.marks.add({ params: named, body: { start: fixed!.start, end: fixed!.end, note: 'slower', section: 'removed-since' } });
+    const onBoard = await api.marks.add({ params: named, body: { start: 0, end: 1, note: 'another picture', stage: 'storyboard', section: fixed!.id } });
+    const unplaced = await api.marks.add({ params: named, body: { start: fixed!.start, end: fixed!.end, note: 'about all of it' } });
+    expect(onName).toMatchObject({ ok: true, data: { section: hook!.id } });
+    expect(onGone).toMatchObject({ ok: true, data: { section: fixed!.id } });
+    expect(onBoard).toMatchObject({ ok: true, data: { section: fixed!.id } });
+    expect(unplaced).toMatchObject({ ok: true, data: { section: '' } });
+  });
+});
+
 describe('notes and approval', () => {
   it('will not take an approval while the user’s own storyboard notes are unanswered', async () => {
     await api.projects.create({ body: { name: 'noted', storyboard: faceless as Record<string, unknown> } });

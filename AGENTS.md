@@ -75,6 +75,8 @@ It runs on their own computer, in one window: no Docker, no account, nothing to 
    Claude Code `claude mcp add --transport http contentskills http://localhost:4100/mcp`; Codex
    `codex mcp add contentskills --url http://localhost:4100/mcp`; any other agent, add an MCP
    server (Streamable HTTP) at that address in its own settings, then reload. Check with `contentskills_whoami`.
+   - On Windows, a connection that fails with `InvalidHTTPResponse` while `http://localhost:4000/health` answers is the
+     antivirus (Norton, Avast, AVG) rewriting the reply, not ContentSkills: see "Windows" in `docs/GUIDE.md`.
 6. Call `contentskills_get_settings`. If `settings.me.name` is empty or still "Your Name", or
    `settings.me.handle` is empty or still "yourhandle", ask what to save for each missing value. They can also give
    a role or skip this step. If they give values, change those fields in `settings.me`, then pass `me`, `audio`,

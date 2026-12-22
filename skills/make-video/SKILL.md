@@ -76,6 +76,10 @@ language heard as English (words that make no sentence), say so in one line, off
 
 ## 1. Pick the workflow
 
+When asked to capture real app footage for a script, use `contentskills_get_skill` with `{"id":"capture-broll"}`.
+If the request ends with B-roll, deliver the clips directly. When a complete video is requested too, use the
+reviewed clips as assets in the workflow below.
+
 | You are given | Workflow | Storyboard has |
 | --- | --- | --- |
 | A topic or a script, no footage | **Shot storyboard**: one shot per spoken line, narrated by the service | `"shots": [...]` |

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * The storyboard page's live picture, its own script run as it is in the page, over the pipeline's real timeline.
@@ -38,7 +38,8 @@ class Gain {
   }
 }
 
-async function open(storyboard: object, files: Record<string, Tone | object>) {
+/** `late`: the picture is still loading when the page opens, and is there once the test says so (`arrive`). */
+async function open(storyboard: object, files: Record<string, Tone | object>, { late = false } = {}) {
   const clock = { ms: 0 };
   const settle = async () => {
     for (let i = 0; i < 30; i++) await new Promise((next) => setImmediate(next));
@@ -151,14 +152,15 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
   }
   const clips: Clip[] = [];
   const draft = { rate: (value: number) => void (draft.speed = value), mute: (on: boolean) => void (draft.muted = on), speed: 1, muted: false, playing: false, seek: (t: number) => void (time = t), play: () => void (draft.playing = true), pause: () => void (draft.playing = false) };
+  const picture: { __ready?: boolean; draft?: typeof draft } = {};
   const elements: Record<string, object> = {
-    player: { style: {}, contentWindow: { __ready: true, draft }, addEventListener: (_: string, loaded: () => void) => setImmediate(loaded) },
+    player: { style: {}, contentWindow: late ? picture : { __ready: true, draft }, addEventListener: (_: string, loaded: () => void) => setImmediate(loaded) },
     screen: { getBoundingClientRect: () => ({ width: 540 }) },
     safe: {},
     note: {},
     drawn: { append: (clip: Clip) => void clips.push(clip) },
   };
-  const said: { ready?: boolean; failed?: string; duration?: number; scenes?: { missing: string[]; begins: Record<string, number> } }[] = [];
+  const said: { ready?: boolean; failed?: string; duration?: number; t?: number; playing?: boolean; scenes?: { missing: string[]; begins: Record<string, number> } }[] = [];
   const parent = { postMessage: (message: object) => void said.push(message) };
   const answers: Record<string, unknown> = { '/projects/video/storyboard.json': storyboard, ...files };
   const browser: Record<string, unknown> = {
@@ -197,6 +199,14 @@ async function open(storyboard: object, files: Record<string, Tone | object>) {
   const bed = () => find('/music/');
   return {
     ready: said.find((message) => message.ready),
+    /** The picture has loaded. */
+    arrive: async () => {
+      Object.assign(picture, { __ready: true, draft });
+      await vi.waitFor(() => expect(said.some((message) => message.ready)).toBe(true), { timeout: 5000 });
+      await settle();
+    },
+    /** What it has said of where it is, in order: the moment, and whether it plays. */
+    told: () => said.filter((message) => typeof message.t === 'number').map(({ t, playing }) => ({ t: t!, playing: Boolean(playing) })),
     /** The address of the live picture itself: the draft player, in a frame. */
     picture: () => new URL((elements.player as { src: string }).src, 'http://preview').searchParams,
     /** What it last said of the scenes: whose effects are not seen yet, and where the clips in use begin. */
@@ -347,6 +357,49 @@ describe('the sound of a talking video on the storyboard page', () => {
     await page.runTo(3);
     // The house level, -14 LUFS, not the -10 LU under a voice that is the most a bed may have when there is one.
     expect(dB(page.music(), 1)).toBeCloseTo(-14, 0);
+  });
+});
+
+describe('play, pressed while the picture still loads', () => {
+  it('waits for the picture, then plays the clip from where it opened, without a stop', async () => {
+    const page = await open(footage(), { [CLIP]: take, [BED]: tone(60, 0.2) }, { late: true });
+    await page.tell({ play: true });
+    // The page is told at once that the press counts; the video does not run on without its clip.
+    expect(page.told().at(-1)).toMatchObject({ playing: true });
+    const opened = page.told().at(-1)!.t;
+    await page.tick(60);
+    expect(page.told().at(-1)!.t).toBe(opened);
+    expect(page.bed()!.paused).toBe(true);
+
+    await page.arrive();
+    expect(page.draft.playing).toBe(true);
+    const before = page.told().length;
+    await page.runTo(4);
+    expect(page.time()).toBeGreaterThanOrEqual(4);
+    expect(page.bed()!.paused).toBe(false);
+    const since = page.told().slice(before);
+    expect(since.length).toBeGreaterThan(5);
+    expect(since.every((one, i) => one.playing && one.t >= (since[i - 1]?.t ?? opened))).toBe(true);
+  });
+
+  it('starts from a moment chosen in the meantime', async () => {
+    const page = await open(footage(), { [CLIP]: take, [BED]: tone(60, 0.2) }, { late: true });
+    await page.tell({ seek: 5, play: true });
+    await page.arrive();
+    await page.runTo(6);
+    expect(page.draft.playing).toBe(true);
+    expect(page.told().filter((one) => one.playing).every((one) => one.t >= 5)).toBe(true);
+  });
+
+  it.each([{ pause: true }, { seek: 3 }])('is taken back by %o', async (message) => {
+    const page = await open(footage(), { [CLIP]: take, [BED]: tone(60, 0.2) }, { late: true });
+    await page.tell({ play: true });
+    await page.tell(message);
+    expect(page.told().at(-1)!.playing).toBe(false);
+    await page.arrive();
+    await page.tick(30);
+    expect(page.draft.playing).toBe(false);
+    expect(page.told().at(-1)!.playing).toBe(false);
   });
 });
 

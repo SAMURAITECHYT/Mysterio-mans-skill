@@ -212,6 +212,18 @@ describe('writing skills through MCP', () => {
     expect((await call('contentskills_get_brand_brief')).json()).toEqual({ brief: '# Acme' });
   });
 
+  it('serves the screen capture playbook and its local editing files through MCP', async () => {
+    const id = 'capture-broll';
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((prompt) => prompt.name)).toContain(id);
+    const capture = (await call('contentskills_get_skill', { id })).json();
+    expect(capture.files).toEqual(expect.arrayContaining(['capture.md', 'render.py']));
+    for (const path of ['capture.md', 'render.py']) {
+      const file = (await call('contentskills_get_skill_file', { id, path })).json();
+      expect(file.text).toBe(readFileSync(new URL(`../../../skills/capture-broll/${path}`, import.meta.url), 'utf8'));
+    }
+  });
+
   it('reads settings, and tracks the user’s notes', async () => {
     expect((await call('contentskills_get_settings')).json()).toMatchObject({ settings: { me: { handle: 'yourhandle' } }, style: null });
     const note = (await call('contentskills_add_note', { name: 'demo', note: 'make the chart bigger', start: 3, end: 5 })).json();
@@ -238,6 +250,15 @@ describe('signing in to MCP', () => {
 
   it('tells the client how the tools fit together', async () => {
     expect(client.getInstructions()).toContain('Only the user can approve');
+  });
+
+  // Claude Code shows its agent only the first 4,096 characters of these instructions. A line added above
+  // this point pushes the rest out of sight, so what every agent must do first has to stay inside it.
+  it('keeps what an agent must do first within the part Claude Code shows', async () => {
+    const shown = (client.getInstructions() ?? '').slice(0, 4096);
+    expect(shown).toContain('Call contentskills_get_settings before you answer');
+    expect(shown).toContain('contentskills_edit_clip is offered');
+    expect(shown).toContain('read the playbooks "make-video" and "video-rules"');
   });
 });
 

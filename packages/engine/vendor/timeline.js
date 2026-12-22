@@ -174,6 +174,10 @@ function voiceProblems(voice) {
   const problems = [];
   if (!isObject(voice)) return problems;
   const {englishTerms, englishVoice, englishSpeak} = voice;
+  if (voice.provider === 'microsoft') {
+    if (voice.voice !== undefined && !(typeof voice.voice === 'string' && voice.voice.trim())) problems.push('"voice.voice" must be a non-empty voice name such as "en-US-AvaNeural".');
+    if (voice.speed !== undefined && !(typeof voice.speed === 'number' && voice.speed >= 0.5 && voice.speed <= 2)) problems.push('"voice.speed" must be a number from 0.5 to 2.0.');
+  }
   if (englishTerms !== undefined) {
     if (!Array.isArray(englishTerms) || englishTerms.some(t => typeof t !== 'string' || !t.trim())) {
       problems.push('"voice.englishTerms" must be a list of non-empty strings (at most 50 unique terms, each at most 80 characters).');
