@@ -234,9 +234,15 @@ def main():
     english_terms = s.get('englishTerms') or []
     if not isinstance(english_terms, list) or any(not isinstance(t, str) or not t.strip() for t in english_terms):
         fail_config('"voice.englishTerms" must be a list of non-empty strings.')
+    english_terms = sorted({t.strip() for t in english_terms})
+    if len(english_terms) > MAX_BILINGUAL_TERMS:
+        fail_config(f'"voice.englishTerms" has {len(english_terms)} unique entries (maximum {MAX_BILINGUAL_TERMS}).')
+    if any(len(t) > MAX_TERM_CHARS for t in english_terms):
+        fail_config(f'"voice.englishTerms" entries must be at most {MAX_TERM_CHARS} characters each.')
     english_voice = s.get('englishVoice') or s['voice']
     if not isinstance(english_voice, str) or not english_voice.strip():
         fail_config('"voice.englishVoice" must be a non-empty string.')
+    english_voice = english_voice.strip()
     english_speak = s.get('englishSpeak') or {}
     if not isinstance(english_speak, dict) or any(not isinstance(k, str) or not isinstance(v, str) or not k.strip() or not v.strip() for k, v in english_speak.items()):
         fail_config('"voice.englishSpeak" must be an object mapping strings to spoken pronunciation strings.')
@@ -246,9 +252,11 @@ def main():
         fail_config(f'"voice.englishSpeak" keys must be at most {MAX_TERM_CHARS} characters each.')
     if any(len(v.strip()) > MAX_SPEAK_CHARS for v in english_speak.values()):
         fail_config(f'"voice.englishSpeak" pronunciation strings must be at most {MAX_SPEAK_CHARS} characters each.')
+    english_speak = {k.strip(): v.strip() for k, v in sorted(english_speak.items())}
     out = project / 'voice'; out.mkdir(exist_ok=True)
     index_file = out / 'voice.json'
-    # The synthesis settings are stored with every cached shot, so a shot is reused only when it was made with exactly these.
+    # Store a normalized, bounded synthesis config with each cached shot so duplicates/whitespace never inflate cache files
+    # and reordered term lists reuse existing audio.
     config = {'provider': 'microsoft', 'voice': s['voice'], 'language': language, 'englishVoice': english_voice, 'englishTerms': english_terms, 'englishSpeak': english_speak}
     speed = float(s['speed'])
     # Pass 1 (pre-flight, zero network calls): validate every shot and sum total requests/characters before sending anything.
@@ -265,7 +273,14 @@ def main():
         if raw.exists():
             try:
                 head = json.loads(raw.read_text(encoding='utf-8'))
-                cached = head.get('text') == text and head.get('config') == config
+                cached = (
+                    isinstance(head, dict)
+                    and head.get('text') == text
+                    and head.get('config') == config
+                    and isinstance(head.get('audio'), str)
+                    and bool(head.get('audio'))
+                    and isinstance(head.get('words'), list)
+                )
             except (ValueError, AttributeError):
                 cached = False
             head = None
