@@ -167,6 +167,44 @@ export function languageProblem(code, field = 'language') {
 }
 export const languageOf = (storyboard, settings) => [storyboard?.language, settings?.me?.language].find(l => typeof l === 'string' && l.trim())?.trim() ?? 'en-US';
 
+/** Validation problems for bilingual Microsoft voice options in `storyboard.voice`. */
+function voiceProblems(voice) {
+  const problems = [];
+  if (!isObject(voice)) return problems;
+  const {englishTerms, englishVoice, englishSpeak} = voice;
+  if (voice.provider === 'microsoft') {
+    if (voice.voice !== undefined && !(typeof voice.voice === 'string' && voice.voice.trim())) problems.push('"voice.voice" must be a non-empty voice name such as "en-US-AvaNeural".');
+    if (voice.speed !== undefined && !(typeof voice.speed === 'number' && voice.speed >= 0.5 && voice.speed <= 2)) problems.push('"voice.speed" must be a number from 0.5 to 2.0.');
+  }
+  if (englishTerms !== undefined) {
+    if (!Array.isArray(englishTerms) || englishTerms.some(t => typeof t !== 'string' || !t.trim())) {
+      problems.push('"voice.englishTerms" must be a list of non-empty strings (at most 50 unique terms, each at most 80 characters).');
+    } else {
+      const clean = [...new Set(englishTerms.map(t => t.trim()))];
+      if (clean.length > 50) problems.push(`"voice.englishTerms" has ${clean.length} unique entries (maximum 50).`);
+      if (clean.some(t => t.length > 80)) problems.push('"voice.englishTerms" entries must be at most 80 characters each.');
+    }
+  }
+  if (englishVoice !== undefined && !(typeof englishVoice === 'string' && englishVoice.trim())) {
+    problems.push('"voice.englishVoice" must be a non-empty voice name such as "en-US-AvaNeural".');
+  }
+  if (englishSpeak !== undefined) {
+    if (!isObject(englishSpeak)) {
+      problems.push('"voice.englishSpeak" must be an object mapping terms to non-empty pronunciation strings (e.g. {"MCP": "M C P"}).');
+    } else {
+      const entries = Object.entries(englishSpeak);
+      if (entries.length > 50) problems.push(`"voice.englishSpeak" has ${entries.length} entries (maximum 50).`);
+      if (entries.some(([k, v]) => !k.trim() || typeof v !== 'string' || !v.trim())) {
+        problems.push('"voice.englishSpeak" must be an object mapping terms to non-empty pronunciation strings (e.g. {"MCP": "M C P"}).');
+      } else {
+        if (entries.some(([k]) => k.trim().length > 80)) problems.push('"voice.englishSpeak" keys must be at most 80 characters each.');
+        if (entries.some(([, v]) => v.trim().length > 120)) problems.push('"voice.englishSpeak" pronunciation strings must be at most 120 characters each.');
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * The narration as the stretches of sound a player plays.
  *
@@ -322,6 +360,7 @@ export function checkStoryboard(storyboard, library, sfx = null, libraryOf = nul
   for (const shot of shots) for (const [k] of entriesOf(shot.camera?.kicks, problems, `Shot "${shot.id}": camera "kicks"`, i => `Shot "${shot.id}": camera kick ${i + 1}`, ENTRY.kick)) if (!(k.at >= 0)) problems.push(`Shot "${shot.id}": camera kick needs "at" in seconds into the shot.`);
   if (!storyboard.title) problems.push('Missing "title".');
   if (storyboard.language != null) { const err = languageProblem(storyboard.language); if (err) problems.push(err); }
+  problems.push(...voiceProblems(storyboard.voice));
   problems.push(...captionPlacementProblems(storyboard));
   if (!Array.isArray(storyboard.shots) || storyboard.shots.length === 0) return [...problems, 'A storyboard needs at least one shot in "shots".'];
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);
@@ -588,6 +627,7 @@ export function checkFootageStoryboard(storyboard, library, libraryOf = () => li
   const problems = eventSoundProblems(storyboard, sfx), duration = storyboard.footage?.duration;
   if (!storyboard.footage?.file || !(duration > 0)) return ['"footage" needs "file" and "duration". Start footage projects with: npm run footage <project> <video>'];
   if (storyboard.language != null) { const err = languageProblem(storyboard.language); if (err) problems.push(err); }
+  problems.push(...voiceProblems(storyboard.voice));
   problems.push(...captionPlacementProblems(storyboard));
   const lib = (item, label) => { if (!item.theme) return library; try { return libraryOf(item.theme); } catch (error) { problems.push(`${label}: ${error.message.split('\n')[0]}`); return null; } };
   if (storyboard.captions && !library.captions.has(storyboard.captions)) problems.push(`Unknown caption style "${storyboard.captions}". Options: ${[...library.captions].join(', ')}.`);

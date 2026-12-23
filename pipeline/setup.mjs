@@ -34,6 +34,10 @@ const userNeedsMultilingualVoice = () => {
   } catch { return false; }
 };
 const MULTILINGUAL = process.argv.includes('--multilingual') || userNeedsMultilingualVoice();
+const userOptedIntoMicrosoft = () => {
+  try { return JSON.parse(readFileSync(join(root, 'settings/user.json'), 'utf8'))?.voice?.provider === 'microsoft'; } catch { return false; }
+};
+const MICROSOFT = process.argv.includes('--microsoft') || userOptedIntoMicrosoft();
 // Windows on ARM: OpenCV, the speech tools and the voice runtime publish no ARM builds for Windows, so the environments
 // use the x64 Python there (Windows runs it through its built-in emulation). Everywhere else: the machine's own Python.
 const WIN_ARM = WIN && [process.arch, process.env.PROCESSOR_ARCHITECTURE, process.env.PROCESSOR_ARCHITEW6432].some(a => /arm64/i.test(a ?? ''));
@@ -139,6 +143,25 @@ try {
   for (const command of ['uv', 'ffmpeg']) if (!has(command)) throw Error(`"${command}" is required and was not found on PATH.`);
   mkdirSync(tools, {recursive: true});
   venv('voice', paths.voicePython, 'requirements-voice.txt', 'import kokoro_onnx, phonemizer, soundfile');
+  if (MICROSOFT) {
+    const reqFile = join(root, 'pipeline', 'requirements-voice-microsoft.txt');
+    const pinned = Object.fromEntries(
+      readFileSync(reqFile, 'utf8')
+        .split(/\r?\n/)
+        .map(line => /^([A-Za-z0-9._-]+)==([^\s\\#]+)/.exec(line.trim()))
+        .filter(Boolean)
+        .map(m => [m[1], m[2]])
+    );
+    if (!pinned['edge-tts']) throw Error('Could not read pinned packages from requirements-voice-microsoft.txt');
+    const checkPins = 'import importlib.metadata as m, json, sys\ntry:\n    for pkg, ver in json.loads(sys.argv[1]).items():\n        if m.version(pkg) != ver: sys.exit(1)\nexcept m.PackageNotFoundError:\n    sys.exit(1)\nimport edge_tts';
+    const pinnedJson = JSON.stringify(pinned);
+    if (spawnSync(paths.voicePython, ['-c', checkPins, pinnedJson]).status !== 0) {
+      console.log('… installing optional Microsoft voice package (edge-tts)');
+      run('uv', ['pip', 'install', '--quiet', '--require-hashes', '--no-deps', ...(LITE ? ['--no-cache'] : []), '--python', paths.voicePython, '-r', reqFile]);
+      if (spawnSync(paths.voicePython, ['-c', checkPins, pinnedJson]).status !== 0) throw Error('edge-tts==7.4.2 and its pinned dependencies did not verify after install');
+    }
+    console.log(`✓ optional Microsoft voice (edge-tts ${pinned['edge-tts']}, ${Object.keys(pinned).length} pinned packages verified)`);
+  }
   venv('effects', paths.effectsPython, 'requirements-effects.txt', 'import cv2, numpy, moderngl, PIL');
   if (!LITE) venv('transcribe', paths.transcribePython, 'requirements-transcribe.txt', 'import faster_whisper, av');
   else if (!existsSync(paths.transcribePython)) console.log('· footage tools left out (to edit your own clips later: npm run setup, about 600 MB more)');

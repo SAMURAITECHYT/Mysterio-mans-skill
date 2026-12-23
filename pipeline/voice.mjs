@@ -3,7 +3,8 @@
 // Which voice: the storyboard's "voice": {"provider": …}; without one, a project that has a recording uses it, and
 // any other gets the user's usual voice (settings voice.provider). See voiceProvider in pipeline/timeline.js.
 //   recorded     the user's own recording (pipeline/voice-recorded.mjs)
-//   kokoro       the free local voice (pipeline/voice.py)
+//   kokoro       the free local offline voice, default (pipeline/voice.py)
+//   microsoft    optional online Microsoft neural voice (pipeline/voice_microsoft.py; sends text to Microsoft via edge-tts, falls back to kokoro if unreachable)
 //   elevenlabs   the paid ElevenLabs voice (pipeline/voice_elevenlabs.py; spends credits, only for new or changed lines)
 //   node pipeline/voice.mjs <project>
 //   node pipeline/voice.mjs <project> --from <recording> [--shot <id>,<id>] [--accept <id>,<id>] [--list]
@@ -26,11 +27,23 @@ try {
   // these only mean something with a recording: without this, a slip would narrate with the storyboard's voice (and spend credits on a paid one)
   if (!option('--from') && ['--shot', '--accept', '--list'].some(flag => argv.includes(flag))) throw Error('--shot, --accept and --list go with --from <recording>.');
   if (option('--from')) { if (!cutTake(project, option('--from'), {only: ids('--shot') ?? null, accept: ids('--accept') ?? [], list: argv.includes('--list')}).ok) process.exitCode = 1; process.exit(); }
-  const provider = voiceProvider(storyboard, readVoice(project), settings());
-  const language = languageOf(storyboard, settings()), languageArgs = ['--language', language];
+  const userSettings = settings();
+  const provider = voiceProvider(storyboard, readVoice(project), userSettings);
+  const language = languageOf(storyboard, userSettings), languageArgs = ['--language', language];
   process.env.CONTENTSKILLS_LANGUAGE = language;
   if (provider === 'recorded') checkRecorded(project);
   else if (provider === 'elevenlabs') process.exitCode = spawnSync(voicePython(), [eleven, join(root, 'projects', project)], {stdio: 'inherit'}).status ?? 1;
   else if (provider === 'kokoro') process.exitCode = spawnSync(voicePython(), [join(root, 'pipeline/voice.py'), join(root, 'projects', project), voiceModels(), ...languageArgs], {stdio: 'inherit'}).status ?? 1;
+  else if (provider === 'microsoft') {
+    const allowed = userSettings.voice?.provider === 'microsoft' || process.env.CONTENTSKILLS_ALLOW_MICROSOFT === '1';
+    if (!allowed) throw Error('Microsoft neural voice sends narration text to Microsoft over the internet and is disabled by default. Enable it in Settings (Voice → Microsoft neural voice, or voice.provider: "microsoft" in settings/user.json), or set CONTENTSKILLS_ALLOW_MICROSOFT=1.');
+    const microsoft = spawnSync(voicePython(), [join(root, 'pipeline/voice_microsoft.py'), join(root, 'projects', project), ...languageArgs], {stdio: 'inherit'});
+    if (microsoft.status === 0) process.exitCode = 0;
+    else if (microsoft.status === 2) process.exitCode = 1;
+    else {
+      console.error(`Microsoft voice could not run (network error or service unavailable). Falling back to the offline Kokoro voice for ${language}.`);
+      process.exitCode = spawnSync(voicePython(), [join(root, 'pipeline/voice.py'), join(root, 'projects', project), voiceModels(), ...languageArgs, '--fallback'], {stdio: 'inherit'}).status ?? 1;
+    }
+  }
   else throw Error(`Unknown voice "${provider}" (the storyboard's "voice": {"provider": …}, or voice.provider in settings).`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

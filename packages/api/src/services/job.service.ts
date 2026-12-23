@@ -153,9 +153,13 @@ export function makeJobService(deps: {
   const uploaded = async (userId: string, project: string, path: string) =>
     (await files.list(userId, project, path))?.some((file) => file.path === path && file.status === 'ready') ?? false;
 
-  /** The paid voice is billed to the user's own key; say so before a job starts, not after. */
+  /** Paid or online voices require explicit user configuration; say so before a job starts, not after. */
   async function paidVoiceRefusal(userId: string, project: Project): Promise<StartJobResult | null> {
-    const provider = (project.storyboard.voice as { provider?: string } | undefined)?.provider ?? (await deps.voiceOf?.(userId));
+    const userProvider = await deps.voiceOf?.(userId);
+    const provider = (project.storyboard.voice as { provider?: string } | undefined)?.provider ?? userProvider;
+    if (provider === 'microsoft' && userProvider !== 'microsoft') {
+      return missing('This video asks for the Microsoft neural voice, which sends narration text to Microsoft over the internet. Ask the user to enable it under "Connect and settings" (/settings) in the web app, or use the offline built-in voice ("voice": {"provider": "kokoro"}).');
+    }
     if (provider !== 'elevenlabs' || (await deps.hasElevenLabsKey?.(userId))) return null;
     return missing('This video uses the ElevenLabs voice, which needs the user’s own ElevenLabs key. Ask them to add it under "Connect and settings" in the web app, or use the built-in voice ("voice": {"provider": "kokoro"}).');
   }
@@ -293,6 +297,16 @@ export function makeJobService(deps: {
 
   const toJob = async (row: Row): Promise<Job> => {
     const made = Array.isArray(row.result?.files) ? (row.result.files as unknown[]).filter((path): path is string => typeof path === 'string') : [];
+    const rawVoice = row.result?.voice;
+    const voiceObj = rawVoice && typeof rawVoice === 'object' && !Array.isArray(rawVoice) ? (rawVoice as Record<string, unknown>) : null;
+    const voice =
+      voiceObj && typeof voiceObj.provider === 'string' && voiceObj.provider
+        ? {
+            provider: voiceObj.provider,
+            ...(typeof voiceObj.voice === 'string' && voiceObj.voice ? { voice: voiceObj.voice } : {}),
+            ...(typeof voiceObj.fallbackFrom === 'string' && voiceObj.fallbackFrom ? { fallbackFrom: voiceObj.fallbackFrom } : {}),
+          }
+        : undefined;
     return {
       id: row.id,
       project: row.project_name,
@@ -305,6 +319,7 @@ export function makeJobService(deps: {
       error: row.error,
       // A failed job keeps what it made: a video that failed its quality check is still there to look at.
       outputs: row.status === 'succeeded' || row.status === 'failed' ? await files.byPaths(row.project_id ?? '', made) : [],
+      ...(voice ? { voice } : {}),
       createdAt: iso(row.created_at),
       startedAt: row.started_at ? iso(row.started_at) : null,
       finishedAt: row.finished_at ? iso(row.finished_at) : null,

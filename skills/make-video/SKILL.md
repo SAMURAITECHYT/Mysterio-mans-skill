@@ -69,7 +69,10 @@ language heard as English (words that make no sentence), say so in one line, off
 4. **Write everything in that language**: narration, `title`, piece `props` text, captions. Numbers, names and brands stay as the user
    writes them. Do not set `voice.voice` unless the user asks for a particular voice: the built-in offline Kokoro voice
    picks the language's default voice (`af_maple` for `en-US`, and `kokoro-v1.0` voices for `en-GB`, `pt-BR`, `es-ES`,
-   `es-MX`, `fr-FR` and `it-IT`).
+   `es-MX`, `fr-FR` and `it-IT`). Only use `"provider": "microsoft"` if the user has already enabled it in Settings
+   (`/settings` — online, sends narration text to Microsoft; agents cannot enable it via MCP); it supports every language in
+   `pipeline/languages.json` plus optional `"englishTerms"` / `"englishVoice"` / `"englishSpeak"` for native pronunciation
+   of English terms inside non-English scripts.
 
 ## 1. Pick the workflow
 

@@ -20,6 +20,7 @@ const root = resolve(import.meta.dirname, '..');
 const LITE = process.argv.includes('--lite');
 const STACK = process.argv.includes('--stack');
 const MULTILINGUAL = process.argv.includes('--multilingual');
+const MICROSOFT = process.argv.includes('--microsoft');
 const AGENT = process.argv.includes('--agent');
 const say = (text) => console.log(`\n— ${text}`);
 const has = (command, args = ['--version']) => spawnSync(command, args, { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
@@ -121,7 +122,7 @@ try {
   // Its own closing lines point at the open-source repo's commands (npm run dashboard), which are not this repo's:
   // everything else it prints is shown as it comes.
   await new Promise((done, fail) => {
-    const child = spawn(process.execPath, ['pipeline/setup.mjs', ...(LITE ? ['--lite'] : []), ...(MULTILINGUAL ? ['--multilingual'] : [])], {
+    const child = spawn(process.execPath, ['pipeline/setup.mjs', ...(LITE ? ['--lite'] : []), ...(MULTILINGUAL ? ['--multilingual'] : []), ...(MICROSOFT ? ['--microsoft'] : [])], {
       cwd: pipeline, env: { ...process.env, CONTENTSKILLS_MEDIA_ROOT: root }, stdio: ['inherit', 'pipe', 'inherit'],
     });
     let rest = '';
